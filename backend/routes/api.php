@@ -7,10 +7,12 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\ItemController;
 use App\Http\Controllers\LookupController;
+use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\SaleLookupController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\StockController;
+use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\SyncController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -39,6 +41,14 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
     Route::middleware('role:'.implode(',', [Role::Owner->value, Role::Manager->value, Role::StockClerk->value]))->group(function () {
         Route::post('/stock/adjustments', [StockController::class, 'adjust']);
         Route::get('/stock/{item}/movements', [StockController::class, 'movements']);
+        Route::get('/suppliers', [SupplierController::class, 'index']);
+        Route::post('/purchases', [PurchaseController::class, 'store']);
+    });
+
+    Route::middleware('role:'.implode(',', [Role::Owner->value, Role::Manager->value]))->group(function () {
+        Route::post('/suppliers', [SupplierController::class, 'store']);
+        Route::get('/purchases', [PurchaseController::class, 'index']);
+        Route::get('/purchases/{purchase}', [PurchaseController::class, 'show']);
     });
 
     Route::get('/items', [ItemController::class, 'index']);

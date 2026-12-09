@@ -27,6 +27,7 @@ class SettingController extends Controller
             'credit_default_due_days' => ['sometimes', 'integer', 'between:1,365'],
             'return_window_days' => ['sometimes', 'integer', 'between:0,365'],
             'expiry_warning_days' => ['sometimes', 'integer', 'between:1,365'],
+            'cost_alert_percent' => ['sometimes', 'integer', 'between:0,1000'],
             'whatsapp_number' => ['sometimes', 'nullable', 'string', 'regex:/^62\d{8,13}$/'],
             'receipt_width' => ['sometimes', Rule::in([58, 80])],
             'receipt_header' => ['sometimes', 'nullable', 'string', 'max:200'],

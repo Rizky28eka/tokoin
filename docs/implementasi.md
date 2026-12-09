@@ -71,7 +71,9 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 - [x] 3.1 Mutasi stok (StockMovement) sebagai satu-satunya jalan mengubah stok; saldo dapat dijelaskan.
   Termasuk memasukkan retur (2.5) ke stok: barang `resellable` menambah stok, `damaged` menjadi barang rusak/pemusnahan.
 - [ ] 3.2 Batch dan kedaluwarsa, FEFO, blokir penjualan batch kedaluwarsa, daftar pemusnahan.
-- [ ] 3.3 Penerimaan barang terhadap faktur pemasok, biaya rata-rata bergerak, peringatan margin.
+- [x] 3.3 Penerimaan barang terhadap faktur pemasok, biaya rata-rata bergerak, peringatan margin.
+  Hanya API (online-only, dikerjakan staf gudang); belum ada layar. Batch/kedaluwarsa di penerimaan menunggu 3.2, utang pemasok
+  dari faktur menunggu 4.5.
 - [ ] 3.4 Stok opname (hitung buta per rak), selisih diposting setelah ditinjau Owner, alasan wajib.
 - [ ] 3.5 Stok minimum dan daftar belanja saran per pemasok (penjualan 28 hari, lead time).
 - [ ] 3.6 Stok negatif hanya dari penjualan offline terlambat, ditandai sampai direkonsiliasi. Termasuk konflik stok pada
@@ -265,6 +267,24 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   diperbaiki. Tes regresi hari-yang-sama dan zona waktu ditambahkan; mengembalikan perbandingan teks membuat 3 tes gagal.
   BELUM ADA: layar koreksi stok/riwayat mutasi (hanya API); impor stok awal massal; PIN untuk koreksi di atas nilai tertentu;
   penerimaan barang (3.3), stok opname (3.4), stok minimum (3.5), batch/FEFO (3.2), penandaan stok negatif (3.6).
+- 3.3: `cd backend && php artisan test` -> 248 lulus, 1591 asersi (34 tes baru; frontend tidak berubah). Penerimaan = satu faktur
+  (`POST /api/purchases`, Owner/Manager/StockClerk) berisi baris (barang, satuan, jumlah, total baris) dengan `invoice_total`
+  wajib sama dengan jumlah baris (selisih ditolak 422; diskon/pajak dimasukkan ke harga baris). Stok masuk lewat `StockLedger`
+  (jenis `purchase`, satuan dasar). Biaya per satuan dasar = rata-rata bergerak atas stok di tangan:
+  `(stok*biaya_lama + total_baris) / (stok + jumlah_dasar)`, bilangan bulat rupiah, dibulatkan setengah ke atas, dihitung dari TOTAL
+  baris agar tidak ada pembulatan per satuan. Stok negatif dihitung 0; biaya lama 0 = belum diketahui sehingga biaya baru = biaya
+  masuk (bukan rata-rata dengan nol). Dua baris barang yang sama berantai. Baris bonus (total 0) menurunkan rata-rata. Peringatan:
+  `cost_increase` bila biaya masuk > biaya lama + `cost_alert_percent` (setting, bawaan 10; tepat di ambang tidak memicu) dan
+  `below_cost` bila biaya rata-rata baru >= harga jual; harga saran mempertahankan rasio harga/biaya lama, dibulatkan ke atas
+  Rp 100, TIDAK pernah mengubah harga jual otomatis. Satu transaksi: satu baris salah menolak seluruh faktur (stok dan biaya
+  utuh). Idempoten dengan `client_id`; nomor faktur yang sama dari pemasok yang sama ditolak (pra-cek + indeks unik). Faktur dan
+  baris tidak bisa diubah/dihapus; setiap penerimaan masuk log audit (total, jumlah peringatan). Staf gudang boleh menerima tetapi
+  tidak melihat biaya, peringatan, atau harga saran (hanya Owner/Manager); GET faktur hanya Owner/Manager. Uji mutasi (rusak
+  satu aturan, tes harus gagal): tanpa klem stok negatif, rata-rata dengan biaya 0, rata-rata diganti biaya terakhir, ambang `>=`,
+  pembulatan ke bawah, cek total faktur dibuang, tanpa transaksi, staf gudang melihat biaya -> masing-masing menggagalkan tes;
+  pra-cek faktur ganda dibuang tidak menggagalkan tes karena indeks unik database menangkapnya (pertahanan berlapis, disengaja).
+  BELUM ADA: layar penerimaan, pencarian/impor faktur, pemasok utama per barang (dibutuhkan 3.5), koreksi/pembatalan penerimaan
+  (sementara lewat koreksi stok), batch dan kedaluwarsa (3.2).
 
 ## Utang pengujian (BELUM TERBUKTI; harus dilunasi sebelum produksi)
 
@@ -332,6 +352,15 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
   beban sinkron untuk toko dengan ribuan transaksi/hari belum diukur.
 - U30. Tampilan kartu stok (warna, label) belum dilihat di perangkat nyata (bagian U2).
 
+**Dari 3.3**
+- U31. Biaya rata-rata bergerak dihitung dari `stock_qty` server saat faktur diterima; penjualan offline yang belum tiba membuat
+  stok server lebih tinggi dari kenyataan sehingga rata-rata sedikit berbeda dari hitungan di rak. Besar selisihnya belum diukur.
+- U32. Penguncian baris barang (`lockForUpdate`) dan perilaku pelanggaran unik di dalam transaksi hanya teruji di SQLite
+  (terkait U7/U28); perebutan dua faktur untuk barang yang sama di MySQL 8.4 belum dicoba.
+- U33. Aturan `invoice_total` harus sama persis dengan jumlah baris belum dicoba pada faktur pemasok sungguhan (diskon, PPN,
+  pembulatan faktur); bisa memaksa staf memecah diskon manual.
+- U34. Harga saran dan ambang peringatan 10% adalah angka awal, bukan hasil pengamatan margin toko ini.
+
 ## Pertanyaan terbuka
 
 1. Pencatatan "perangkat terdaftar": apakah kasir boleh masuk dari perangkat mana pun dengan PIN, atau hanya perangkat
@@ -359,3 +388,8 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 16. Void mengembalikan stok sebesar yang dikeluarkan penjualan (barangnya dianggap tidak jadi keluar). Benar untuk toko Anda, atau barang
     yang sudah dibuka/dikemas tidak boleh kembali ke stok?
 17. Koreksi stok di atas berapa (jumlah unit atau nilai rupiah) yang harus butuh PIN Owner/Manager?
+18. Faktur pemasok sungguhan memuat diskon dan PPN. Default sekarang: total faktur harus sama dengan jumlah baris, jadi diskon/pajak
+    dimasukkan ke harga baris. Apakah perlu kolom diskon/pajak tingkat faktur yang dibagi rata ke baris?
+19. Ambang peringatan kenaikan biaya 10% dan pembulatan harga saran Rp 100: sudah sesuai kebiasaan toko, atau pakai angka lain?
+20. Penerimaan yang salah tidak bisa dihapus (hanya ditambah). Sementara dikoreksi lewat koreksi stok; apakah perlu "batalkan
+    penerimaan" khusus (Owner, dengan alasan) yang juga mengembalikan biaya rata-rata?

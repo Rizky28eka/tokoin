@@ -24,6 +24,7 @@ class Setting extends Model
         'credit_default_due_days' => 7,
         'return_window_days' => 7,
         'expiry_warning_days' => 30,
+        'cost_alert_percent' => 10,
         'whatsapp_number' => null,
         'receipt_width' => 58,
         'receipt_header' => '',
