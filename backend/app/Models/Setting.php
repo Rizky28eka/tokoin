@@ -35,6 +35,7 @@ class Setting extends Model
         'printer_enabled' => false,
         'qris_enabled' => false,
         'qris_image_url' => null,
+        'catalogue_enabled' => false,
     ];
 
     protected function casts(): array

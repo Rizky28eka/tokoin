@@ -36,6 +36,7 @@ class SettingController extends Controller
             'receipt_header' => ['sometimes', 'nullable', 'string', 'max:200'],
             'receipt_footer' => ['sometimes', 'nullable', 'string', 'max:200'],
             'printer_enabled' => ['sometimes', 'boolean'],
+            'catalogue_enabled' => ['sometimes', 'boolean'],
             'qris_enabled' => ['sometimes', 'boolean'],
             'qris_image_url' => ['sometimes', 'nullable', 'url', 'max:255'],
         ]);

@@ -10,6 +10,7 @@ use App\Http\Controllers\CustomerDebtController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\ItemController;
 use App\Http\Controllers\LookupController;
+use App\Http\Controllers\PublicCatalogueController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseReturnController;
 use App\Http\Controllers\PurchaseSuggestionController;
@@ -25,6 +26,11 @@ use App\Http\Controllers\SupplierDebtController;
 use App\Http\Controllers\SyncController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
+
+// Tanpa login, hanya baca, dibatasi laju. Semua yang publik ada di sini dan di PublicCatalogueController, tidak bercampur dengan rute berautentikasi.
+Route::prefix('public')->middleware('throttle:public')->group(function () {
+    Route::get('/catalogue', [PublicCatalogueController::class, 'index']);
+});
 
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
 

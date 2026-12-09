@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class ItemController extends Controller
@@ -45,6 +46,7 @@ class ItemController extends Controller
 
         $item = DB::transaction(function () use ($data) {
             $item = Item::create($this->scalar($data));
+            $this->assignPublicId($item);
             $this->syncChildren($item, $data);
 
             return $item;
@@ -63,6 +65,7 @@ class ItemController extends Controller
 
         DB::transaction(function () use ($item, $data) {
             $item->fill($this->scalar($data))->save();
+            $this->assignPublicId($item);
             $this->syncChildren($item, $data);
             $item->touch();
         });
@@ -109,6 +112,10 @@ class ItemController extends Controller
             'cost' => ['sometimes', 'integer', 'min:0'],
             'is_favorite' => ['sometimes', 'boolean'],
             'tracks_expiry' => ['sometimes', 'boolean'],
+            'is_public' => ['sometimes', 'boolean'],
+            'description' => ['sometimes', 'nullable', 'string', 'max:300'],
+            // hanya https: peramban pelanggan tidak boleh diarahkan ke skema lain atau muatan campuran
+            'photo_url' => ['sometimes', 'nullable', 'string', 'max:255', 'url:https'],
             'min_stock' => ['sometimes', 'integer', 'between:0,1000000'],
             'supplier_id' => ['sometimes', 'nullable', 'integer', 'exists:suppliers,id'],
             'is_active' => ['sometimes', 'boolean'],
@@ -130,11 +137,22 @@ class ItemController extends Controller
         ];
     }
 
+    /** Id publik acak, dibuat sekali saat barang pertama kali dipublikasikan dan tidak berubah lagi (tautan lama tetap berlaku). */
+    private function assignPublicId(Item $item): void
+    {
+        if ($item->is_public && $item->public_id === null) {
+            do {
+                $id = strtolower(Str::random(12));
+            } while (Item::where('public_id', $id)->exists());
+            $item->forceFill(['public_id' => $id])->save();
+        }
+    }
+
     /** @param array<string, mixed> $data */
     private function scalar(array $data): array
     {
         return array_intersect_key($data, array_flip([
-            'code', 'name', 'category_id', 'base_unit_id', 'price', 'cost', 'is_favorite', 'is_active', 'tracks_expiry', 'min_stock', 'supplier_id',
+            'code', 'name', 'category_id', 'base_unit_id', 'price', 'cost', 'is_favorite', 'is_active', 'tracks_expiry', 'min_stock', 'supplier_id', 'is_public', 'description', 'photo_url',
         ]));
     }
 

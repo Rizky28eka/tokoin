@@ -8,14 +8,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['code', 'name', 'category_id', 'base_unit_id', 'price', 'cost', 'is_favorite', 'is_active', 'tracks_expiry', 'min_stock', 'supplier_id'])]
+#[Fillable(['code', 'name', 'category_id', 'base_unit_id', 'price', 'cost', 'is_favorite', 'is_active', 'tracks_expiry', 'min_stock', 'supplier_id', 'is_public', 'description', 'photo_url'])]
 class Item extends Model
 {
     use HasFactory;
 
     protected function casts(): array
     {
-        return ['price' => 'integer', 'cost' => 'integer', 'is_favorite' => 'boolean', 'is_active' => 'boolean', 'tracks_expiry' => 'boolean', 'min_stock' => 'integer', 'supplier_id' => 'integer'];
+        return ['price' => 'integer', 'cost' => 'integer', 'is_favorite' => 'boolean', 'is_active' => 'boolean', 'tracks_expiry' => 'boolean', 'is_public' => 'boolean', 'min_stock' => 'integer', 'supplier_id' => 'integer'];
     }
 
     public function category(): BelongsTo
