@@ -10,6 +10,10 @@ export interface LocalItem extends CartItem {
   isActive: boolean
   /** stok menurut server pada sinkron terakhir, satuan dasar (boleh negatif) */
   stockQty: number
+  /** barang berkedaluwarsa: penjualan diblokir bila semua batch tercatat sudah lewat (lib/expiry.ts) */
+  tracksExpiry?: boolean
+  /** batch yang masih punya sisa menurut server pada sinkron terakhir */
+  batches?: { expiryDate: string; qty: number }[]
   /** satuan tiap barcode (null = satuan dasar) */
   barcodes: { barcode: string; unitId: number | null }[]
   /** field terindeks: semua barcode barang, untuk pencarian cepat */

@@ -88,6 +88,7 @@ class SaleVoidIngestor
                 // barangnya tidak jadi keluar: kembalikan stok sebesar yang dikeluarkan penjualan
                 foreach ($sale->lines()->get() as $line) {
                     StockLedger::post($line->item_id, $line->base_qty, 'sale_void', "void:{$void->id}:{$line->id}", $void->voided_at, $user->id, $device->id, trim($p['reason']));
+                    BatchLedger::restore("sale_line:{$line->id}", $line->base_qty, 'sale_void', "void:{$void->id}:{$line->id}", $void->voided_at);
                 }
 
                 return [

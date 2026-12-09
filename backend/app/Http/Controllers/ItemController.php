@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\Role;
 use App\Models\Item;
 use App\Support\Audit;
+use App\Support\BatchLedger;
 use App\Support\ItemImporter;
 use App\Support\Time;
 use Illuminate\Database\Eloquent\Builder;
@@ -25,10 +26,11 @@ class ItemController extends Controller
             ->when($data['updated_since'] ?? null, fn (Builder $q, $v) => $q->where('updated_at', '>', Time::utc($v)))
             ->orderBy('id')
             ->get();
+        $batches = BatchLedger::summary($items->where('tracks_expiry', true)->pluck('id')->all());
 
         return response()->json([
             'server_time' => now()->toIso8601String(),
-            'items' => $items->map(fn (Item $i) => $this->present($i, $request))->all(),
+            'items' => $items->map(fn (Item $i) => $this->present($i, $request, $batches))->all(),
         ]);
     }
 
@@ -106,6 +108,7 @@ class ItemController extends Controller
             'price' => [$req, 'integer', 'min:0'],
             'cost' => ['sometimes', 'integer', 'min:0'],
             'is_favorite' => ['sometimes', 'boolean'],
+            'tracks_expiry' => ['sometimes', 'boolean'],
             'is_active' => ['sometimes', 'boolean'],
             'barcodes' => ['sometimes', 'array'],
             'barcodes.*.barcode' => [
@@ -129,7 +132,7 @@ class ItemController extends Controller
     private function scalar(array $data): array
     {
         return array_intersect_key($data, array_flip([
-            'code', 'name', 'category_id', 'base_unit_id', 'price', 'cost', 'is_favorite', 'is_active',
+            'code', 'name', 'category_id', 'base_unit_id', 'price', 'cost', 'is_favorite', 'is_active', 'tracks_expiry',
         ]));
     }
 
@@ -152,9 +155,13 @@ class ItemController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function present(Item $item, Request $request): array
+    private function present(Item $item, Request $request, ?array $batches = null): array
     {
         $out = $item->toArray();
+
+        if ($item->tracks_expiry) {
+            $out['batches'] = ($batches ?? BatchLedger::summary([$item->id]))[$item->id] ?? [];
+        }
 
         if (! $request->user()->hasRole(Role::Owner, Role::Manager)) {
             unset($out['cost']);

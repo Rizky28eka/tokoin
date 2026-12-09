@@ -51,6 +51,8 @@ class RoleMatrixTest extends TestCase
             'POST purchases' => ['POST', '/api/purchases', [], self::STOCK_ROLES],
             'GET purchases' => ['GET', '/api/purchases', [], self::OWNER_MANAGER],
             'GET purchase' => ['GET', '/api/purchases/999', [], self::OWNER_MANAGER],
+            'GET batches' => ['GET', '/api/batches', [], self::STOCK_ROLES],
+            'POST batch write-off' => ['POST', '/api/batches/999/write-off', ['client_id' => 'x'], self::STOCK_ROLES],
             'GET items' => ['GET', '/api/items', [], self::ALL],
             'GET units' => ['GET', '/api/units', [], self::ALL],
             'POST items' => ['POST', '/api/items', [], self::OWNER_ONLY],

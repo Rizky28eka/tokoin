@@ -110,6 +110,16 @@ class SaleIngestor
                 // barang keluar dari stok pada saat penjualan terjadi (stok boleh negatif; lihat StockLedger)
                 foreach ($sale->lines()->get() as $line) {
                     StockLedger::post($line->item_id, -$line->base_qty, 'sale', "sale_line:{$line->id}", $sale->sold_at, $user->id, $device->id);
+                    if (BatchLedger::tracks($line->item_id)) {
+                        $alloc = BatchLedger::allocateSale($line->item_id, $line->base_qty, "sale_line:{$line->id}", $sale->sold_at);
+                        // barang sudah keluar dari toko, jadi tidak ditolak; tetapi bila batch layak habis sementara yang kedaluwarsa masih ada,
+                        // bisa jadi yang terjual adalah barang kedaluwarsa: tandai untuk ditinjau Owner
+                        if ($alloc['shortfall'] > 0 && $alloc['expired_left'] > 0) {
+                            Audit::record('sale.sold_from_expired', null, $sale, $sale->receipt_no, [
+                                'item_id' => $line->item_id, 'qty' => min($alloc['shortfall'], $alloc['expired_left']),
+                            ], $user->id);
+                        }
+                    }
                 }
 
                 return $sale;

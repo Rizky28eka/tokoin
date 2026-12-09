@@ -33,6 +33,8 @@ class PurchaseController extends Controller
             'lines.*.item_id' => ['required', 'integer', 'exists:items,id'],
             'lines.*.unit_id' => ['required', 'integer', 'exists:units,id'],
             'lines.*.qty' => ['required', 'integer', 'between:1,1000000'],
+            'lines.*.expiry_date' => ['nullable', 'date_format:Y-m-d'],
+            'lines.*.batch_no' => ['nullable', 'string', 'max:40'],
             'lines.*.line_total' => ['required', 'integer', 'between:0,10000000000000'],
         ]);
 

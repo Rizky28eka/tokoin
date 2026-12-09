@@ -14,6 +14,7 @@ import { findByBarcode } from '../lib/item-lookup'
 import { formatRupiah } from '../lib/money'
 import { qrisAvailable, type PaymentRecord } from '../lib/payments'
 import { pendingCount, rejectedCount } from '../lib/sales'
+import { expiryState } from '../lib/expiry'
 import { displayStock, pendingStockDelta, stockLabel } from '../lib/stock'
 import { pushOutbox } from '../lib/sync-push'
 import { attachKeyboardScanner } from '../lib/scan-buffer'
@@ -65,15 +66,20 @@ function say(msg: string) {
   toastTimer = window.setTimeout(() => (toast.value = ''), 2500)
 }
 
-async function add(item: LocalItem, unitId?: number | null) {
+/** @returns false bila barang ditolak (semua batch kedaluwarsa) */
+async function add(item: LocalItem, unitId?: number | null): Promise<boolean> {
+  if (expiryState(item).state === 'blocked') {
+    say(`${item.name} kedaluwarsa, tidak boleh dijual`)
+    return false
+  }
   await cart.addItem(item, unitId)
+  return true
 }
 
 async function onScan(code: string) {
   const hit = await findByBarcode(code)
   if (!hit) return say(`Barcode ${code} tidak dikenal`)
-  await add(hit.item, hit.unitId)
-  say(`${hit.item.name} masuk keranjang`)
+  if (await add(hit.item, hit.unitId)) say(`${hit.item.name} masuk keranjang`)
 }
 
 async function onEnter() {
@@ -81,10 +87,11 @@ async function onEnter() {
   if (!q) return
   const hit = await findByBarcode(q)
   const only = shown.value.length === 1 ? shown.value[0] : null
-  if (hit) await add(hit.item, hit.unitId)
-  else if (only) await add(only)
+  let added: boolean
+  if (hit) added = await add(hit.item, hit.unitId)
+  else if (only) added = await add(only)
   else return say(shown.value.length ? 'Pilih salah satu barang di bawah' : 'Barang tidak ditemukan')
-  query.value = ''
+  if (added) query.value = ''
 }
 
 async function reload() {
@@ -258,10 +265,11 @@ onBeforeUnmount(() => {
 
       <ul class="grid">
         <li v-for="i in shown" :key="i.id">
-          <button class="product" @click="add(i)">
+          <button class="product" :class="{ expired: expiryState(i).state === 'blocked' }" @click="add(i)">
             <strong>{{ i.name }}</strong>
             <span class="price money">{{ formatRupiah(i.price) }}</span>
-            <span class="stock" :class="stockLabel(displayStock(i, stockDelta)).level">{{ stockLabel(displayStock(i, stockDelta)).text }}</span>
+            <span v-if="expiryState(i).state === 'blocked'" class="stock out">Kedaluwarsa</span>
+            <span v-else class="stock" :class="stockLabel(displayStock(i, stockDelta)).level">{{ stockLabel(displayStock(i, stockDelta)).text }}</span>
             <span class="go" aria-hidden="true">+</span>
             <span class="sr-only">Tambah ke keranjang</span>
           </button>
@@ -353,6 +361,7 @@ h1 { margin: 0; font-size: 26px; letter-spacing: -0.4px; }
 .stock { font-size: 12px; font-weight: 600; color: var(--muted); }
 .stock.low { color: var(--warn); }
 .stock.out, .stock.minus { color: var(--danger); }
+.product.expired { opacity: 0.55; }
 .price { margin-top: auto; color: var(--muted); font-size: 14px; }
 .go { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 20px; }
 .side { position: fixed; inset: auto 0 0 0; max-height: 82dvh; padding: 12px; transform: translateY(105%); transition: transform 0.2s; z-index: 10; display: flex; }

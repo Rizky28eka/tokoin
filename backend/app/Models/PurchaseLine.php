@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
 
-#[Fillable(['purchase_invoice_id', 'item_id', 'unit_id', 'qty', 'base_qty', 'line_total', 'cost_before', 'cost_after', 'alerts', 'suggested_price'])]
+#[Fillable(['purchase_invoice_id', 'item_id', 'unit_id', 'qty', 'base_qty', 'line_total', 'cost_before', 'cost_after', 'alerts', 'suggested_price', 'batch_id'])]
 class PurchaseLine extends Model
 {
     public $timestamps = false;

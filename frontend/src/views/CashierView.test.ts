@@ -6,13 +6,14 @@ import { setSession } from '../lib/api'
 import { db } from '../lib/db'
 import CashierView from './CashierView.vue'
 
-const apiItem = (id: number, name: string, price: number, barcode: string, extra = {}) => ({
+const apiItem = (id: number, name: string, price: number, barcode: string, extra: Record<string, unknown> = {}) => ({
   id, code: `K-${id}`, name, category_id: null, base_unit_id: 1, price,
   is_favorite: false, is_active: true, stock_qty: 20,
   barcodes: [{ barcode, unit_id: null }], conversions: [], price_tiers: [], ...extra,
 })
 
-const ITEMS = [
+type ApiItemFixture = ReturnType<typeof apiItem> & { tracks_expiry?: boolean; batches?: { expiry_date: string; qty: number }[] }
+const ITEMS: ApiItemFixture[] = [
   apiItem(1, 'Mie Goreng Indomie', 3500, '8998866200318', {
     price_tiers: [{ unit_id: null, customer_group_id: null, min_qty: 10, price: 3300 }],
   }),
@@ -118,6 +119,33 @@ describe('CashierView', () => {
       expect(w.find('.cart').text()).toContain('Teh Botol Sosro')
     } finally {
       ITEMS.forEach((i, n) => (i.stock_qty = original[n]))
+    }
+  })
+
+  it('barang yang semua batchnya kedaluwarsa diberi tanda dan tidak masuk keranjang; batch layak membukanya', async () => {
+    const original = { b1: ITEMS[1].batches, t1: ITEMS[1].tracks_expiry, b2: ITEMS[2].batches, t2: ITEMS[2].tracks_expiry }
+    Object.assign(ITEMS[1], { tracks_expiry: true, batches: [{ expiry_date: '2020-01-01', qty: 3 }] }) // lewat
+    Object.assign(ITEMS[2], { tracks_expiry: true, batches: [{ expiry_date: '2020-01-01', qty: 3 }, { expiry_date: '2999-01-01', qty: 9 }] }) // ada yang layak
+    try {
+      const w = await open('offline')
+      const cards = w.findAll('.product')
+      expect(cards[1].text()).toContain('Kedaluwarsa')
+      expect(cards[1].classes()).toContain('expired')
+      expect(cards[2].text()).not.toContain('Kedaluwarsa')
+
+      await cards[1].trigger('click')
+      await settle()
+      expect(w.text()).toContain('Teh Botol Sosro kedaluwarsa, tidak boleh dijual')
+      expect(w.find('.cart').text()).not.toContain('Teh Botol Sosro')
+
+      await cards[2].trigger('click')
+      await settle()
+      expect(w.find('.cart').text()).toContain('Minyak Goreng Bimoli')
+    } finally {
+      ITEMS[1].batches = original.b1
+      ITEMS[1].tracks_expiry = original.t1
+      ITEMS[2].batches = original.b2
+      ITEMS[2].tracks_expiry = original.t2
     }
   })
 

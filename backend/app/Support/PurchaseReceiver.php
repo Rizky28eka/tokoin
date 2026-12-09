@@ -92,9 +92,23 @@ class PurchaseReceiver
                 $suggested = $suggested > $price ? $suggested : null;
             }
 
+            $batchId = null;
+            $expiry = $l['expiry_date'] ?? null;
+            if ($item->tracks_expiry) {
+                if (! $expiry) {
+                    throw ValidationException::withMessages(["lines.$i.expiry_date" => "{$item->name} memakai kedaluwarsa: tanggalnya wajib diisi."]);
+                }
+                if ($expiry < $receivedAt->copy()->timezone(config('app.timezone'))->toDateString()) {
+                    throw ValidationException::withMessages(["lines.$i.expiry_date" => "{$item->name} sudah kedaluwarsa; tidak diterima."]);
+                }
+                $batchId = BatchLedger::receive($item->id, (string) ($l['batch_no'] ?? ''), $expiry, $baseQty, "purchase:{$invoice->id}:$i", $receivedAt)->id;
+            } elseif ($expiry) {
+                throw ValidationException::withMessages(["lines.$i.expiry_date" => "{$item->name} tidak memakai kedaluwarsa."]);
+            }
+
             $line = $invoice->lines()->create([
                 'item_id' => $item->id, 'unit_id' => $l['unit_id'], 'qty' => $l['qty'], 'base_qty' => $baseQty, 'line_total' => $lineTotal,
-                'cost_before' => $old, 'cost_after' => $new, 'alerts' => $alerts, 'suggested_price' => $suggested,
+                'cost_before' => $old, 'cost_after' => $new, 'alerts' => $alerts, 'suggested_price' => $suggested, 'batch_id' => $batchId,
             ]);
 
             Item::whereKey($item->id)->update(['cost' => $new]);

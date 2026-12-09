@@ -112,6 +112,9 @@ class ReturnIngestor
             $saleLine = collect($saleLines)->firstWhere('id', $rl->sale_line_id);
             $base = intdiv($saleLine->base_qty, $saleLine->qty) * $rl->qty; // satuan dasar per satuan jual × jumlah
             StockLedger::post($saleLine->item_id, $base, 'return_in', "return_line:{$rl->id}", $return->returned_at, $user->id, $device->id);
+            if ($rl->condition === 'resellable') {
+                BatchLedger::restore("sale_line:{$saleLine->id}", $base, 'return_in', "return_line:{$rl->id}", $return->returned_at);
+            }
             if ($rl->condition === 'damaged') {
                 StockLedger::post($saleLine->item_id, -$base, 'damaged_out', "return_line:{$rl->id}", $return->returned_at, $user->id, $device->id, 'retur barang rusak');
             }

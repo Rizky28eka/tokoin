@@ -70,7 +70,8 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 
 - [x] 3.1 Mutasi stok (StockMovement) sebagai satu-satunya jalan mengubah stok; saldo dapat dijelaskan.
   Termasuk memasukkan retur (2.5) ke stok: barang `resellable` menambah stok, `damaged` menjadi barang rusak/pemusnahan.
-- [ ] 3.2 Batch dan kedaluwarsa, FEFO, blokir penjualan batch kedaluwarsa, daftar pemusnahan.
+- [x] 3.2 Batch dan kedaluwarsa, FEFO, blokir penjualan batch kedaluwarsa, daftar pemusnahan.
+  Server: batch, alokasi FEFO, daftar, pemusnahan. Kasir: blokir di perangkat. BELUM ada layar untuk daftar/pemusnahan/penerimaan.
 - [x] 3.3 Penerimaan barang terhadap faktur pemasok, biaya rata-rata bergerak, peringatan margin.
   Hanya API (online-only, dikerjakan staf gudang); belum ada layar. Batch/kedaluwarsa di penerimaan menunggu 3.2, utang pemasok
   dari faktur menunggu 4.5.
@@ -285,6 +286,30 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   pra-cek faktur ganda dibuang tidak menggagalkan tes karena indeks unik database menangkapnya (pertahanan berlapis, disengaja).
   BELUM ADA: layar penerimaan, pencarian/impor faktur, pemasok utama per barang (dibutuhkan 3.5), koreksi/pembatalan penerimaan
   (sementara lewat koreksi stok), batch dan kedaluwarsa (3.2).
+- 3.2: `cd backend && php artisan test` -> 275 lulus, 1733 asersi (27 tes baru); `cd frontend && npm test && npm run build` -> 308 lulus
+  (3 putaran berturut-turut tanpa gagal), build hijau. Barang punya `tracks_expiry` (Owner yang mengubah). Barang itu menerima batch
+  lewat faktur penerimaan: tanggal kedaluwarsa wajib (tidak boleh sudah lewat), barang tanpa pelacakan menolak tanggal; batch
+  yang sama (barang, nomor, tanggal) dijumlahkan. Sisa batch = jumlah alokasi (`batch_allocations`, hanya ditambah, unik per
+  (jenis, rujukan, batch)); stok barang tetap milik `StockLedger`. Penjualan mengambil FEFO dari batch yang masih layak pada
+  TANGGAL PENJUALAN (hari kedaluwarsa itu sendiri masih boleh dijual); batch kedaluwarsa tidak pernah dialokasi; sisa batch tidak
+  pernah negatif; kekurangan (stok awal, penjualan offline melebihi batch) jadi barang tanpa batch. Penjualan TIDAK ditolak
+  (barangnya sudah keluar dari toko), tetapi bila batch layak habis sementara batch kedaluwarsa masih ada, dicatat
+  `sale.sold_from_expired` di log audit (barang, jumlah, struk, kasir). Void mengembalikan ke batch asal persis sekali dan hanya
+  sebesar yang tadinya diambil dari batch; retur layak jual kembali ke batch asal, retur rusak tidak. `GET /api/batches?status=`
+  (expired = daftar pemusnahan, expiring dalam `expiry_warning_days`, ok, bawaan expired+expiring) dengan `loss_value` hanya untuk
+  Owner/Manager; `POST /api/batches/{id}/write-off` memusnahkan SELURUH sisa batch yang sudah kedaluwarsa (idempoten dengan
+  `client_id`, mengurangi stok lewat buku besar, masuk log audit); batch yang belum kedaluwarsa ditolak (koreksi stok biasa).
+  `GET /api/items` membawa `tracks_expiry` dan `batches` [{expiry_date, qty}] (hanya barang dilacak); perubahan batch ikut sinkron
+  bertahap karena tiap mutasi stok menaikkan `updated_at`. Kasir: bila semua batch yang tercatat sudah lewat tanggal (jam
+  perangkat), kartu diberi "Kedaluwarsa", dikaburkan, dan penambahan ke keranjang (klik, scan, Enter) ditolak dengan pesan; satu
+  batch layak sudah cukup membukanya; barang tanpa batch tercatat tidak diblokir. Uji mutasi (rusak satu aturan, tes harus
+  gagal): urutan FEFO jadi urutan id, batch kedaluwarsa ikut dialokasi, hari kedaluwarsa tidak lagi layak jual, pengembalian tanpa
+  batas, retur rusak ikut kembali, penandaan dibuang, musnahkan batch yang belum kedaluwarsa, kedaluwarsa lampau diterima, sisa
+  batch boleh negatif -> masing-masing menggagalkan tes (9 dari 9). Frontend: blokir di `add()` dibuang dan `>=` jadi `>` ->
+  menggagalkan tes.
+  BELUM ADA: layar daftar kedaluwarsa/pemusnahan/penerimaan dengan batch, layar peninjauan `sale.sold_from_expired`, nomor batch
+  saat jual (kasir tidak memilih batch). Void/retur layak jual atas batch yang sudah dimusnahkan mengembalikan barang ke batch itu
+  (muncul lagi di daftar pemusnahan bila sudah kedaluwarsa); perilaku ini belum diputuskan pemilik.
 
 ## Utang pengujian (BELUM TERBUKTI; harus dilunasi sebelum produksi)
 
@@ -361,6 +386,19 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
   pembulatan faktur); bisa memaksa staf memecah diskon manual.
 - U34. Harga saran dan ambang peringatan 10% adalah angka awal, bukan hasil pengamatan margin toko ini.
 
+**Dari 3.2**
+- U35. Zona waktu: "hari ini" untuk kedaluwarsa di server memakai `app.timezone` (bawaan UTC). Toko di WIB melihat hari lebih awal 7 jam:
+  antara 00:00 dan 07:00 WIB server masih memakai tanggal kemarin sehingga batch yang kedaluwarsa kemarin masih dianggap layak.
+  `docs/deploy.md` harus menetapkan `APP_TIMEZONE=Asia/Jakarta` (belum ditulis, dan belum ada tes pada zona selain UTC).
+- U36. Blokir di perangkat memakai batch dari sinkron terakhir dan jam perangkat; penjualan lokal yang belum terkirim tidak
+  mengurangi sisa batch di sana, dan jam perangkat yang salah menggeser tanggal. Fisiknya kasir tetap bisa menjual barang
+  kedaluwarsa di rak yang tidak tercatat: server hanya menandai, bukan mencegah.
+- U37. Alokasi FEFO dilakukan menurut urutan TIBA di server, bukan urutan waktu penjualan; dua perangkat offline bisa membuat
+  alokasi batch berbeda dari yang sebenarnya diambil dari rak. Total tetap benar, atribusi batch tidak.
+- U38. Subkueri jumlah alokasi per batch (kueri daftar dan alokasi tiap baris penjualan) belum diukur pada ribuan batch/alokasi,
+  dan tidak diuji di MySQL 8.4 (terkait U7/U28/U32).
+- U39. Tampilan kartu "Kedaluwarsa" (redup, label merah) belum dilihat di perangkat nyata (bagian U2).
+
 ## Pertanyaan terbuka
 
 1. Pencatatan "perangkat terdaftar": apakah kasir boleh masuk dari perangkat mana pun dengan PIN, atau hanya perangkat
@@ -393,3 +431,10 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 19. Ambang peringatan kenaikan biaya 10% dan pembulatan harga saran Rp 100: sudah sesuai kebiasaan toko, atau pakai angka lain?
 20. Penerimaan yang salah tidak bisa dihapus (hanya ditambah). Sementara dikoreksi lewat koreksi stok; apakah perlu "batalkan
     penerimaan" khusus (Owner, dengan alasan) yang juga mengembalikan biaya rata-rata?
+21. Hari kedaluwarsa pada kemasan dianggap hari TERAKHIR boleh dijual (barang bertanggal 9 Des masih dijual 9 Des). Sesuai kebiasaan toko,
+    atau toko memakai batas lebih ketat (mis. berhenti dijual 7 hari sebelumnya untuk makanan segar)?
+22. Pemusnahan batch kedaluwarsa boleh dilakukan staf gudang tanpa persetujuan. Perlu PIN Owner/Manager untuk nilai kerugian di atas
+    batas tertentu?
+23. Penjualan dari stok kedaluwarsa sekarang hanya ditandai di log audit karena barangnya sudah keluar. Apakah Owner ingin
+    peringatan langsung (mis. notifikasi/ringkasan harian) untuk tanda itu?
+24. Zona waktu toko: apakah semua toko memakai WIB (Asia/Jakarta)? Nilai ini perlu diset di instalasi, bukan di kode.

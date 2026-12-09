@@ -106,4 +106,17 @@ describe('findByBarcode', () => {
     await pullItems(respond({ server_time: '2026-12-09T10:00:00Z', items: [apiItem({ is_active: false })] }))
     expect(await findByBarcode('8998866200318')).toBeNull()
   })
+
+  it('membawa penanda kedaluwarsa dan batch ke perangkat; barang tanpa pelacakan tidak membawa batch', async () => {
+    await pullItems(respond({
+      server_time: '2026-12-09T10:00:00Z',
+      items: [apiItem({ id: 7, tracks_expiry: true, batches: [{ expiry_date: '2026-12-20', qty: 4 }] }), apiItem({ id: 8, code: 'X', barcodes: [] })],
+    }))
+    const tracked = await db.items.get(7)
+    expect(tracked?.tracksExpiry).toBe(true)
+    expect(tracked?.batches).toEqual([{ expiryDate: '2026-12-20', qty: 4 }])
+    const plain = await db.items.get(8)
+    expect(plain?.tracksExpiry).toBe(false)
+    expect(plain?.batches).toEqual([])
+  })
 })

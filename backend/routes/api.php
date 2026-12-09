@@ -4,6 +4,7 @@ use App\Enums\Role;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BatchController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\ItemController;
 use App\Http\Controllers\LookupController;
@@ -42,6 +43,8 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
         Route::post('/stock/adjustments', [StockController::class, 'adjust']);
         Route::get('/stock/{item}/movements', [StockController::class, 'movements']);
         Route::get('/suppliers', [SupplierController::class, 'index']);
+        Route::get('/batches', [BatchController::class, 'index']);
+        Route::post('/batches/{batch}/write-off', [BatchController::class, 'writeOff']);
         Route::post('/purchases', [PurchaseController::class, 'store']);
     });
 
