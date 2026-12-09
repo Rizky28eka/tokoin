@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Enums\Role;
+use App\Models\Customer;
 use App\Models\Device;
 use App\Models\Item;
 use App\Models\Sale;
@@ -34,6 +35,8 @@ class SaleIngestor
             'cashier_id' => ['required', 'integer'],
             'device_code' => ['required', 'string'],
             'customer_group_id' => ['nullable', 'integer', 'exists:customer_groups,id'],
+            'customer_id' => ['nullable', 'integer'],
+            'credit_approval_token' => ['nullable', 'string', 'max:64'],
             'subtotal' => ['required', 'integer', 'min:0'],
             'line_discounts' => ['required', 'integer', 'min:0'],
             'cart_discount' => ['required', 'integer', 'min:0'],
@@ -42,7 +45,7 @@ class SaleIngestor
             'rounding' => ['required', 'integer', 'between:-250,250'],
             'total' => ['required', 'integer', 'min:0'],
             'payments' => ['present', 'array', 'max:10'],
-            'payments.*.method' => ['required', 'in:cash,qris'],
+            'payments.*.method' => ['required', 'in:cash,qris,kasbon'],
             'payments.*.amount' => ['required', 'integer', 'min:1'],
             'payments.*.tendered' => ['nullable', 'integer', 'min:1'],
             'payments.*.change' => ['nullable', 'integer', 'min:0'],
@@ -77,7 +80,19 @@ class SaleIngestor
         $flags = $this->flags($payload, $user);
 
         try {
-            $sale = DB::transaction(function () use ($clientId, $payload, $user, $device, $flags, $shift) {
+            $sale = DB::transaction(function () use ($clientId, $payload, $user, $device, &$flags, $shift) {
+                $soldAt = Time::utc($payload['created_at']);
+                $kasbon = (int) collect($payload['payments'])->where('method', 'kasbon')->sum('amount');
+                $customer = null;
+                $approval = null;
+                if ($kasbon > 0) {
+                    // kunci baris pelanggan agar dua penjualan serentak tidak sama-sama lolos batas
+                    $customer = Customer::whereKey($payload['customer_id'])->lockForUpdate()->first();
+                    $credit = CreditPolicy::evaluate($customer, $kasbon, $soldAt, $payload['credit_approval_token'] ?? null, $device);
+                    $flags = array_values(array_unique(array_merge($flags, $credit['flags'])));
+                    $approval = $credit['approval'];
+                }
+
                 $sale = Sale::create([
                     'client_id' => $clientId,
                     'receipt_no' => $payload['receipt_no'],
@@ -85,6 +100,7 @@ class SaleIngestor
                     'shift_id' => $shift->id,
                     'user_id' => $user->id,
                     'customer_group_id' => $payload['customer_group_id'] ?? null,
+                    'customer_id' => $payload['customer_id'] ?? null,
                     'sold_at' => Time::utc($payload['created_at']),
                     'received_at' => now(),
                     'subtotal' => $payload['subtotal'],
@@ -106,6 +122,11 @@ class SaleIngestor
                     'list_price' => $l['listPrice'], 'subtotal' => $l['subtotal'],
                     'discount' => $l['discount'], 'total' => $l['total'],
                 ], $payload['lines']));
+
+                if ($customer) {
+                    $approval?->forceFill(['used_at' => now()])->save();
+                    Ledger::charge($customer->id, $kasbon, "sale:{$sale->id}", $sale->sold_at, $user->id, $sale->receipt_no, CreditPolicy::dueDate($customer, $sale->sold_at));
+                }
 
                 // barang keluar dari stok pada saat penjualan terjadi (stok boleh negatif; lihat StockLedger)
                 foreach ($sale->lines()->get() as $line) {
@@ -218,6 +239,7 @@ class SaleIngestor
     {
         $errors = [];
         $sum = 0;
+        $kasbonLines = 0;
 
         if (count($p['payments']) === 0 && $p['total'] > 0) {
             $errors[] = 'Penjualan belum dibayar.';
@@ -228,10 +250,11 @@ class SaleIngestor
             $tendered = $pay['tendered'] ?? null;
             $change = $pay['change'] ?? null;
 
-            if ($pay['method'] === 'qris') {
+            if ($pay['method'] === 'qris' || $pay['method'] === 'kasbon') {
                 if ($tendered !== null || $change !== null) {
-                    $errors[] = "Pembayaran {$n}: QRIS tidak punya uang diterima atau kembalian.";
+                    $errors[] = "Pembayaran {$n}: ".($pay['method'] === 'qris' ? 'QRIS' : 'kasbon').' tidak punya uang diterima atau kembalian.';
                 }
+                $kasbonLines += $pay['method'] === 'kasbon' ? 1 : 0;
             } elseif ($tendered === null || $change === null || $tendered < $pay['amount'] || $change !== $tendered - $pay['amount']) {
                 $errors[] = "Pembayaran {$n}: uang diterima dan kembalian tunai tidak cocok.";
             }
@@ -240,6 +263,15 @@ class SaleIngestor
 
         if ($sum !== $p['total']) {
             $errors[] = 'Jumlah pembayaran tidak sama dengan total.';
+        }
+        if ($kasbonLines > 1) {
+            $errors[] = 'Kasbon hanya boleh satu baris pembayaran.';
+        }
+        if ($kasbonLines === 1) {
+            $customer = isset($p['customer_id']) ? Customer::find($p['customer_id']) : null;
+            if (! $customer || ! $customer->is_active) {
+                $errors[] = 'Kasbon wajib memilih pelanggan yang dikenal dan aktif.';
+            }
         }
 
         return $errors;

@@ -7,14 +7,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use LogicException;
 
-#[Fillable(['type', 'ref', 'occurred_at', 'user_id', 'note'])]
+#[Fillable(['type', 'ref', 'occurred_at', 'due_date', 'user_id', 'note'])]
 class LedgerTransaction extends Model
 {
     public const UPDATED_AT = null;
 
     protected function casts(): array
     {
-        return ['occurred_at' => 'datetime'];
+        return ['occurred_at' => 'datetime', 'due_date' => 'date:Y-m-d'];
     }
 
     protected static function booted(): void

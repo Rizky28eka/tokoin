@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Customer;
 use App\Models\LedgerEntry;
 use App\Models\LedgerTransaction;
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -36,14 +37,14 @@ class Ledger
      *
      * @throws InvalidArgumentException transaksi tidak seimbang atau bentuknya salah (tidak ada yang ditulis)
      */
-    public static function post(string $type, string $ref, array $lines, CarbonInterface $at, ?int $userId = null, ?string $note = null): bool
+    public static function post(string $type, string $ref, array $lines, CarbonInterface $at, ?int $userId = null, ?string $note = null, ?string $dueDate = null): bool
     {
         self::validate($lines);
 
-        return DB::transaction(function () use ($type, $ref, $lines, $at, $userId, $note) {
+        return DB::transaction(function () use ($type, $ref, $lines, $at, $userId, $note, $dueDate) {
             try {
                 $tx = DB::transaction(fn () => LedgerTransaction::create([
-                    'type' => $type, 'ref' => $ref, 'occurred_at' => $at, 'user_id' => $userId, 'note' => $note,
+                    'type' => $type, 'ref' => $ref, 'occurred_at' => $at, 'due_date' => $dueDate, 'user_id' => $userId, 'note' => $note,
                 ])); // savepoint: pelanggaran unik tidak boleh membatalkan transaksi pemanggil
             } catch (UniqueConstraintViolationException) {
                 return false;
@@ -57,7 +58,8 @@ class Ledger
                     'debit' => $debit, 'credit' => $credit,
                 ]);
                 if ($l['account'] === self::RECEIVABLE) {
-                    Customer::whereKey($l['customer_id'])->update(['balance' => DB::raw('balance + ('.($debit - $credit).')')]);
+                    // updated_at ikut naik agar perangkat yang menarik pelanggan sejak kursor melihat saldo barunya
+                    Customer::whereKey($l['customer_id'])->update(['balance' => DB::raw('balance + ('.($debit - $credit).')'), 'updated_at' => now()]);
                 }
             }
 
@@ -66,9 +68,21 @@ class Ledger
     }
 
     /** Penjualan kasbon: pelanggan berutang. */
-    public static function charge(int $customerId, int $amount, string $ref, CarbonInterface $at, ?int $userId = null, ?string $note = null): bool
+    public static function charge(int $customerId, int $amount, string $ref, CarbonInterface $at, ?int $userId = null, ?string $note = null, ?string $dueDate = null): bool
     {
-        return self::pair('charge', $ref, $customerId, $amount, self::SALES, true, $at, $userId, $note);
+        return self::pair('charge', $ref, $customerId, $amount, self::SALES, true, $at, $userId, $note, $dueDate);
+    }
+
+    /** Pembatalan penjualan kasbon (void): membalik `charge` yang rujukannya sama. Dikenali agar utang yang batal tidak ikut dihitung menunggak. */
+    public static function reverseCharge(int $customerId, int $amount, string $ref, CarbonInterface $at, ?int $userId = null, ?string $note = null): bool
+    {
+        return self::pair('charge_void', $ref, $customerId, $amount, self::SALES, false, $at, $userId, $note);
+    }
+
+    /** Retur barang yang dibayar kasbon: utang berkurang tanpa uang keluar. */
+    public static function returnCredit(int $customerId, int $amount, string $ref, CarbonInterface $at, ?int $userId = null, ?string $note = null): bool
+    {
+        return self::pair('return_credit', $ref, $customerId, $amount, self::SALES, false, $at, $userId, $note);
     }
 
     /** Pembayaran dari pelanggan: utang berkurang (bila melebihi utang, saldo menjadi negatif = toko berutang). */
@@ -84,9 +98,60 @@ class Ledger
     }
 
     /** Saldo awal dari catatan lama; satu kali per pelanggan lewat rujukan `open:{id}` yang dipakai pemanggil. */
-    public static function opening(int $customerId, int $amount, string $ref, CarbonInterface $at, ?int $userId = null, ?string $note = null): bool
+    public static function opening(int $customerId, int $amount, string $ref, CarbonInterface $at, ?int $userId = null, ?string $note = null, ?string $dueDate = null): bool
     {
-        return self::pair('opening_balance', $ref, $customerId, $amount, self::OPENING, true, $at, $userId, $note);
+        return self::pair('opening_balance', $ref, $customerId, $amount, self::OPENING, true, $at, $userId, $note, $dueDate);
+    }
+
+    /**
+     * Utang yang masih terbuka, per transaksi penyebabnya, setelah SEMUA kredit (pembayaran, penghapusan, retur) dialokasikan ke utang
+     * tertua lebih dulu (menurut jatuh tempo, lalu urutan). Utang yang dibatalkan (void) tidak dihitung dan kreditnya tidak ikut dialokasikan.
+     * Dihitung, bukan disimpan; penyimpanan alokasi per pembayaran ada di tugas 4.3.
+     *
+     * @return list<array{ref: string, type: string, due_date: string, open: int}>
+     */
+    public static function openItems(int $customerId): array
+    {
+        $rows = LedgerEntry::query()
+            ->join('ledger_transactions as t', 't.id', '=', 'ledger_entries.ledger_transaction_id')
+            ->where('ledger_entries.account', self::RECEIVABLE)->where('ledger_entries.customer_id', $customerId)
+            ->orderBy('ledger_entries.id')
+            ->get(['t.id as tx', 't.type', 't.ref', 't.occurred_at', 't.due_date', 'ledger_entries.debit', 'ledger_entries.credit']);
+
+        $voided = $rows->where('type', 'charge_void')->pluck('ref')->flip();
+        $debts = [];
+        $credits = 0;
+        foreach ($rows as $r) {
+            if ($r->type === 'charge_void') {
+                continue; // membatalkan utangnya sendiri; tidak mengurangi utang lain
+            }
+            if ((int) $r->debit > 0) {
+                if ($r->type === 'charge' && $voided->has($r->ref)) {
+                    continue;
+                }
+                $due = $r->due_date ? substr((string) $r->getRawOriginal('due_date'), 0, 10) : Carbon::parse($r->occurred_at)->toDateString();
+                $debts[] = ['tx' => (int) $r->tx, 'ref' => $r->ref, 'type' => $r->type, 'due_date' => $due, 'open' => (int) $r->debit];
+            }
+            $credits += (int) $r->credit;
+        }
+        usort($debts, fn ($a, $b) => [$a['due_date'], $a['tx']] <=> [$b['due_date'], $b['tx']]);
+
+        foreach ($debts as &$d) {
+            $pay = min($credits, $d['open']);
+            $d['open'] -= $pay;
+            $credits -= $pay;
+        }
+        unset($d);
+
+        return array_values(array_map(fn ($d) => ['ref' => $d['ref'], 'type' => $d['type'], 'due_date' => $d['due_date'], 'open' => $d['open']], array_filter($debts, fn ($d) => $d['open'] > 0)));
+    }
+
+    /** Jumlah utang terbuka yang sudah lewat jatuh tempo pada tanggal `$asOf` (jatuh tempo hari itu sendiri belum menunggak). */
+    public static function overdue(int $customerId, CarbonInterface $asOf): int
+    {
+        $day = $asOf->copy()->timezone(config('app.timezone'))->toDateString();
+
+        return (int) array_sum(array_map(fn ($i) => $i['due_date'] < $day ? $i['open'] : 0, self::openItems($customerId)));
     }
 
     /** Saldo menurut jumlah entri (sumber kebenaran). */
@@ -155,7 +220,7 @@ class Ledger
         return ['debit' => (int) $r->d, 'credit' => (int) $r->c];
     }
 
-    private static function pair(string $type, string $ref, int $customerId, int $amount, string $counter, bool $debitReceivable, CarbonInterface $at, ?int $userId, ?string $note): bool
+    private static function pair(string $type, string $ref, int $customerId, int $amount, string $counter, bool $debitReceivable, CarbonInterface $at, ?int $userId, ?string $note, ?string $dueDate = null): bool
     {
         if ($amount <= 0) {
             throw new InvalidArgumentException('Jumlah harus bilangan bulat positif.');
@@ -163,7 +228,7 @@ class Ledger
         $receivable = ['account' => self::RECEIVABLE, 'customer_id' => $customerId] + ($debitReceivable ? ['debit' => $amount] : ['credit' => $amount]);
         $other = ['account' => $counter] + ($debitReceivable ? ['credit' => $amount] : ['debit' => $amount]);
 
-        return self::post($type, $ref, [$receivable, $other], $at, $userId, $note);
+        return self::post($type, $ref, [$receivable, $other], $at, $userId, $note, $dueDate);
     }
 
     /** @param list<array<string, mixed>> $lines */

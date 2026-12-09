@@ -85,6 +85,12 @@ class SaleVoidIngestor
                 ]);
                 $sale->forceFill(['status' => 'void'])->save();
 
+                // utang kasbon dari struk ini batal bersama strukunya
+                $kasbon = (int) $sale->payments()->where('method', 'kasbon')->sum('amount');
+                if ($kasbon > 0 && $sale->customer_id) {
+                    Ledger::reverseCharge($sale->customer_id, $kasbon, "sale:{$sale->id}", $void->voided_at, $user->id, trim($p['reason']));
+                }
+
                 // barangnya tidak jadi keluar: kembalikan stok sebesar yang dikeluarkan penjualan
                 foreach ($sale->lines()->get() as $line) {
                     StockLedger::post($line->item_id, $line->base_qty, 'sale_void', "void:{$void->id}:{$line->id}", $void->voided_at, $user->id, $device->id, trim($p['reason']));

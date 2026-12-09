@@ -290,8 +290,8 @@ class ReturnSyncTest extends TestCase
         $this->assertSame(10000, $r->json('total'));
         $this->assertSame(7, $r->json('window_days'));
         $this->assertSame([1, 0], array_column($r->json('lines'), 'returned_qty'));
-        $this->assertSame(['cash' => 5000, 'qris' => 5000], $r->json('paid'));
-        $this->assertSame(['cash' => 2000, 'qris' => 0], $r->json('refunded'));
+        $this->assertSame(['cash' => 5000, 'qris' => 5000, 'kasbon' => 0], $r->json('paid'));
+        $this->assertSame(['cash' => 2000, 'qris' => 0, 'kasbon' => 0], $r->json('refunded'));
         $this->assertStringNotContainsString('cost', $r->getContent());
     }
 

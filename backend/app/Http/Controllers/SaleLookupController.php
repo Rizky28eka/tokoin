@@ -39,8 +39,8 @@ class SaleLookupController extends Controller
                 'index' => $i, 'item_id' => $l->item_id, 'name' => $l->name, 'unit_id' => $l->unit_id,
                 'qty' => $l->qty, 'base_qty' => $l->base_qty, 'unit_price' => $l->unit_price, 'total' => $l->total, 'returned_qty' => (int) ($returned[$l->id] ?? 0),
             ])->all(),
-            'paid' => ['cash' => (int) ($paid['cash'] ?? 0), 'qris' => (int) ($paid['qris'] ?? 0)],
-            'refunded' => ['cash' => (int) ($refunded['cash'] ?? 0), 'qris' => (int) ($refunded['qris'] ?? 0)],
+            'paid' => ['cash' => (int) ($paid['cash'] ?? 0), 'qris' => (int) ($paid['qris'] ?? 0), 'kasbon' => (int) ($paid['kasbon'] ?? 0)],
+            'refunded' => ['cash' => (int) ($refunded['cash'] ?? 0), 'qris' => (int) ($refunded['qris'] ?? 0), 'kasbon' => (int) ($refunded['kasbon'] ?? 0)],
         ]);
     }
 }

@@ -2,18 +2,28 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\Role;
 use App\Models\Customer;
 use App\Support\Audit;
+use App\Support\CreditPolicy;
 use App\Support\Ledger;
+use App\Support\Time;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class CustomerController extends Controller
 {
-    public function index(): JsonResponse
+    /** `updated_since` untuk sinkron bertahap ke perangkat (saldo yang berubah menaikkan updated_at). */
+    public function index(Request $request): JsonResponse
     {
-        return response()->json(['data' => Customer::orderBy('name')->get()->map(fn (Customer $c) => $this->present($c))]);
+        $data = $request->validate(['updated_since' => ['sometimes', 'date']]);
+
+        $rows = Customer::query()
+            ->when($data['updated_since'] ?? null, fn ($q, $v) => $q->where('updated_at', '>', Time::utc($v)))
+            ->orderBy('name')->get();
+
+        return response()->json(['server_time' => now()->toIso8601String(), 'data' => $rows->map(fn (Customer $c) => $this->present($c))]);
     }
 
     public function store(Request $request): JsonResponse
@@ -37,7 +47,16 @@ class CustomerController extends Controller
             'phone' => ['sometimes', 'nullable', 'string', 'regex:/^62\d{8,13}$/', 'unique:customers,phone,'.$customer->id],
             'notes' => ['sometimes', 'nullable', 'string', 'max:200'],
             'is_active' => ['sometimes', 'boolean'],
+            'credit_limit' => ['sometimes', 'integer', 'between:0,1000000000000'],
+            'due_days' => ['sometimes', 'nullable', 'integer', 'between:1,365'],
         ]);
+
+        // batas dan jatuh tempo menentukan seberapa banyak uang toko yang beredar: hanya Owner
+        $terms = array_intersect_key($data, array_flip(['credit_limit', 'due_days']));
+        if ($terms && ! $request->user()->hasRole(Role::Owner)) {
+            return response()->json(['message' => 'Hanya Owner yang boleh mengubah batas kasbon dan jatuh tempo.'], 403);
+        }
+        $before = $customer->only(['credit_limit', 'due_days']);
 
         if (($data['is_active'] ?? true) === false && (int) $customer->balance !== 0) {
             return response()->json(['message' => 'Pelanggan yang masih punya saldo tidak bisa dinonaktifkan.'], 422);
@@ -45,6 +64,9 @@ class CustomerController extends Controller
 
         $customer->fill($data)->save();
         Audit::record('customer.updated', $request, $customer, meta: ['keys' => array_keys($data)]);
+        if ($terms && $before !== $customer->only(['credit_limit', 'due_days'])) {
+            Audit::record('customer.credit_terms_changed', $request, $customer, meta: ['before' => $before, 'after' => $customer->only(['credit_limit', 'due_days'])]);
+        }
 
         return response()->json($this->present($customer->fresh()));
     }
@@ -57,7 +79,7 @@ class CustomerController extends Controller
             'note' => ['nullable', 'string', 'max:150'],
         ]);
 
-        $posted = DB::transaction(fn () => Ledger::opening($customer->id, $data['amount'], "open:{$customer->id}", now(), $request->user()->id, $data['note'] ?? null));
+        $posted = DB::transaction(fn () => Ledger::opening($customer->id, $data['amount'], "open:{$customer->id}", now(), $request->user()->id, $data['note'] ?? null, CreditPolicy::dueDate($customer, now())));
         if (! $posted) {
             return response()->json(['message' => 'Saldo awal pelanggan ini sudah pernah dicatat.'], 422);
         }
@@ -74,6 +96,13 @@ class CustomerController extends Controller
     /** @return array<string, mixed> */
     private function present(Customer $c): array
     {
-        return ['id' => $c->id, 'name' => $c->name, 'phone' => $c->phone, 'notes' => $c->notes, 'is_active' => $c->is_active, 'balance' => (int) $c->balance];
+        $overdue = Ledger::overdue($c->id, now());
+
+        return [
+            'id' => $c->id, 'name' => $c->name, 'phone' => $c->phone, 'notes' => $c->notes, 'is_active' => $c->is_active,
+            'balance' => (int) $c->balance, 'credit_limit' => (int) $c->credit_limit, 'due_days' => $c->due_days,
+            // sisa kasbon yang masih boleh diambil tanpa persetujuan, utang lewat jatuh tempo, dan apakah kasbon baru butuh persetujuan karena menunggak
+            'available' => max(0, (int) $c->credit_limit - (int) $c->balance), 'overdue' => $overdue, 'blocked' => $overdue > 0,
+        ];
     }
 }

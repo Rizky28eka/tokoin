@@ -44,7 +44,7 @@ class ReturnIngestor
             'lines.*.amount' => ['required', 'integer', 'min:0'],
             'lines.*.condition' => ['required', 'in:resellable,damaged'],
             'refunds' => ['present', 'array', 'max:4'],
-            'refunds.*.method' => ['required', 'in:cash,qris'],
+            'refunds.*.method' => ['required', 'in:cash,qris,kasbon'],
             'refunds.*.amount' => ['required', 'integer', 'min:1'],
         ]);
         if ($v->fails()) {
@@ -88,6 +88,11 @@ class ReturnIngestor
                 ], $p['lines']));
                 $this->postStock($return, $lines->all(), $user, $device);
                 $return->refunds()->createMany(array_map(fn (array $r) => ['method' => $r['method'], 'amount' => $r['amount']], $p['refunds']));
+                // pengembalian lewat kasbon = utang pelanggan berkurang (tanpa uang keluar dari laci)
+                $kasbon = (int) collect($p['refunds'])->where('method', 'kasbon')->sum('amount');
+                if ($kasbon > 0 && $sale->customer_id) {
+                    Ledger::returnCredit($sale->customer_id, $kasbon, "return:{$return->id}", $return->returned_at, $user->id, $return->return_no);
+                }
 
                 return ['status' => 'acknowledged', 'return_no' => $return->return_no];
             });
@@ -197,7 +202,7 @@ class ReturnIngestor
         foreach ($now as $method => $amount) {
             $room = (int) ($paid[$method] ?? 0) - (int) ($refunded[$method] ?? 0);
             if ($amount > $room) {
-                $errors[] = 'Pengembalian lewat '.($method === 'cash' ? 'tunai' : 'QRIS').' melebihi yang dibayarkan lewat metode itu (sisa Rp '.max(0, $room).').';
+                $errors[] = 'Pengembalian lewat '.['cash' => 'tunai', 'qris' => 'QRIS', 'kasbon' => 'kasbon'][$method].' melebihi yang dibayarkan lewat metode itu (sisa Rp '.max(0, $room).').';
             }
         }
 

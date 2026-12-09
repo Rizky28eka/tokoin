@@ -36,9 +36,13 @@ class ApprovalController extends Controller
         $data = $request->validate([
             'username' => ['required', 'string', 'max:64'],
             'pin' => ['required', 'string', 'regex:/^\d{4,8}$/'],
-            'purpose' => ['required', 'in:void'],
-            'sale_id' => ['required', 'string', 'max:64'],
+            'purpose' => ['required', 'in:void,credit'],
+            'sale_id' => ['required_if:purpose,void', 'nullable', 'string', 'max:64'],
+            'customer_id' => ['required_if:purpose,credit', 'nullable', 'integer', 'exists:customers,id'],
+            'amount' => ['required_if:purpose,credit', 'nullable', 'integer', 'min:1', 'max:1000000000000'],
         ]);
+        // void terikat ke struk; kredit terikat ke pelanggan dan jumlah kasbon yang disetujui
+        $subject = $data['purpose'] === 'void' ? $data['sale_id'] : "customer:{$data['customer_id']}:{$data['amount']}";
 
         $approver = User::where('username', $data['username'])->first();
         $eligible = $approver && $approver->is_active && $approver->hasRole(Role::Owner, Role::Manager);
@@ -56,12 +60,12 @@ class ApprovalController extends Controller
                     Audit::record('approval.under_attack', $request, meta: ['approver' => $data['username'], 'attempts' => self::APPROVER_LIMIT]);
                 }
             }
-            Audit::record('approval.denied', $request, meta: ['purpose' => $data['purpose'], 'sale' => $data['sale_id'], 'reason' => $reason]);
+            Audit::record('approval.denied', $request, meta: ['purpose' => $data['purpose'], 'subject' => $subject, 'reason' => $reason]);
 
             return response()->json(['message' => self::FAIL], 422);
         }
 
-        if (! Sale::where('client_id', $data['sale_id'])->exists()) {
+        if ($data['purpose'] === 'void' && ! Sale::where('client_id', $data['sale_id'])->exists()) {
             return response()->json(['message' => 'Struk belum tersinkron ke server, jadi belum bisa disetujui.'], 409);
         }
 
@@ -71,9 +75,9 @@ class ApprovalController extends Controller
 
         Approval::create([
             'token_hash' => hash('sha256', $token), 'approver_id' => $approver->id, 'requested_by' => $request->user()->id,
-            'device_id' => $device, 'purpose' => $data['purpose'], 'subject' => $data['sale_id'], 'issued_at' => now(),
+            'device_id' => $device, 'purpose' => $data['purpose'], 'subject' => $subject, 'issued_at' => now(),
         ]);
-        Audit::record('approval.granted', $request, meta: ['purpose' => $data['purpose'], 'sale' => $data['sale_id'], 'approver_id' => $approver->id]);
+        Audit::record('approval.granted', $request, meta: ['purpose' => $data['purpose'], 'subject' => $subject, 'approver_id' => $approver->id]);
 
         return response()->json([
             'token' => $token,
