@@ -57,13 +57,19 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   menjadi saldo pelanggan dipindah ke 4.2/4.3: butuh pelanggan dan buku besar yang baru ada di Fase 4.)
 - [x] 2.3 Struk: tampilan, PDF, pesan WhatsApp; cetak ulang bertanda salinan; adaptor printer ESC/POS.
 - [x] 2.4 Shift: modal awal, kas masuk/keluar dengan alasan, hitung tutup buta, selisih tercatat, terkunci setelah tutup.
-- [ ] 2.5 Retur dan tukar terhadap struk asli dalam batas hari, sebagian/penuh, pengembalian dana atau kredit toko.
+- [ ] 2.5 Retur terhadap struk asli dalam batas hari (`return_window_days`, bawaan 7), sebagian atau penuh; dana kembali lewat
+  metode bayar asli (tunai/QRIS, tidak melebihi yang dibayarkan per metode); kondisi barang dicatat (bisa dijual/rusak);
+  jumlah per baris tidak boleh melebihi yang dibeli dikurangi yang sudah diretur; nilai refund dihitung dan diperiksa server
+  (pembulatan kumulatif sehingga retur penuh = total struk persis); retur tunai mengurangi laci shift. Tukar = retur lalu
+  penjualan baru yang terpisah (tanpa saling-hitung otomatis). (Dipindah: kredit toko -> 4.3; dampak ke stok -> 3.1/3.6,
+  karena pelanggan dan stok server belum ada.)
 - [ ] 2.6 Void hanya sebelum shift ditutup dan dengan PIN; masuk log audit.
 - [ ] 2.7 Promo: beli X gratis Y, harga paket, harga jam tertentu, diskon belanja minimum; tidak menumpuk kecuali diatur.
 
 ## Fase 3: Stok
 
 - [ ] 3.1 Mutasi stok (StockMovement) sebagai satu-satunya jalan mengubah stok; saldo dapat dijelaskan.
+  Termasuk memasukkan retur (2.5) ke stok: barang `resellable` menambah stok, `damaged` menjadi barang rusak/pemusnahan.
 - [ ] 3.2 Batch dan kedaluwarsa, FEFO, blokir penjualan batch kedaluwarsa, daftar pemusnahan.
 - [ ] 3.3 Penerimaan barang terhadap faktur pemasok, biaya rata-rata bergerak, peringatan margin.
 - [ ] 3.4 Stok opname (hitung buta per rak), selisih diposting setelah ditinjau Owner, alasan wajib.
@@ -76,7 +82,7 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 - [ ] 4.1 Buku besar per pelanggan (LedgerEntry, debit = kredit), saldo selalu bisa dijelaskan. Tes properti.
 - [ ] 4.2 Batas kasbon dan jatuh tempo, persetujuan di atas batas, blokir pelanggan menunggak.
 - [ ] 4.3 Pembayaran dialokasikan ke penjualan tertua; sebagian, uang muka, penghapusan (Owner, alasan). Termasuk metode bayar
-  `kasbon` pada penjualan dan kelebihan bayar tunai yang disimpan sebagai saldo pelanggan (dipindah dari 2.2).
+  `kasbon` pada penjualan dan kelebihan bayar tunai yang disimpan sebagai saldo pelanggan (dipindah dari 2.2). Juga pengembalian retur sebagai kredit toko (dipindah dari 2.5).
 - [ ] 4.4 Umur piutang (lancar, 1-7, 8-30, >30), laporan dan pengingat WhatsApp manual.
 - [ ] 4.5 Utang pemasok: faktur jatuh tempo, bayar sebagian, retur ke pemasok, umur utang.
 
