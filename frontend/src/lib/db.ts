@@ -48,6 +48,8 @@ export interface SaleLineRecord {
 export interface SaleRecord {
   id: string
   receiptNo: string
+  /** shift tempat penjualan terjadi (id = id operasi buka shift) */
+  shiftId: string
   createdAt: string
   cashierId: number
   /** hanya lokal (tidak dikirim ke server): nama pada struk */
@@ -65,16 +67,55 @@ export interface SaleRecord {
   status: 'completed'
 }
 
-/** Antrean sinkron: queued → sent → acknowledged (alur Sync di README); rejected = ditolak server, tidak dikirim ulang. */
-export interface OutboxRow {
+export interface ShiftRow {
+  /** juga menjadi id operasi `shift_open` dan kunci idempotensinya di server */
   id: string
-  type: 'sale'
+  userId: number
+  deviceCode: string
+  openedAt: string
+  openingFloat: number
+  closedAt: string | null
+  countedCash: number | null
+  status: 'open' | 'closed'
+}
+
+export interface MovementRow {
+  id: string
+  shiftId: string
+  userId: number
+  type: 'in' | 'out'
+  amount: number
+  reason: string
+  createdAt: string
+}
+
+export interface ShiftClosePayload {
+  shiftId: string
+  closedAt: string
+  countedCash: number
+  /** yang dicatat perangkat; server memastikan semuanya sudah tiba (reconciled) */
+  salesCount: number
+  movementsCount: number
+  cashierId: number
+}
+
+export type OutboxOp =
+  | { type: 'sale'; payload: SaleRecord }
+  | { type: 'shift_open'; payload: ShiftRow }
+  | { type: 'cash_movement'; payload: MovementRow }
+  | { type: 'shift_close'; payload: ShiftClosePayload }
+
+/**
+ * Antrean sinkron: queued → sent → acknowledged (alur Sync di README).
+ * rejected = ditolak server, tidak dikirim ulang. Dikirim berurutan menurut waktu kejadian.
+ */
+export type OutboxRow = {
+  id: string
   status: 'queued' | 'sent' | 'acknowledged' | 'rejected'
   attempts: number
   lastError: string | null
   createdAt: string
-  payload: SaleRecord
-}
+} & OutboxOp
 
 export interface ReceiptLogRow {
   saleId: string
@@ -89,6 +130,8 @@ export class TokoinDB extends Dexie {
   sales!: EntityTable<SaleRecord, 'id'>
   outbox!: EntityTable<OutboxRow, 'id'>
   receiptLog!: EntityTable<ReceiptLogRow, 'saleId'>
+  shifts!: EntityTable<ShiftRow, 'id'>
+  movements!: EntityTable<MovementRow, 'id'>
 
   constructor(name = 'tokoin') {
     super(name)
@@ -116,6 +159,16 @@ export class TokoinDB extends Dexie {
       sales: 'id, &receiptNo, createdAt',
       outbox: 'id, status, createdAt',
       receiptLog: 'saleId',
+    })
+    this.version(5).stores({
+      items: 'id, code, *barcodeIndex, nameLower, isFavorite, isActive',
+      meta: 'key',
+      carts: 'id, status, updatedAt',
+      sales: 'id, &receiptNo, createdAt, shiftId',
+      outbox: 'id, status, createdAt',
+      receiptLog: 'saleId',
+      shifts: 'id, userId, status',
+      movements: 'id, shiftId',
     })
   }
 }

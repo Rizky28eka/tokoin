@@ -9,6 +9,7 @@ import { BATCH_SIZE, pushOutbox, toServerPayload } from './sync-push'
 const sale = (n: number): SaleRecord => ({
   id: `sale-${n}`,
   receiptNo: `TKN-A1-20261209-${String(n).padStart(4, '0')}`,
+  shiftId: 'shift-1',
   createdAt: '2026-12-09T03:00:00.000Z',
   cashierId: 5, cashierName: 'Sari',
   deviceCode: 'A1',
@@ -164,5 +165,94 @@ describe('pushOutbox', () => {
 describe('kontrak dengan server', () => {
   it('toServerPayload menghasilkan persis payload fixture bersama (docs/contract/sale-sync.json)', () => {
     expect(toServerPayload(fixture.sale as SaleRecord)).toEqual(fixture.payload)
+  })
+})
+
+describe('operasi shift dalam antrean', () => {
+  const baseRow = { status: 'queued' as const, attempts: 0, lastError: null }
+  const shiftOpen = (id: string, at: string) => db.outbox.put({ ...baseRow, id, type: 'shift_open', createdAt: at,
+    payload: { id, userId: 5, deviceCode: 'A1', openedAt: at, openingFloat: 1000, closedAt: null, countedCash: null, status: 'open' } })
+  const movement = (id: string, shiftId: string, at: string) => db.outbox.put({ ...baseRow, id, type: 'cash_movement', createdAt: at,
+    payload: { id, shiftId, userId: 5, type: 'out', amount: 100, reason: 'kurir', createdAt: at } })
+  const shiftClose = (shiftId: string, at: string) => db.outbox.put({ ...baseRow, id: `close-${shiftId}`, type: 'shift_close', createdAt: at,
+    payload: { shiftId, closedAt: at, countedCash: 900, salesCount: 0, movementsCount: 1, cashierId: 5 } })
+  const sentOrder = (f: ReturnType<typeof server>) => (JSON.parse((f.mock.calls[0][1] as RequestInit).body as string).operations as { id: string; type: string }[]).map((o) => o.id)
+
+  it('dikirim menurut waktu kejadian walau disimpan acak, buka shift lebih dulu dan tutup shift paling akhir', async () => {
+    await shiftClose('sh', '2026-12-09T10:00:00.000Z')
+    await queue(1)                                            // penjualan 03:00
+    await movement('mv', 'sh', '2026-12-09T03:00:00.000Z')    // sama dengan penjualan: urutan stabil
+    await shiftOpen('sh', '2026-12-09T02:00:00.000Z')
+
+    const f = server(() => ({ status: 'acknowledged' }))
+    await pushOutbox(asFetch(f))
+
+    const ids = sentOrder(f)
+    expect(ids[0]).toBe('sh')
+    expect(ids.at(-1)).toBe('close-sh')
+    expect(new Set(ids)).toEqual(new Set(['sh', 'sale-1', 'mv', 'close-sh']))
+  })
+
+  it('payload tiap jenis operasi berbentuk snake_case sesuai server', async () => {
+    await shiftOpen('sh', '2026-12-09T02:00:00.000Z')
+    await movement('mv', 'sh', '2026-12-09T03:00:00.000Z')
+    await shiftClose('sh', '2026-12-09T10:00:00.000Z')
+    const f = server(() => ({ status: 'acknowledged' }))
+    await pushOutbox(asFetch(f))
+    const ops = JSON.parse((f.mock.calls[0][1] as RequestInit).body as string).operations as { id: string; payload: Record<string, unknown> }[]
+    const by = Object.fromEntries(ops.map((o) => [o.id, o.payload]))
+    expect(by['sh']).toEqual({ opened_at: '2026-12-09T02:00:00.000Z', opening_float: 1000, cashier_id: 5, device_code: 'A1' })
+    expect(by['mv']).toEqual({ shift_id: 'sh', type: 'out', amount: 100, reason: 'kurir', created_at: '2026-12-09T03:00:00.000Z', cashier_id: 5 })
+    expect(by['close-sh']).toEqual({ shift_id: 'sh', closed_at: '2026-12-09T10:00:00.000Z', counted_cash: 900, sales_count: 0, movements_count: 1, cashier_id: 5 })
+  })
+
+  it('jawaban retry (shift belum tiba): tetap antre, bukan ditolak, dan berhasil di percobaan berikutnya', async () => {
+    await queue(1)
+    const r = await pushOutbox(asFetch(server(() => ({ status: 'retry', errors: ['Shift belum diterima server'] }))))
+    expect(r.failed).toBe(true)
+    expect(r.rejected).toBe(0)
+    expect(await status('sale-1')).toBe('queued')
+    expect((await db.outbox.get('sale-1'))?.lastError).toContain('Shift belum diterima')
+
+    await pushOutbox(asFetch(server(() => ({ status: 'acknowledged' }))))
+    expect(await status('sale-1')).toBe('acknowledged')
+  })
+
+  it('buka shift ditolak: penjualan, kas, dan tutup shift yang bergantung padanya ikut ditandai ditolak', async () => {
+    await shiftOpen('sh', '2026-12-09T02:00:00.000Z')
+    await db.outbox.put({ ...baseRow, id: 'sale-1', type: 'sale', createdAt: '2026-12-09T03:00:00.000Z', payload: { ...sale(1), shiftId: 'sh' } })
+    await movement('mv', 'sh', '2026-12-09T03:00:00.000Z')
+    await shiftClose('sh', '2026-12-09T10:00:00.000Z')
+
+    const f = server((o) => (o.id === 'sh' ? { status: 'rejected', errors: ['Kasir ini sudah punya shift yang terbuka.'] } : { status: 'retry' }))
+    const r = await pushOutbox(asFetch(f))
+
+    expect(r.rejected).toBe(4)
+    for (const id of ['sh', 'sale-1', 'mv', 'close-sh']) expect(await status(id)).toBe('rejected')
+    expect((await db.outbox.get('sale-1'))?.lastError).toContain('Shift ditolak')
+    const again = server(() => ({ status: 'acknowledged' }))
+    await pushOutbox(asFetch(again))
+    expect(again).not.toHaveBeenCalled()
+  })
+
+  it('penjualan di shift lain tidak ikut ditolak', async () => {
+    await shiftOpen('bad', '2026-12-09T02:00:00.000Z')
+    await db.outbox.put({ ...baseRow, id: 'ok-sale', type: 'sale', createdAt: '2026-12-09T03:00:00.000Z', payload: { ...sale(9), id: 'ok-sale', shiftId: 'good' } })
+    await pushOutbox(asFetch(server((o) => (o.id === 'bad' ? { status: 'rejected', errors: ['x'] } : { status: 'retry' }))))
+    expect(await status('ok-sale')).toBe('queued')
+  })
+})
+
+describe('kontrak operasi shift dengan server', () => {
+  it('serverPayloadFor menghasilkan persis payload fixture bersama (docs/contract/shift-sync.json)', async () => {
+    const fx = (await import('../../../docs/contract/shift-sync.json')).default as unknown as {
+      rows: (Omit<OutboxRow, 'status' | 'attempts' | 'lastError'>)[]
+      payloads: Record<string, unknown>
+    }
+    const { serverPayloadFor } = await import('./sync-push')
+    for (const r of fx.rows) {
+      const row = { ...r, status: 'queued', attempts: 0, lastError: null } as OutboxRow
+      expect(serverPayloadFor(row), r.id).toEqual(fx.payloads[r.id])
+    }
   })
 })

@@ -27,6 +27,8 @@ const teh = mk(2, 'Teh Botol', 5000)
 async function fresh() {
   await db.items.clear()
   await db.carts.clear()
+  await db.shifts.clear()
+  await db.shifts.put({ id: 'sh-7', userId: 7, deviceCode: 'K1', openedAt: '2026-12-09T00:00:00.000Z', openingFloat: 0, closedAt: null, countedCash: null, status: 'open' })
   await db.items.bulkPut([mie, teh])
   setActivePinia(createPinia())
   const s = useCartsStore()

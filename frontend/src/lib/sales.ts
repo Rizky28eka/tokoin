@@ -39,8 +39,11 @@ export async function finalizeSale(input: FinalizeInput): Promise<SaleRecord> {
     throw new RangeError('Pembayaran belum lunas atau tidak konsisten dengan total')
   }
 
-  return db.transaction('rw', db.sales, db.outbox, db.meta, db.carts, async () => {
+  return db.transaction('rw', db.sales, db.outbox, db.meta, db.carts, db.shifts, async () => {
     if (!(await db.carts.get(input.cartId))) throw new RangeError('Keranjang sudah diselesaikan')
+
+    const shift = await db.shifts.where('userId').equals(input.cashierId).and((x) => x.status === 'open').first()
+    if (!shift) throw new RangeError('Shift belum dibuka. Buka shift sebelum berjualan.')
 
     const ymd = formatReceiptNo(input.deviceCode, now, 0).split('-')[2]
     const counterKey = `seq:${input.deviceCode}:${ymd}`
@@ -50,6 +53,7 @@ export async function finalizeSale(input: FinalizeInput): Promise<SaleRecord> {
     const sale: SaleRecord = {
       id: input.id ?? crypto.randomUUID(),
       receiptNo: formatReceiptNo(input.deviceCode, now, seq),
+      shiftId: shift.id,
       createdAt: now.toISOString(),
       cashierId: input.cashierId,
       cashierName: input.cashierName,

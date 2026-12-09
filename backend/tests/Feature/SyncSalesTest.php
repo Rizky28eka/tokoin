@@ -31,10 +31,23 @@ class SyncSalesTest extends TestCase
         $this->mie->conversions()->create(['unit_id' => $this->karton->id, 'factor' => 40, 'price' => 130000]);
     }
 
+    /** Masuk sebagai kasir dan membuka shift 'shift-1' (dikirim lewat sinkron, seperti perangkat sungguhan). */
+    private function sellerWithShift(): array
+    {
+        [$user, $token] = $this->signIn(Role::Cashier);
+        $this->withToken($token)->postJson('/api/sync', ['operations' => [[
+            'id' => 'open-1', 'type' => 'shift_open',
+            'payload' => ['opened_at' => '2026-12-09T02:00:00.000Z', 'opening_float' => 100000, 'cashier_id' => $user->id, 'device_code' => $this->device->code],
+        ]]])->assertJsonPath('results.0.status', 'acknowledged');
+
+        return [$user, $token];
+    }
+
     /** Penjualan yang sah dari perangkat K-code; $override menimpa field tingkat atas. */
     private function sale(int $cashierId, string $receipt = 'TKN-A1-20261209-0001', array $override = []): array
     {
         $sale = array_merge([
+            'shift_id' => 'open-1',
             'receipt_no' => $receipt,
             'created_at' => '2026-12-09T03:00:00.000Z',
             'cashier_id' => $cashierId,
@@ -63,7 +76,7 @@ class SyncSalesTest extends TestCase
 
     public function test_valid_sale_is_acknowledged_and_stored_with_lines(): void
     {
-        [$user, $token] = $this->signIn(Role::Cashier);
+        [$user, $token] = $this->sellerWithShift();
 
         $this->push($token, ['op-1', $this->sale($user->id)])
             ->assertOk()
@@ -80,7 +93,7 @@ class SyncSalesTest extends TestCase
 
     public function test_sending_the_same_operation_twice_records_one_sale(): void
     {
-        [$user, $token] = $this->signIn(Role::Cashier);
+        [$user, $token] = $this->sellerWithShift();
         $payload = $this->sale($user->id);
 
         $this->push($token, ['op-1', $payload])->assertJsonPath('results.0.status', 'acknowledged');
@@ -94,7 +107,7 @@ class SyncSalesTest extends TestCase
 
     public function test_duplicate_does_not_overwrite_the_stored_sale_even_if_payload_differs(): void
     {
-        [$user, $token] = $this->signIn(Role::Cashier);
+        [$user, $token] = $this->sellerWithShift();
         $this->push($token, ['op-1', $this->sale($user->id)]);
 
         $tampered = $this->sale($user->id, 'TKN-A1-20261209-0001', ['total' => 1, 'subtotal' => 1]);
@@ -105,7 +118,7 @@ class SyncSalesTest extends TestCase
 
     public function test_receipt_number_already_used_by_another_operation_is_rejected(): void
     {
-        [$user, $token] = $this->signIn(Role::Cashier);
+        [$user, $token] = $this->sellerWithShift();
         $this->push($token, ['op-1', $this->sale($user->id)]);
 
         $this->push($token, ['op-2', $this->sale($user->id)])
@@ -116,7 +129,7 @@ class SyncSalesTest extends TestCase
 
     public function test_one_bad_operation_does_not_block_the_good_ones(): void
     {
-        [$user, $token] = $this->signIn(Role::Cashier);
+        [$user, $token] = $this->sellerWithShift();
         $bad = $this->sale($user->id, 'TKN-A1-20261209-0002', ['total' => 6000]);
 
         $res = $this->push($token,
@@ -132,7 +145,7 @@ class SyncSalesTest extends TestCase
 
     public function test_tampered_amounts_are_rejected(): void
     {
-        [$user, $token] = $this->signIn(Role::Cashier);
+        [$user, $token] = $this->sellerWithShift();
 
         $cases = [
             'total diperkecil' => ['total' => 100],
@@ -153,7 +166,7 @@ class SyncSalesTest extends TestCase
 
     public function test_normal_rounding_is_accepted(): void
     {
-        [$user, $token] = $this->signIn(Role::Cashier);
+        [$user, $token] = $this->sellerWithShift();
 
         $this->push($token, ['op-1', $this->sale($user->id, 'TKN-A1-20261209-0001', ['rounding' => 250, 'total' => 7250])])
             ->assertJsonPath('results.0.status', 'acknowledged');
@@ -163,7 +176,7 @@ class SyncSalesTest extends TestCase
 
     public function test_line_level_tampering_is_rejected(): void
     {
-        [$user, $token] = $this->signIn(Role::Cashier);
+        [$user, $token] = $this->sellerWithShift();
         $line = $this->sale($user->id)['lines'][0];
 
         $bad = [
@@ -183,7 +196,7 @@ class SyncSalesTest extends TestCase
 
     public function test_valid_conversion_sale_with_carton_is_accepted(): void
     {
-        [$user, $token] = $this->signIn(Role::Cashier);
+        [$user, $token] = $this->sellerWithShift();
         $line = [
             'itemId' => $this->mie->id, 'name' => 'Mie Goreng', 'unitId' => $this->karton->id,
             'qty' => 2, 'baseQty' => 80, 'unitPrice' => 130000, 'listPrice' => 130000,
@@ -197,7 +210,7 @@ class SyncSalesTest extends TestCase
 
     public function test_cashier_cannot_post_a_sale_as_someone_else(): void
     {
-        [, $token] = $this->signIn(Role::Cashier);
+        [, $token] = $this->sellerWithShift();
         $other = User::factory()->role(Role::Manager)->create();
 
         $this->push($token, ['op-1', $this->sale($other->id)])->assertJsonPath('results.0.status', 'rejected');
@@ -206,7 +219,7 @@ class SyncSalesTest extends TestCase
 
     public function test_receipt_from_another_device_code_is_rejected(): void
     {
-        [$user, $token] = $this->signIn(Role::Cashier);
+        [$user, $token] = $this->sellerWithShift();
 
         $this->push($token, ['op-1', $this->sale($user->id, 'TKN-B2-20261209-0001', ['device_code' => 'B2'])])
             ->assertJsonPath('results.0.status', 'rejected');
@@ -217,7 +230,7 @@ class SyncSalesTest extends TestCase
 
     public function test_unknown_item_is_rejected(): void
     {
-        [$user, $token] = $this->signIn(Role::Cashier);
+        [$user, $token] = $this->sellerWithShift();
         $payload = $this->sale($user->id);
         $payload['lines'][0]['itemId'] = 99999;
 
@@ -226,7 +239,7 @@ class SyncSalesTest extends TestCase
 
     public function test_discount_over_the_role_limit_is_accepted_but_flagged_for_review(): void
     {
-        [$user, $token] = $this->signIn(Role::Cashier);
+        [$user, $token] = $this->sellerWithShift();
         Setting::create(['key' => 'discount_limit_percent', 'value' => ['cashier' => 5, 'manager' => 20]]);
         $payload = $this->sale($user->id, 'TKN-A1-20261209-0001', ['cart_discount' => 1400, 'total' => 5600]); // 20% > 5%
 
@@ -240,7 +253,7 @@ class SyncSalesTest extends TestCase
 
     public function test_discount_within_the_limit_is_not_flagged(): void
     {
-        [$user, $token] = $this->signIn(Role::Cashier);
+        [$user, $token] = $this->sellerWithShift();
         $payload = $this->sale($user->id, 'TKN-A1-20261209-0001', ['cart_discount' => 350, 'total' => 6650]); // 5%
 
         $this->push($token, ['op-1', $payload])->assertJsonPath('results.0.status', 'acknowledged');
@@ -253,7 +266,7 @@ class SyncSalesTest extends TestCase
         $this->push($clerk, ['op-1', []])->assertForbidden();
         $this->app['auth']->forgetGuards();
 
-        [$user, $token] = $this->signIn(Role::Cashier);
+        [$user, $token] = $this->sellerWithShift();
         $this->device->forceFill(['revoked_at' => now()])->save();
         $this->push($token, ['op-1', $this->sale($user->id)])->assertUnauthorized();
         $this->assertSame(0, Sale::count());
@@ -261,7 +274,7 @@ class SyncSalesTest extends TestCase
 
     public function test_batch_size_and_shape_are_validated(): void
     {
-        [$user, $token] = $this->signIn(Role::Cashier);
+        [$user, $token] = $this->sellerWithShift();
 
         $this->withToken($token)->postJson('/api/sync', ['operations' => []])->assertStatus(422);
         $this->withToken($token)->postJson('/api/sync', ['operations' => [['id' => 'x', 'type' => 'refund', 'payload' => []]]])->assertStatus(422);
@@ -276,6 +289,10 @@ class SyncSalesTest extends TestCase
         $fx = json_decode(file_get_contents(base_path('../docs/contract/sale-sync.json')), true);
         $this->registerDevice('K1');
         [$user, $token] = $this->signIn(Role::Cashier);
+        $this->withToken($token)->postJson('/api/sync', ['operations' => [[
+            'id' => $fx['payload']['shift_id'], 'type' => 'shift_open',
+            'payload' => ['opened_at' => '2026-12-09T02:00:00.000Z', 'opening_float' => 100000, 'cashier_id' => $user->id, 'device_code' => 'K1'],
+        ]]])->assertJsonPath('results.0.status', 'acknowledged');
 
         $payload = $fx['payload'];
         $payload['cashier_id'] = $user->id;
@@ -296,7 +313,7 @@ class SyncSalesTest extends TestCase
 
     public function test_payment_variants_are_stored_and_cash_in_drawer_is_the_applied_amount(): void
     {
-        [$user, $token] = $this->signIn(Role::Cashier);
+        [$user, $token] = $this->sellerWithShift();
 
         $this->assertSame('acknowledged', $this->pay($token, $user->id, [
             ['method' => 'qris', 'amount' => 2000],
@@ -312,7 +329,7 @@ class SyncSalesTest extends TestCase
 
     public function test_underpaid_overpaid_or_unpaid_sale_is_rejected(): void
     {
-        [$user, $token] = $this->signIn(Role::Cashier);
+        [$user, $token] = $this->sellerWithShift();
 
         $this->assertSame('rejected', $this->pay($token, $user->id, [], 1)); // belum dibayar
         $this->assertSame('rejected', $this->pay($token, $user->id, [['method' => 'qris', 'amount' => 6000]], 2)); // kurang
@@ -322,7 +339,7 @@ class SyncSalesTest extends TestCase
 
     public function test_inconsistent_cash_and_qris_records_are_rejected(): void
     {
-        [$user, $token] = $this->signIn(Role::Cashier);
+        [$user, $token] = $this->sellerWithShift();
 
         $bad = [
             'kembalian salah' => [['method' => 'cash', 'amount' => 7000, 'tendered' => 10000, 'change' => 2000]],
@@ -343,7 +360,7 @@ class SyncSalesTest extends TestCase
 
     public function test_free_sale_needs_no_payment(): void
     {
-        [$user, $token] = $this->signIn(Role::Cashier);
+        [$user, $token] = $this->sellerWithShift();
         $line = $this->sale($user->id)['lines'][0];
         $line = array_merge($line, ['discount' => 7000, 'total' => 0]);
 

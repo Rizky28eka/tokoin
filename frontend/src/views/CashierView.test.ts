@@ -42,16 +42,22 @@ const session = { token: 't', user: { id: 1, name: 'Sari', username: 'sari', rol
 /** Tunggu penulisan IndexedDB palsu dan render ulang sampai tuntas. */
 const settle = async () => {
   await flushPromises()
-  await new Promise((r) => setTimeout(r, 30))
+  await new Promise((r) => setTimeout(r, 60))
   await flushPromises()
 }
 
-async function open(sync: 'ack' | 'offline' | 'reject' = 'offline', settingsExtra: Record<string, unknown> = {}) {
-  for (const t of [db.items, db.meta, db.carts, db.sales, db.outbox, db.receiptLog]) await t.clear()
+async function open(sync: 'ack' | 'offline' | 'reject' = 'offline', settingsExtra: Record<string, unknown> = {}, withShift = true) {
+  for (const t of [db.items, db.meta, db.carts, db.sales, db.outbox, db.receiptLog, db.shifts, db.movements]) await t.clear()
+  if (withShift) await db.shifts.put({ id: 'sh-1', userId: 1, deviceCode: 'K1', openedAt: '2026-12-09T00:00:00.000Z', openingFloat: 100000, closedAt: null, countedCash: null, status: 'open' })
   vi.stubGlobal('fetch', fakeServer(sync, settingsExtra))
   setSession({ token: 't', deviceKey: 'k' })
   setActivePinia(createPinia())
   const w = mount(CashierView, { props: { session }, attachTo: document.body })
+  // siap = barang sudah tampil dan status shift sudah dimuat (bukan menunggu waktu tetap)
+  await vi.waitFor(() => {
+    expect(w.findAll('.product').length).toBeGreaterThan(0)
+    expect(w.find('.banner').exists()).toBe(!withShift)
+  })
   await settle()
   return w
 }
@@ -94,6 +100,7 @@ describe('CashierView', () => {
   it('pencarian toleran salah ketik menyaring barang', async () => {
     const w = await open()
     await w.find('input[type=search]').setValue('gorang')
+    await vi.waitFor(() => expect(w.findAll('.product').length).toBeGreaterThan(0))
     const names = w.findAll('.product strong').map((e) => e.text())
     expect(names).toEqual(expect.arrayContaining(['Mie Goreng Indomie', 'Minyak Goreng Bimoli 2 L']))
     expect(names).not.toContain('Teh Botol Sosro')
@@ -372,6 +379,136 @@ describe('CashierView', () => {
       expect(sheet(w).find('[role=alert]').text()).toContain('tercetak sebagian')
       expect(await db.receiptLog.count()).toBe(0)
       expect(sheet(w).text()).not.toContain('SALINAN')
+    })
+  })
+
+  describe('shift', () => {
+    const btn = (w: Awaited<ReturnType<typeof open>>, text: string) => w.findAll('button').find((b) => b.text() === text)!
+    const shiftSheet = (w: Awaited<ReturnType<typeof open>>) => w.find('[aria-label=Shift]')
+
+    beforeEach(() => {
+      Reflect.deleteProperty(navigator, 'bluetooth')
+    })
+
+    it('tanpa shift: ada pengingat, Bayar membuka jendela shift dan tidak membuka pembayaran', async () => {
+      const w = await open('offline', {}, false)
+      expect(w.find('.banner').text()).toContain('Shift belum dibuka')
+
+      await w.findAll('.product')[0].trigger('click')
+      await settle()
+      await btn(w, 'Bayar').trigger('click')
+      await settle()
+
+      expect(w.find('.toast').text()).toContain('Buka shift dulu')
+      expect(shiftSheet(w).exists()).toBe(true)
+      expect(w.find('[aria-label=Pembayaran]').exists()).toBe(false)
+    })
+
+    it('membuka shift: modal wajib diisi (0 sah), mencatat dan mengantre, pengingat hilang, lalu bisa bayar', async () => {
+      const w = await open('offline', {}, false)
+      await btn(w, 'Buka shift').trigger('click')
+      await settle()
+
+      await shiftSheet(w).find('form').trigger('submit') // kolom modal masih kosong
+      await settle()
+      expect(shiftSheet(w).find('[role=alert]').text()).toContain('Isi modal awal')
+      expect(await db.shifts.count()).toBe(0)
+
+      await w.find('input[aria-label="Modal awal"]').setValue('100.000')
+      await shiftSheet(w).find('form').trigger('submit')
+      await settle()
+
+      expect(shiftSheet(w).exists()).toBe(false)
+      expect(w.find('.banner').exists()).toBe(false)
+      const [shift] = await db.shifts.toArray()
+      expect(shift).toMatchObject({ openingFloat: 100000, status: 'open', userId: 1, deviceCode: 'K1' })
+      expect((await db.outbox.get(shift.id))?.type).toBe('shift_open')
+
+      await w.findAll('.product')[0].trigger('click')
+      await settle()
+      await btn(w, 'Bayar').trigger('click')
+      await settle()
+      expect(w.find('[aria-label=Pembayaran]').exists()).toBe(true)
+    })
+
+    it('kas keluar: alasan wajib; yang tercatat tampil di daftar dan masuk antrean', async () => {
+      const w = await open()
+      await btn(w, 'Shift').trigger('click')
+      await settle()
+
+      await w.find('input[aria-label="Jumlah kas"]').setValue('5000')
+      await shiftSheet(w).find('form.move').trigger('submit')
+      await settle()
+      expect(shiftSheet(w).find('[role=alert]').text()).toContain('Alasan wajib')
+      expect(await db.movements.count()).toBe(0)
+
+      await w.find('input[aria-label="Alasan kas"]').setValue('bayar kurir')
+      await shiftSheet(w).find('form.move').trigger('submit')
+      await settle()
+
+      expect(shiftSheet(w).find('[aria-label="Kas shift ini"]').text()).toContain('bayar kurir')
+      expect(shiftSheet(w).find('[aria-label="Kas shift ini"]').text()).toContain('-Rp 5.000')
+      expect((await db.outbox.toArray()).filter((o) => o.type === 'cash_movement')).toHaveLength(1)
+    })
+
+    it('tutup shift: hitungan buta (jumlah seharusnya tidak tampil), harus dikonfirmasi, lalu terkunci', async () => {
+      const w = await open()
+      await payExact(w) // penjualan Rp 3.500 tunai: seharusnya di laci 100.000 + 3.500 = 103.500
+      await btn(w, 'Selesai').trigger('click') // tutup struk
+      await btn(w, 'Shift').trigger('click')
+      await settle()
+
+      expect(shiftSheet(w).text()).not.toContain('103.500')
+      expect(shiftSheet(w).text()).toContain('sengaja tidak ditampilkan')
+
+      await w.find('input[aria-label="Uang di laci"]').setValue('103000')
+      await shiftSheet(w).find('form.end').trigger('submit')
+      await settle()
+      expect(shiftSheet(w).find('[aria-label="Konfirmasi tutup shift"]').exists()).toBe(true)
+      expect((await db.shifts.toArray())[0].status).toBe('open') // belum ditutup sebelum konfirmasi
+
+      await btn(w, 'Ya, tutup shift').trigger('click')
+      await settle()
+
+      const text = shiftSheet(w).text()
+      expect(text).toContain('Shift ditutup dan terkunci')
+      expect(text).not.toMatch(/103\.(500|000)|selisih\s*:?\s*-?Rp/i)
+      const [shift] = await db.shifts.toArray()
+      expect(shift).toMatchObject({ status: 'closed', countedCash: 103000 })
+      const close = (await db.outbox.toArray()).find((o) => o.type === 'shift_close')!
+      expect(close.type === 'shift_close' && close.payload).toMatchObject({ countedCash: 103000, salesCount: 1, movementsCount: 0 })
+
+      await btn(w, 'Selesai').trigger('click')
+      await settle()
+      expect(w.find('.banner').text()).toContain('Shift belum dibuka')
+      await w.findAll('.product')[0].trigger('click')
+      await settle()
+      await btn(w, 'Bayar').trigger('click')
+      await settle()
+      expect(w.find('[aria-label=Pembayaran]').exists()).toBe(false) // terkunci: tidak bisa menjual lagi
+    })
+
+    it('membatalkan konfirmasi menutup tidak menutup shift', async () => {
+      const w = await open()
+      await btn(w, 'Shift').trigger('click')
+      await settle()
+      await w.find('input[aria-label="Uang di laci"]').setValue('100000')
+      await shiftSheet(w).find('form.end').trigger('submit')
+      await settle()
+      await btn(w, 'Batal').trigger('click')
+      await settle()
+      expect((await db.shifts.toArray())[0].status).toBe('open')
+      expect(await db.outbox.count()).toBe(0)
+    })
+
+    it('hitungan uang kosong: ditolak dengan pesan', async () => {
+      const w = await open()
+      await btn(w, 'Shift').trigger('click')
+      await settle()
+      await shiftSheet(w).find('form.end').trigger('submit')
+      await settle()
+      expect(shiftSheet(w).find('[role=alert]').text()).toContain('Hitung uang')
+      expect(shiftSheet(w).find('[aria-label="Konfirmasi tutup shift"]').exists()).toBe(false)
     })
   })
 

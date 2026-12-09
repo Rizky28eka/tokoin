@@ -7,8 +7,10 @@ use App\Models\Device;
 use App\Models\Item;
 use App\Models\Sale;
 use App\Models\Setting;
+use App\Models\Shift;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
@@ -26,6 +28,7 @@ class SaleIngestor
         }
 
         $validator = Validator::make($payload, [
+            'shift_id' => ['required', 'string', 'max:64'],
             'receipt_no' => ['required', 'string', 'regex:/^TKN-[A-Z0-9]{1,8}-\d{8}-\d{4,}$/'],
             'created_at' => ['required', 'date'],
             'cashier_id' => ['required', 'integer'],
@@ -60,7 +63,13 @@ class SaleIngestor
             return $this->reject($validator->errors()->all());
         }
 
-        $errors = $this->consistencyErrors($payload, $user, $device);
+        $shift = Shift::where('client_id', $payload['shift_id'])->first();
+        if (! $shift) {
+            // Shift-nya belum tiba (operasi offline tidak selalu berurutan): coba lagi, jangan tolak.
+            return ['status' => 'retry', 'errors' => ['Shift belum diterima server; akan dicoba lagi.']];
+        }
+
+        $errors = array_merge($this->consistencyErrors($payload, $user, $device), $this->shiftErrors($payload, $shift));
         if ($errors) {
             return $this->reject($errors);
         }
@@ -68,14 +77,15 @@ class SaleIngestor
         $flags = $this->flags($payload, $user);
 
         try {
-            $sale = DB::transaction(function () use ($clientId, $payload, $user, $device, $flags) {
+            $sale = DB::transaction(function () use ($clientId, $payload, $user, $device, $flags, $shift) {
                 $sale = Sale::create([
                     'client_id' => $clientId,
                     'receipt_no' => $payload['receipt_no'],
                     'device_id' => $device->id,
+                    'shift_id' => $shift->id,
                     'user_id' => $user->id,
                     'customer_group_id' => $payload['customer_group_id'] ?? null,
-                    'sold_at' => $payload['created_at'],
+                    'sold_at' => Time::utc($payload['created_at']),
                     'received_at' => now(),
                     'subtotal' => $payload['subtotal'],
                     'line_discounts' => $payload['line_discounts'],
@@ -109,6 +119,25 @@ class SaleIngestor
         }
 
         return ['status' => 'acknowledged', 'receipt_no' => $sale->receipt_no] + ($flags ? ['flags' => $flags] : []);
+    }
+
+    /** Penjualan harus terjadi di dalam shift milik kasir dan perangkat yang sama. @return list<string> */
+    private function shiftErrors(array $p, Shift $shift): array
+    {
+        $errors = [];
+        $at = Carbon::parse($p['created_at']);
+
+        if ($shift->user_id !== (int) $p['cashier_id']) {
+            $errors[] = 'Shift bukan milik kasir penjualan ini.';
+        }
+        if ($at->lt($shift->opened_at)) {
+            $errors[] = 'Penjualan bertanggal sebelum shift dibuka.';
+        }
+        if ($shift->isClosed() && $at->gt($shift->closed_at)) {
+            $errors[] = 'Shift sudah ditutup pada waktu penjualan ini.';
+        }
+
+        return $errors;
     }
 
     /** @return list<string> */

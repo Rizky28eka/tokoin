@@ -38,7 +38,8 @@
         "change": 9400
       }
     ],
-    "status": "completed"
+    "status": "completed",
+    "shiftId": "fixture-shift-1"
   },
   "payload": {
     "receipt_no": "TKN-K1-20261209-0001",
@@ -76,6 +77,7 @@
         "tendered": 20000,
         "change": 9400
       }
-    ]
+    ],
+    "shift_id": "fixture-shift-1"
   }
 }

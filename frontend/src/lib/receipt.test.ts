@@ -6,7 +6,7 @@ const shop: ReceiptShop = { name: 'Toko Bu Tini', header: 'Jl. Mawar 3, Bandung'
 const units = { 1: 'pcs', 3: 'karton' }
 
 const sale = (over: Partial<SaleRecord> = {}): SaleRecord => ({
-  id: 's1', receiptNo: 'TKN-K1-20261209-0001', createdAt: new Date(2026, 11, 9, 10, 15).toISOString(),
+  id: 's1', receiptNo: 'TKN-K1-20261209-0001', shiftId: 'sh1', createdAt: new Date(2026, 11, 9, 10, 15).toISOString(),
   cashierId: 5, cashierName: 'Sari', deviceCode: 'K1', customerGroupId: null,
   lines: [{ itemId: 1, name: 'Mie Goreng Indomie', unitId: 1, qty: 2, baseQty: 2, unitPrice: 3500, listPrice: 3500, subtotal: 7000, discount: 0, total: 7000 }],
   subtotal: 7000, lineDiscounts: 0, cartDiscount: 0, rounding: 0, total: 7000,

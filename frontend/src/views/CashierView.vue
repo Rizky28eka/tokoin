@@ -5,7 +5,9 @@ import HistorySheet from '../components/HistorySheet.vue'
 import PaymentSheet from '../components/PaymentSheet.vue'
 import ReceiptSheet from '../components/ReceiptSheet.vue'
 import ScanModal from '../components/ScanModal.vue'
-import { db, type LocalItem, type SaleRecord } from '../lib/db'
+import ShiftSheet from '../components/ShiftSheet.vue'
+import { db, type LocalItem, type SaleRecord, type ShiftRow } from '../lib/db'
+import { currentShift } from '../lib/shifts'
 import { findByBarcode } from '../lib/item-lookup'
 import { formatRupiah } from '../lib/money'
 import { qrisAvailable, type PaymentRecord } from '../lib/payments'
@@ -39,6 +41,8 @@ const saving = ref(false)
 const paying = ref(false)
 const receipt = ref<SaleRecord | null>(null)
 const showHistory = ref(false)
+const showShift = ref(false)
+const shift = ref<ShiftRow | undefined>(undefined)
 let toastTimer: number | undefined
 let detach: (() => void) | undefined
 
@@ -80,6 +84,20 @@ async function onEnter() {
 async function reload() {
   items.value = await db.items.toArray()
   await refreshCounts()
+}
+
+async function loadShift() {
+  shift.value = await currentShift(props.session.user.id)
+}
+
+/** Penjualan hanya bisa dimulai saat shift terbuka. */
+function startPay() {
+  if (!shift.value) {
+    say('Buka shift dulu sebelum berjualan.')
+    showShift.value = true
+    return
+  }
+  paying.value = true
 }
 
 async function refreshCounts() {
@@ -153,6 +171,7 @@ onMounted(async () => {
     cart.rounding = l.settings.rounding
   }
   await cart.init()
+  await loadShift()
   detach = attachKeyboardScanner(onScan)
   window.addEventListener('online', setOnline)
   window.addEventListener('offline', setOnline)
@@ -180,6 +199,7 @@ onBeforeUnmount(() => {
           </p>
         </div>
         <div class="bar-actions">
+          <button class="chip" @click="showShift = true">{{ shift ? 'Shift' : 'Buka shift' }}</button>
           <button class="chip" @click="showHistory = true">Riwayat</button>
           <button v-if="cart.held.length" class="chip" @click="showHeld = !showHeld">Ditahan ({{ cart.held.length }})</button>
           <button class="icon-btn" aria-label="Keluar" @click="emit('logout')">⎋</button>
@@ -193,6 +213,11 @@ onBeforeUnmount(() => {
           </button>
         </li>
       </ul>
+
+      <p v-if="!shift" class="banner" role="status">
+        Shift belum dibuka.
+        <button class="link" @click="showShift = true">Buka shift</button>
+      </p>
 
       <form class="search" role="search" @submit.prevent="onEnter">
         <input v-model="query" type="search" placeholder="Cari nama, kode, atau barcode" aria-label="Cari barang" autocomplete="off" />
@@ -222,7 +247,7 @@ onBeforeUnmount(() => {
     </main>
 
     <aside class="side" :class="{ open: showCart }">
-      <CartPanel :units="units" :busy="saving" @pay="paying = true" />
+      <CartPanel :units="units" :busy="saving" @pay="startPay" />
     </aside>
 
     <button class="cart-pill pill" @click="showCart = !showCart">
@@ -237,6 +262,14 @@ onBeforeUnmount(() => {
       :busy="saving"
       @confirm="checkout"
       @close="paying = false"
+    />
+    <ShiftSheet
+      v-if="showShift"
+      :shift="shift"
+      :user-id="session.user.id"
+      :device-code="session.device.code"
+      @changed="loadShift().then(refreshCounts)"
+      @close="showShift = false"
     />
     <HistorySheet v-if="showHistory" @close="showHistory = false" @open="(s) => { receipt = s; showHistory = false }" />
     <ReceiptSheet
@@ -265,6 +298,7 @@ h1 { margin: 0; font-size: 26px; letter-spacing: -0.4px; }
 .link { color: var(--muted); text-decoration: underline; margin-left: 8px; min-height: 32px; }
 .pending { margin-left: 8px; background: #fff4e5; color: var(--warn); border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
 .pending.bad { background: #fde8e8; color: var(--danger); }
+.banner { margin: 0; background: #fff4e5; color: var(--warn); border-radius: 16px; padding: 10px 14px; font-weight: 600; }
 .bar-actions { display: flex; gap: 8px; align-items: center; }
 .held { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; overflow-x: auto; }
 .search { display: flex; gap: 8px; }

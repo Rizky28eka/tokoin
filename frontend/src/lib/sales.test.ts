@@ -18,7 +18,8 @@ const exact = (total: number): PaymentRecord[] => [{ method: 'cash', amount: tot
 const DAY = new Date(2026, 11, 9, 10, 0, 0) // 9 Des 2026 (jam lokal)
 
 async function reset() {
-  for (const t of [db.items, db.meta, db.carts, db.sales, db.outbox]) await t.clear()
+  for (const t of [db.items, db.meta, db.carts, db.sales, db.outbox, db.shifts, db.movements]) await t.clear()
+  await db.shifts.put({ id: 'shift-5', userId: 5, deviceCode: 'A3', openedAt: '2026-12-09T00:00:00.000Z', openingFloat: 100000, closedAt: null, countedCash: null, status: 'open' })
   await db.items.put(mie)
 }
 
@@ -51,7 +52,7 @@ describe('finalizeSale', () => {
     expect(await db.carts.get('c1')).toBeUndefined()
     const row = await db.outbox.get(sale.id)
     expect(row).toMatchObject({ status: 'queued', attempts: 0, type: 'sale' })
-    expect(row?.payload.receiptNo).toBe(sale.receiptNo)
+    expect(row?.type === 'sale' && row.payload.receiptNo).toBe(sale.receiptNo)
     expect(await pendingCount()).toBe(1)
   })
 
@@ -107,7 +108,8 @@ describe('finalizeSale', () => {
     ]
     const sale = await finalizeSale({ ...input, payments })
     expect((await db.sales.get(sale.id))?.payments).toEqual(payments)
-    expect((await db.outbox.get(sale.id))?.payload.payments).toEqual(payments)
+    const ob = await db.outbox.get(sale.id)
+    expect(ob?.type === 'sale' && ob.payload.payments).toEqual(payments)
   })
 
   it('tidak lunas, kelebihan, atau tidak konsisten: ditolak sebelum menyentuh basis data', async () => {

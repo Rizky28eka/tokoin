@@ -56,7 +56,7 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   pembayaran terpisah, uang kembalian; penjualan tidak bisa disimpan sebelum lunas. (Pembayaran kasbon dan kelebihan bayar
   menjadi saldo pelanggan dipindah ke 4.2/4.3: butuh pelanggan dan buku besar yang baru ada di Fase 4.)
 - [x] 2.3 Struk: tampilan, PDF, pesan WhatsApp; cetak ulang bertanda salinan; adaptor printer ESC/POS.
-- [ ] 2.4 Shift: modal awal, kas masuk/keluar dengan alasan, hitung tutup buta, selisih tercatat, terkunci setelah tutup.
+- [x] 2.4 Shift: modal awal, kas masuk/keluar dengan alasan, hitung tutup buta, selisih tercatat, terkunci setelah tutup.
 - [ ] 2.5 Retur dan tukar terhadap struk asli dalam batas hari, sebagian/penuh, pengembalian dana atau kredit toko.
 - [ ] 2.6 Void hanya sebelum shift ditutup dan dengan PIN; masuk log audit.
 - [ ] 2.7 Promo: beli X gratis Y, harga paket, harga jam tertentu, diskon belanja minimum; tidak menumpuk kecuali diatur.
@@ -175,6 +175,26 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   putus di tengah (galat membawa jumlah byte terkirim, sambung ulang pada cetak berikutnya); nomor WhatsApp dinormalkan dan
   yang tak masuk akal ditolak; printer dimatikan lewat pengaturan (`printer_enabled`) menyembunyikan tombol Cetak. Mutasi
   pencatatan pemberian PDF membuat tes gagal (dibuktikan).
+- 2.4: `cd backend && php artisan test` -> 124 lulus, 612 asersi; `cd frontend && npm test && npm run build` -> 222 lulus (8 putaran
+  berturut-turut tanpa gagal), build hijau. Server: buka shift (satu terbuka per kasir, modal bulat >= 0, kasir/perangkat harus
+  cocok), kas masuk/keluar (alasan wajib, jumlah bulat > 0, tipe sah, di dalam jendela shift), tutup shift (terkunci; tutup kedua
+  ditolak; duplikat diabaikan). Operasi offline yang tiba tidak berurutan: yang merujuk shift belum tiba dijawab `retry`
+  (bukan ditolak) dan berhasil setelah shift tiba; penjualan/kas yang terjadi di dalam shift diterima walau tiba setelah
+  penutupan, sedangkan yang bertanggal setelah penutupan ditolak. Selisih = hitungan - (modal + tunai dihitung + kas masuk
+  - kas keluar), dihitung ulang server dari data yang diterima (QRIS dan kembalian tidak masuk laci), berubah bila
+  penjualan terlambat tiba, dan `reconciled` hanya benar bila jumlah penjualan/kas yang diklaim perangkat sudah semua tiba.
+  Laporan shift hanya untuk Owner dan Manager (Kasir 403). Klien: penjualan wajib punya shift terbuka (ditolak sebelum
+  menyentuh basis data), hitungan tutup BUTA (fungsi dan layar tidak memuat jumlah seharusnya/selisih; dibuktikan tes),
+  konfirmasi sebelum menutup, terkunci setelah tutup (tidak bisa menjual atau mencatat kas), antrean dikirim urut waktu
+  kejadian, buka shift ditolak membuat operasi yang bergantung padanya ikut ditolak. Kontrak operasi shift dijaga fixture
+  bersama `docs/contract/shift-sync.json` (mutasi nama field membuat tes gagal; terbukti).
+  BUG NYATA yang ditemukan tes dan sudah diperbaiki: (a) waktu perangkat berzona selain UTC (mis. +07:00) tersimpan tanpa
+  konversi dan perbandingan waktu memakai teks ISO sehingga penanda `activity_after_close` tidak muncul; kini semua waktu
+  dinormalkan ke UTC (`App\Support\Time`), termasuk waktu penjualan dari 2.1; (b) transaksi penyimpanan penjualan belum
+  mendaftarkan tabel `shifts`; (c) baris yang ditolak karena shift-nya ditolak ditimpa kembali menjadi antre oleh jalur
+  "coba lagi"; (d) tes komponen flaky karena menunggu waktu tetap, kini menunggu kondisi siap.
+  BELUM ADA: laporan shift untuk Owner di layar (hanya API; masuk 6.3); Owner/Manager belum bisa menutup paksa shift yang
+  lupa ditutup atau perangkat yang hilang (lihat utang U13); retur tunai dan void (2.5, 2.6) belum mengurangi laci.
 
 ## Utang pengujian (BELUM TERBUKTI; harus dilunasi sebelum produksi)
 
@@ -205,6 +225,15 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 - U11. Penjualan `rejected` oleh server hanya tampil sebagai lencana merah, belum ada layar peninjauan (pertanyaan terbuka 8).
 - U12. Baris `acknowledged` di antrean lokal belum dibersihkan (basis data lokal tumbuh terus).
 
+**Dari 2.4**
+- U13. Tidak ada cara menutup paksa shift yang tertinggal terbuka (kasir lupa, ponsel hilang/dicabut). Shift itu terbuka
+  selamanya di server dan kasirnya tidak bisa membuka shift baru dari perangkat lain karena aturan satu shift terbuka per
+  kasir. Perlu: Owner menutup paksa dengan alasan dan hitungan, tercatat di log audit.
+- U14. Operasi yang terus dijawab `retry` (mis. baris buka shift hilang dari antrean lokal) tetap antre selamanya tanpa
+  peringatan ke pengguna.
+- U15. Jam perangkat menentukan jendela shift; jam yang salah jauh dari server tidak dideteksi (terkait U9).
+- U16. Tata letak jendela shift (hitungan buta, konfirmasi tutup, daftar kas) belum dilihat di perangkat nyata (bagian U2).
+
 ## Pertanyaan terbuka
 
 1. Pencatatan "perangkat terdaftar": apakah kasir boleh masuk dari perangkat mana pun dengan PIN, atau hanya perangkat
@@ -222,3 +251,6 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 8. Penjualan yang ditolak server (angka tidak konsisten) tetap tersimpan di perangkat sebagai `rejected`. Siapa yang meninjaunya
    dan bagaimana mengoreksinya? Default saat ini: hanya ditampilkan sebagai lencana merah; belum ada layar peninjauan.
 9. Jam perangkat dipercaya untuk `created_at`. Apakah perlu batas selisih terhadap waktu server (mis. tolak tanggal di masa depan)?
+10. Satu shift terbuka per KASIR (bukan per perangkat atau per laci). Bila dua kasir bergantian memakai satu ponsel dan satu laci,
+    keduanya bisa membuka shift bersamaan dan menghitung laci yang sama. Apakah aturannya harus per perangkat/laci?
+11. Berapa selisih kas yang dianggap wajar sebelum Owner diberi peringatan? Saat ini selisih hanya dicatat dan dilihat di laporan.

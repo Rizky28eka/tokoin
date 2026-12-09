@@ -1,0 +1,71 @@
+{
+  "_catatan": "Kontrak operasi shift. cashierId/cashier_id=0 adalah tempat pengganti: tes mengisinya. Dipakai tes klien (serverPayloadFor) dan tes server (POST /api/sync).",
+  "rows": [
+    {
+      "id": "fixture-shift-1",
+      "type": "shift_open",
+      "createdAt": "2026-12-09T02:00:00.000Z",
+      "payload": {
+        "id": "fixture-shift-1",
+        "userId": 0,
+        "deviceCode": "K1",
+        "openedAt": "2026-12-09T02:00:00.000Z",
+        "openingFloat": 100000,
+        "closedAt": null,
+        "countedCash": null,
+        "status": "open"
+      }
+    },
+    {
+      "id": "fixture-move-1",
+      "type": "cash_movement",
+      "createdAt": "2026-12-09T03:30:00.000Z",
+      "payload": {
+        "id": "fixture-move-1",
+        "shiftId": "fixture-shift-1",
+        "userId": 0,
+        "type": "out",
+        "amount": 5000,
+        "reason": "bayar kurir",
+        "createdAt": "2026-12-09T03:30:00.000Z"
+      }
+    },
+    {
+      "id": "close-fixture-shift-1",
+      "type": "shift_close",
+      "createdAt": "2026-12-09T10:00:00.000Z",
+      "payload": {
+        "shiftId": "fixture-shift-1",
+        "closedAt": "2026-12-09T10:00:00.000Z",
+        "countedCash": 105600,
+        "salesCount": 1,
+        "movementsCount": 1,
+        "cashierId": 0
+      }
+    }
+  ],
+  "payloads": {
+    "fixture-shift-1": {
+      "opened_at": "2026-12-09T02:00:00.000Z",
+      "opening_float": 100000,
+      "cashier_id": 0,
+      "device_code": "K1"
+    },
+    "fixture-move-1": {
+      "shift_id": "fixture-shift-1",
+      "type": "out",
+      "amount": 5000,
+      "reason": "bayar kurir",
+      "created_at": "2026-12-09T03:30:00.000Z",
+      "cashier_id": 0
+    },
+    "close-fixture-shift-1": {
+      "shift_id": "fixture-shift-1",
+      "closed_at": "2026-12-09T10:00:00.000Z",
+      "counted_cash": 105600,
+      "sales_count": 1,
+      "movements_count": 1,
+      "cashier_id": 0
+    }
+  }
+}
