@@ -13,6 +13,7 @@ use App\Http\Controllers\SaleLookupController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\StockController;
+use App\Http\Controllers\StocktakeController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\SyncController;
 use App\Http\Controllers\UserController;
@@ -44,6 +45,11 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
         Route::get('/stock/{item}/movements', [StockController::class, 'movements']);
         Route::get('/suppliers', [SupplierController::class, 'index']);
         Route::get('/batches', [BatchController::class, 'index']);
+        Route::get('/stocktakes', [StocktakeController::class, 'index']);
+        Route::post('/stocktakes', [StocktakeController::class, 'store']);
+        Route::get('/stocktakes/{stocktake}', [StocktakeController::class, 'show']);
+        Route::put('/stocktakes/{stocktake}/counts', [StocktakeController::class, 'counts']);
+        Route::post('/stocktakes/{stocktake}/submit', [StocktakeController::class, 'submit']);
         Route::post('/batches/{batch}/write-off', [BatchController::class, 'writeOff']);
         Route::post('/purchases', [PurchaseController::class, 'store']);
     });
@@ -60,6 +66,8 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
 
     Route::middleware('role:'.Role::Owner->value)->group(function () {
         Route::put('/settings', [SettingController::class, 'update']);
+        Route::post('/stocktakes/{stocktake}/approve', [StocktakeController::class, 'approve']);
+        Route::post('/stocktakes/{stocktake}/reject', [StocktakeController::class, 'reject']);
 
         Route::post('/items/import', [ItemController::class, 'import']);
         Route::post('/items', [ItemController::class, 'store']);

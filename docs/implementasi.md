@@ -75,7 +75,8 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 - [x] 3.3 Penerimaan barang terhadap faktur pemasok, biaya rata-rata bergerak, peringatan margin.
   Hanya API (online-only, dikerjakan staf gudang); belum ada layar. Batch/kedaluwarsa di penerimaan menunggu 3.2, utang pemasok
   dari faktur menunggu 4.5.
-- [ ] 3.4 Stok opname (hitung buta per rak), selisih diposting setelah ditinjau Owner, alasan wajib.
+- [x] 3.4 Stok opname (hitung buta per rak), selisih diposting setelah ditinjau Owner, alasan wajib.
+  Hanya API (online-only, staf gudang); belum ada layar. Frontend kasir tidak berubah.
 - [ ] 3.5 Stok minimum dan daftar belanja saran per pemasok (penjualan 28 hari, lead time).
 - [ ] 3.6 Stok negatif hanya dari penjualan offline terlambat, ditandai sampai direkonsiliasi. Termasuk konflik stok pada
   sinkron penjualan (dipindah dari 2.1): penjualan yang membuat stok negatif tetap diterima, ditandai, dan tidak ditimpa diam-diam.
@@ -310,6 +311,23 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   BELUM ADA: layar daftar kedaluwarsa/pemusnahan/penerimaan dengan batch, layar peninjauan `sale.sold_from_expired`, nomor batch
   saat jual (kasir tidak memilih batch). Void/retur layak jual atas batch yang sudah dimusnahkan mengembalikan barang ke batch itu
   (muncul lagi di daftar pemusnahan bila sudah kedaluwarsa); perilaku ini belum diputuskan pemilik.
+- 3.4: `cd backend && php artisan test` -> 306 lulus, 1987 asersi (31 tes baru termasuk 7 baris matriks hak akses); frontend tidak berubah.
+  Alur: buka opname per rak (`POST /api/stocktakes`, idempoten `client_id`) -> catat hitungan (`PUT .../counts`; beberapa satuan untuk
+  barang yang sama dijumlahkan ke satuan dasar, kiriman berikutnya MENGGANTIKAN, nol sah) -> kirim (`submit`, minimal satu baris,
+  setelah itu hitungan terkunci) -> Owner menyetujui (`approve`) atau menolak dengan alasan (`reject`). Stok sistem saat dihitung
+  disimpan di server (`expected_qty`) dan TIDAK pernah dikirim ke penghitung; selisih (hitungan - stok saat dihitung), nilainya, dan
+  stok sistem hanya terlihat oleh Owner/Manager SETELAH dikirim (nilai rupiah memakai biaya, jadi bukan untuk staf gudang). Saat
+  disetujui, tiap baris berselisih wajib beralasan (damaged/expired/lost menurun saja, found menaik saja, correction bebas; `opening`
+  ditolak) dan selisih DITERAPKAN KE STOK SAAT INI lewat `StockLedger` (jenis `stocktake`), bukan "set ke hitungan": penjualan sesudah
+  penghitungan tetap terhitung. Satu kesalahan membatalkan seluruh persetujuan (tidak ada posting sebagian). Hanya status `submitted`
+  yang bisa disetujui/ditolak; persetujuan tidak bisa diulang (tidak diposting dua kali). Barang yang sudah dikoreksi opname lain
+  setelah dihitung ditolak ("hitung ulang"). Persetujuan masuk log audit (jumlah baris, plus, minus, nilai); buka/kirim/tolak juga.
+  Hanya Owner yang menyetujui/menolak (Manager 403). Uji mutasi (rusak satu aturan, tes harus gagal): set ke hitungan, stok sistem
+  bocor ke penghitung, arah alasan tidak dicek, selisih tanpa alasan dilewati, opname terbuka bisa disetujui, penjaga koreksi ganda
+  dibuang, posting sebagian, Owner melihat selisih saat terbuka, hitung ulang menjumlah -> masing-masing menggagalkan tes (9 dari 9;
+  mutasi "opname terbuka" awalnya lolos lewat jalur lain, tesnya diperkuat lalu terbukti gagal).
+  BELUM ADA: layar penghitung dan layar tinjauan, impor hitungan dari pemindai, hitungan per batch (barang berkedaluwarsa
+  dikoreksi sebagai stok tanpa batch), perekonsiliasian penjualan offline yang belum tiba saat menghitung (U40).
 
 ## Utang pengujian (BELUM TERBUKTI; harus dilunasi sebelum produksi)
 
@@ -399,6 +417,18 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
   dan tidak diuji di MySQL 8.4 (terkait U7/U28/U32).
 - U39. Tampilan kartu "Kedaluwarsa" (redup, label merah) belum dilihat di perangkat nyata (bagian U2).
 
+**Dari 3.4**
+- U40. Penjualan offline yang BELUM tiba di server saat rak dihitung: barangnya sudah tidak ada di rak (hitungan benar), tetapi stok
+  server belum berkurang, sehingga selisih tampak sebagai kehilangan; begitu penjualannya tiba stok berkurang lagi (terhitung dua kali).
+  Belum ada pencegahan; praktik yang aman: hitung setelah semua perangkat sinkron/shift ditutup. Belum diukur seberapa sering terjadi.
+- U41. "Hitung buta" hanya berlaku pada API opname: `GET /api/items` tetap mengirim `stock_qty` ke semua peran (kasir butuh stok),
+  jadi penghitung yang sengaja mau melihat stok sistem bisa. Pembatasan penuh membutuhkan keputusan produk (pertanyaan 26).
+- U42. Barang berkedaluwarsa: selisih opname mengubah stok barang tetapi tidak sisa batch, sehingga selisih stok-batch (stok tanpa
+  batch) membesar sampai ada hitungan per batch.
+- U43. Penjaga "sudah dikoreksi opname lain" membandingkan `created_at` mutasi dengan waktu hitung pada ketelitian detik; dua opname
+  yang disetujui dalam detik yang sama dengan penghitungan tidak tertangkap (tes memakai selisih menit).
+- U44. Perebutan dua persetujuan bersamaan hanya teruji di SQLite (kunci baris `lockForUpdate`, terkait U7/U32).
+
 ## Pertanyaan terbuka
 
 1. Pencatatan "perangkat terdaftar": apakah kasir boleh masuk dari perangkat mana pun dengan PIN, atau hanya perangkat
@@ -438,3 +468,9 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 23. Penjualan dari stok kedaluwarsa sekarang hanya ditandai di log audit karena barangnya sudah keluar. Apakah Owner ingin
     peringatan langsung (mis. notifikasi/ringkasan harian) untuk tanda itu?
 24. Zona waktu toko: apakah semua toko memakai WIB (Asia/Jakarta)? Nilai ini perlu diset di instalasi, bukan di kode.
+25. Owner yang menghitung sendiri boleh menyetujui hitungannya sendiri (penghitung = penyetuju). Perlu orang kedua, atau cukup tercatat?
+26. Apakah stok sistem boleh disembunyikan dari staf gudang di API barang (bukan hanya di layar opname) selama ada opname terbuka?
+    Konsekuensinya mereka tidak bisa melihat stok untuk keperluan lain selama opname.
+27. Selisih opname di atas nilai tertentu (rupiah) sebaiknya butuh PIN Owner saat disetujui, atau persetujuan Owner sudah cukup?
+28. Apakah satu opname harus mencakup SEMUA barang di rak (barang rak yang tidak dihitung dianggap nol), atau hanya barang yang dihitung?
+    Sekarang hanya yang dihitung; barang yang terlewat tidak diubah.
