@@ -38,7 +38,7 @@ Cara membaca: ambil tugas pertama yang belum dicentang dan prasyaratnya selesai.
 
 - [x] 1.1 Model dan API barang: Category, Unit, UnitConversion, Item, ItemBarcode, PriceTier, CustomerGroup.
 - [x] 1.2 Impor CSV barang dengan pratinjau, validasi per baris, laporan baris gagal; impor ulang tidak menggandakan.
-- [ ] 1.3 Pustaka hitung keranjang (klien, fungsi murni): jumlah, satuan dan konversi, harga bertingkat, harga grup,
+- [x] 1.3 Pustaka hitung keranjang (klien, fungsi murni): jumlah, satuan dan konversi, harga bertingkat, harga grup,
   diskon baris/keranjang, pembulatan dengan baris selisih sendiri. Tes unit lengkap.
 - [ ] 1.4 Penyimpanan lokal Dexie: barang, barcode, harga; sinkron unduh barang dari server.
 - [ ] 1.5 Antarmuka kasir: pindai barcode (BarcodeDetector + fallback ZXing), cari nama/kode/favorit toleran salah ketik,
@@ -110,6 +110,9 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 - 1.2: `cd backend && php artisan test` -> 75 lulus, 346 asersi (pratinjau tidak menulis apa pun, impor ulang tidak menggandakan,
   baris gagal dilaporkan dengan nomor baris, barang valid tetap diterapkan, barcode milik barang lain ditolak,
   kolom wajib hilang dilaporkan, hanya Owner). Belum diuji: berkas CSV dengan pemisah titik koma atau pengodean selain UTF-8.
+- 1.3: `cd frontend && npm test && npm run build` -> 34 tes lulus, build hijau. Mencakup satuan dan konversi, harga bertingkat
+  (batas minimum, termurah menang, tidak ditumpuk, grup pelanggan), diskon baris lalu keranjang, pembulatan 100/500 dengan
+  selisih sebagai baris sendiri, batas diskon per peran. Jumlah barang diasumsikan bilangan bulat (belum ada barang timbang).
 
 ## Pertanyaan terbuka
 
@@ -124,3 +127,4 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
    Dapat diterima?
 6. Siapa yang boleh mengubah data barang dan harga? Default: hanya Owner. Harga beli hanya terlihat oleh Owner dan Manager.
    Apakah Manager boleh mengubah harga jual?
+7. Apakah ada barang yang dijual per timbangan (kg, liter) dengan jumlah desimal? Default: jumlah selalu bilangan bulat.
