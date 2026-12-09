@@ -136,7 +136,7 @@ describe('struk dan retur untuk penjualan void', () => {
 
   it('struk void tidak bisa diretur (perencanaan menolak)', () => {
     const v: SaleView = { id: 's', receiptNo: 'X', soldAt: T(3).toISOString(), total: 7000, windowDays: 7, status: 'void', source: 'local', localReturnIds: [],
-      lines: [{ index: 0, itemId: 1, name: 'Mie', unitId: 1, qty: 2, baseQty: 2, unitPrice: 3500, total: 7000, returnedQty: 0 }], paid: { cash: 7000, qris: 0 }, refunded: { cash: 0, qris: 0 } }
+      lines: [{ index: 0, itemId: 1, name: 'Mie', unitId: 1, qty: 2, baseQty: 2, unitPrice: 3500, total: 7000, returnedQty: 0 }], paid: { cash: 7000, qris: 0, kasbon: 0 }, refunded: { cash: 0, qris: 0, kasbon: 0 } }
     expect(planReturn(v, [{ index: 0, qty: 1, condition: 'resellable' }], T(4)).errors[0]).toContain('sudah di-void')
   })
 })

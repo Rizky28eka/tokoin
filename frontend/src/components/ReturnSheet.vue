@@ -3,8 +3,8 @@ import { computed, ref } from 'vue'
 import type { ReturnRecord } from '../lib/db'
 import { formatRupiah } from '../lib/money'
 import {
-  defaultRefunds, findSale, planReturn, refundErrors, saveReturn,
-  type Condition, type SaleView,
+  defaultRefunds, findSale, METHOD_LABEL, planReturn, refundErrors, saveReturn, splitRefunds,
+  type Condition, type Method, type SaleView,
 } from '../lib/returns'
 
 const props = defineProps<{ userId: number; userName: string; deviceCode: string; windowDays: number }>()
@@ -45,14 +45,12 @@ const defaultCash = computed(() => (plan.value ? Math.min(plan.value.total, plan
 const cash = computed(() => (cashText.value === null ? defaultCash.value : digits(cashText.value)))
 const refunds = computed(() => {
   const total = plan.value?.total ?? 0
-  if (cashText.value === null) return defaultRefunds(total, plan.value?.caps ?? { cash: 0, qris: 0 })
-  const c = Math.min(cash.value, total)
-  return [
-    ...(c > 0 ? [{ method: 'cash' as const, amount: c }] : []),
-    ...(total - c > 0 ? [{ method: 'qris' as const, amount: total - c }] : []),
-  ]
+  const caps = plan.value?.caps ?? { cash: 0, qris: 0, kasbon: 0 }
+  if (cashText.value === null) return defaultRefunds(total, caps)
+  return splitRefunds(total, cash.value, caps)
 })
-const canSplit = computed(() => !!plan.value && plan.value.caps.cash > 0 && plan.value.caps.qris > 0)
+// bagian tunai hanya berarti bila ada metode lain untuk sisanya
+const canSplit = computed(() => !!plan.value && plan.value.caps.cash > 0 && plan.value.caps.qris + plan.value.caps.kasbon > 0)
 const problems = computed(() => {
   if (!plan.value) return []
   const nothingPicked = picks.value.every((p) => p.qty === 0)
@@ -89,7 +87,7 @@ async function submit() {
   }
 }
 
-const label = (m: string) => (m === 'cash' ? 'Tunai' : 'QRIS')
+const label = (m: Method) => METHOD_LABEL[m]
 </script>
 
 <template>
@@ -136,7 +134,7 @@ const label = (m: string) => (m === 'cash' ? 'Tunai' : 'QRIS')
         </dl>
 
         <label v-if="canSplit && plan && plan.total > 0" class="split">
-          <span class="muted">Bagian tunai (sisanya QRIS)</span>
+          <span class="muted">Bagian tunai (sisanya QRIS, lalu potong utang kasbon)</span>
           <input :value="cashText ?? String(defaultCash)" inputmode="numeric" aria-label="Bagian tunai" @input="cashText = ($event.target as HTMLInputElement).value" />
         </label>
 

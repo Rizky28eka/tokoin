@@ -92,7 +92,7 @@ describe('recordsAreConsistent', () => {
   })
   it('menolak QRIS dengan kembalian dan metode asing', () => {
     expect(recordsAreConsistent(5000, [{ method: 'qris', amount: 5000, tendered: 6000, change: 1000 }])).toBe(false)
-    expect(recordsAreConsistent(5000, [{ method: 'kasbon' as never, amount: 5000 }])).toBe(false)
+    expect(recordsAreConsistent(5000, [{ method: 'transfer' as never, amount: 5000 }])).toBe(false)
   })
   it('kosong hanya sah untuk total nol', () => {
     expect(recordsAreConsistent(0, [])).toBe(true)
@@ -125,5 +125,38 @@ describe('qrisAvailable', () => {
     expect(qrisAvailable({ qris_enabled: true, qris_image_url: null })).toBe(false)
     expect(qrisAvailable({ qris_enabled: false, qris_image_url: 'https://x/qris.png' })).toBe(false)
     expect(qrisAvailable({})).toBe(false)
+  })
+})
+
+describe('settle: kasbon', () => {
+  it('kasbon pas sebesar sisa, tanpa kembalian, boleh dicampur tunai', () => {
+    const r = settle(30000, [{ method: 'cash', amount: 5000 }, { method: 'kasbon', amount: 25000 }])
+    expect(r.valid).toBe(true)
+    expect(r.payments).toEqual([
+      { method: 'cash', amount: 5000, tendered: 5000, change: 0 },
+      { method: 'kasbon', amount: 25000 },
+    ])
+    expect(r.change).toBe(0)
+  })
+
+  it('kasbon tidak boleh melebihi sisa tagihan dan hanya sekali per penjualan', () => {
+    expect(settle(30000, [{ method: 'kasbon', amount: 30001 }]).errors[0]).toContain('Kasbon tidak boleh melebihi')
+    const two = settle(30000, [{ method: 'kasbon', amount: 10000 }, { method: 'kasbon', amount: 20000 }])
+    expect(two.valid).toBe(false)
+    expect(two.errors[0]).toContain('satu kali')
+  })
+
+  it('kasbon sebagian belum lunas sampai sisanya dibayar', () => {
+    const r = settle(30000, [{ method: 'kasbon', amount: 10000 }])
+    expect(r.valid).toBe(false)
+    expect(r.remaining).toBe(20000)
+  })
+})
+
+describe('recordsAreConsistent: kasbon', () => {
+  it('menerima kasbon tanpa uang diterima, menolak kasbon dengan kembalian atau dua baris kasbon', () => {
+    expect(recordsAreConsistent(30000, [{ method: 'kasbon', amount: 30000 }])).toBe(true)
+    expect(recordsAreConsistent(30000, [{ method: 'kasbon', amount: 30000, tendered: 30000, change: 0 }])).toBe(false)
+    expect(recordsAreConsistent(30000, [{ method: 'kasbon', amount: 10000 }, { method: 'kasbon', amount: 20000 }])).toBe(false)
   })
 })

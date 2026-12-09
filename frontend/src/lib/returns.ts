@@ -4,7 +4,9 @@ import { allocate, refundAmount } from './refund'
 import { currentShift } from './shifts'
 
 export type Condition = 'resellable' | 'damaged'
-type Method = 'cash' | 'qris'
+export type Method = 'cash' | 'qris' | 'kasbon'
+
+export const METHOD_LABEL: Record<Method, string> = { cash: 'Tunai', qris: 'QRIS', kasbon: 'Potong utang kasbon' }
 
 export interface SaleViewLine {
   index: number
@@ -45,8 +47,9 @@ interface ServerSale {
   status?: 'completed' | 'void'
   window_days: number
   lines: { index: number; item_id: number; name: string; unit_id: number; qty: number; base_qty: number; unit_price: number; total: number; returned_qty: number }[]
-  paid: Record<Method, number>
-  refunded: Record<Method, number>
+  /** server lama belum mengirim `kasbon`: dianggap 0 */
+  paid: Partial<Record<Method, number>>
+  refunded: Partial<Record<Method, number>>
 }
 
 /** Retur lokal yang masih dihitung: yang belum ditolak server. Yang sudah acknowledged ikut server, bukan dihitung dua kali. */
@@ -74,12 +77,12 @@ function addLocal(view: SaleView, returns: ReturnRecord[]): SaleView {
 async function findLocal(receiptNo: string): Promise<SaleView | null> {
   const sale = await db.sales.where('receiptNo').equals(receiptNo).first()
   if (!sale) return null
-  const paid: Record<Method, number> = { cash: 0, qris: 0 }
+  const paid: Record<Method, number> = { cash: 0, qris: 0, kasbon: 0 }
   for (const p of sale.payments) paid[p.method] += p.amount
   const view: SaleView = {
     id: sale.id, receiptNo: sale.receiptNo, soldAt: sale.createdAt, total: sale.total, windowDays: 7,
     lines: sale.lines.map((l, i) => ({ index: i, itemId: l.itemId, name: l.name, unitId: l.unitId, qty: l.qty, baseQty: l.baseQty, unitPrice: l.unitPrice, total: l.total, returnedQty: 0 })),
-    paid, refunded: { cash: 0, qris: 0 }, source: 'local', status: sale.status, localReturnIds: [],
+    paid, refunded: { cash: 0, qris: 0, kasbon: 0 }, source: 'local', status: sale.status, localReturnIds: [],
   }
   return addLocal(view, await localReturns(sale.id, true))
 }
@@ -96,7 +99,7 @@ export async function findSale(receiptNo: string, windowDays: number, fetchImpl?
     const view: SaleView = {
       id: s.id, receiptNo: s.receipt_no, soldAt: s.sold_at, total: s.total, windowDays: s.window_days,
       lines: s.lines.map((l) => ({ index: l.index, itemId: l.item_id, name: l.name, unitId: l.unit_id, qty: l.qty, baseQty: l.base_qty, unitPrice: l.unit_price, total: l.total, returnedQty: l.returned_qty })),
-      paid: s.paid, refunded: s.refunded, source: 'server', status: s.status ?? 'completed', localReturnIds: [],
+      paid: { cash: 0, qris: 0, kasbon: 0, ...s.paid }, refunded: { cash: 0, qris: 0, kasbon: 0, ...s.refunded }, source: 'server', status: s.status ?? 'completed', localReturnIds: [],
     }
     return addLocal(view, await localReturns(s.id, false))
   } catch (e) {
@@ -169,19 +172,33 @@ export function planReturn(view: SaleView, picks: Pick[], now: Date): ReturnPlan
   }
 
   const total = lines.reduce((s, l) => s + l.amount, 0)
-  const caps = { cash: Math.max(0, view.paid.cash - view.refunded.cash), qris: Math.max(0, view.paid.qris - view.refunded.qris) }
+  const caps = Object.fromEntries((['cash', 'qris', 'kasbon'] as const).map((m) => [m, Math.max(0, (view.paid[m] ?? 0) - (view.refunded[m] ?? 0))])) as Record<Method, number>
   if (lines.length === 0 && errors.length === 0) errors.push('Pilih barang yang diretur')
   return { lines, total, caps, errors }
 }
 
-/** Pembagian pengembalian dana bawaan: tunai dulu sampai batasnya, sisanya QRIS. */
+/**
+ * Bagi pengembalian dana: `cash` tunai dulu, sisanya QRIS sampai batasnya, lalu potong utang kasbon sampai batasnya.
+ * Bila masih tersisa (melebihi semua batas), sisanya ditaruh di QRIS agar pemeriksaan `refundErrors` memperlihatkan galatnya.
+ */
+export function splitRefunds(total: number, cash: number, caps: Record<Method, number>): { method: Method; amount: number }[] {
+  const c = Math.min(Math.max(0, cash), total)
+  const rest = total - c
+  const qris = Math.min(rest, caps.qris)
+  const kasbon = Math.min(rest - qris, caps.kasbon)
+  const leftover = rest - qris - kasbon
+  return (
+    [
+      { method: 'cash' as const, amount: c },
+      { method: 'qris' as const, amount: qris + leftover },
+      { method: 'kasbon' as const, amount: kasbon },
+    ] satisfies { method: Method; amount: number }[]
+  ).filter((r) => r.amount > 0)
+}
+
+/** Pembagian pengembalian dana bawaan: tunai dulu sampai batasnya, lalu QRIS, lalu potong utang kasbon. */
 export function defaultRefunds(total: number, caps: Record<Method, number>): { method: Method; amount: number }[] {
-  const cash = Math.min(total, caps.cash)
-  const qris = total - cash
-  return [
-    ...(cash > 0 ? [{ method: 'cash' as const, amount: cash }] : []),
-    ...(qris > 0 ? [{ method: 'qris' as const, amount: qris }] : []),
-  ]
+  return splitRefunds(total, Math.min(total, caps.cash), caps)
 }
 
 export function refundErrors(total: number, refunds: { method: Method; amount: number }[], caps: Record<Method, number>): string[] {
@@ -189,9 +206,9 @@ export function refundErrors(total: number, refunds: { method: Method; amount: n
   const sum = refunds.reduce((s, r) => s + r.amount, 0)
   if (refunds.some((r) => !Number.isInteger(r.amount) || r.amount <= 0)) errors.push('Jumlah pengembalian harus bilangan bulat lebih dari nol')
   if (sum !== total) errors.push('Jumlah pengembalian dana harus sama dengan total retur')
-  for (const m of ['cash', 'qris'] as const) {
+  for (const m of ['cash', 'qris', 'kasbon'] as const) {
     const amt = refunds.filter((r) => r.method === m).reduce((s, r) => s + r.amount, 0)
-    if (amt > caps[m]) errors.push(`Pengembalian lewat ${m === 'cash' ? 'tunai' : 'QRIS'} melebihi yang dibayarkan (sisa Rp ${caps[m]})`)
+    if (amt > caps[m]) errors.push(`Pengembalian lewat ${METHOD_LABEL[m].toLowerCase()} melebihi yang dibayarkan (sisa Rp ${caps[m]})`)
   }
   return errors
 }

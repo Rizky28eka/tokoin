@@ -88,7 +88,7 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 - [x] 4.1 Buku besar per pelanggan (LedgerEntry, debit = kredit), saldo selalu bisa dijelaskan. Tes properti.
   Fondasi saja: pelanggan, buku besar, saldo awal, rekening koran, pemeriksaan. Belum ada penjualan kasbon (4.2), pembayaran (4.3),
   layar, atau pelanggan di perangkat kasir.
-- [ ] 4.2 Batas kasbon dan jatuh tempo, persetujuan di atas batas, blokir pelanggan menunggak.
+- [x] 4.2 Batas kasbon dan jatuh tempo, persetujuan di atas batas, blokir pelanggan menunggak.
   Termasuk (dipindah dari 4.3 karena batas kasbon tak berarti tanpa kasbonnya): metode bayar `kasbon` pada penjualan (wajib memilih
   pelanggan, boleh campur tunai), void dan retur untuk struk kasbon, serta pelanggan di perangkat kasir. Keputusan awal: server TIDAK
   menolak kasbon di atas batas/menunggak (barangnya sudah keluar; seperti stok negatif) tetapi menandainya; perangkat memblokirnya
@@ -392,6 +392,33 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   tanda saldo terbalik -> 12 dari 12 menggagalkan tes.
   BELUM ADA: penjualan kasbon + batas + jatuh tempo (4.2), alokasi pembayaran + kelebihan bayar + kredit toko (4.3), umur piutang (4.4),
   layar pelanggan, daftar pelanggan di perangkat (offline), penghapusan data pribadi (lihat pertanyaan 39).
+- 4.2: `cd backend && php artisan test` -> 403 lulus, 2675 asersi; `cd frontend && npm test && npm run build` -> 348 lulus (4 putaran
+  berturut-turut tanpa gagal), build hijau. SERVER: pelanggan punya `credit_limit` (0 = setiap kasbon butuh persetujuan) dan `due_days` (kosong =
+  setting `credit_default_due_days`), hanya Owner yang mengubah (Manager 403, perubahan masuk log audit). Penjualan menerima `customer_id` dan
+  pembayaran `kasbon` (satu baris, tanpa uang diterima/kembalian, wajib pelanggan aktif yang dikenal); kasbon masuk buku besar (`charge`,
+  rujukan `sale:{id}`, jatuh tempo = tanggal penjualan + hari tempo) dalam transaksi penjualan, laci shift tidak terpengaruh. Server TIDAK menolak
+  kasbon di atas batas atau untuk pelanggan menunggak (barangnya sudah keluar): menandai `credit_over_limit` dan/atau `customer_overdue` (masuk
+  `sale.flagged`), kecuali ada persetujuan sah. Batas dinilai terhadap saldo server saat penjualan TIBA (baris pelanggan dikunci); persis di batas
+  boleh. Menunggak = utang terbuka dengan jatuh tempo SEBELUM tanggal penjualan setelah SEMUA kredit dialokasikan ke utang tertua lebih dulu
+  (`Ledger::openItems`, dihitung bukan disimpan; utang yang di-void tidak dihitung). Persetujuan kredit: `POST /api/approvals` tujuan `credit` dengan
+  pelanggan dan jumlah; token sekali pakai, terikat pelanggan, jumlah (kasbon <= jumlah), dan perangkat, berlaku 5 menit menurut waktu KEJADIAN, dan
+  penyetujunya harus masih Owner/Manager; token yang dipakai tidak berlaku lagi. Void struk kasbon membalik utang (`charge_void`) sekali; retur boleh
+  dikembalikan lewat `kasbon` (utang berkurang, `return_credit`) sampai sebesar yang dibayar kasbon dikurangi yang sudah dikembalikan; lookup struk
+  memuat `paid.kasbon`/`refunded.kasbon`. Daftar pelanggan (`GET /api/customers`, juga `updated_since`) memuat `available`, `overdue`, `blocked`, dan
+  `oldest_due`; saldo yang berubah menaikkan `updated_at` agar ikut sinkron bertahap. KASIR: Dexie v8 (`customers`), `pullCustomers`, metode `kasbon`
+  di `settle`/`recordsAreConsistent` (satu kali per penjualan), `finalizeSale` menolak kasbon tanpa pelanggan; `lib/credit.ts`: saldo = saldo server +
+  kasbon/void/retur lokal yang belum terkirim, `creditCheck` (persis di batas boleh, tunggakan dari jatuh tempo terdekat dan JAM PERANGKAT sehingga
+  waktu berjalan terhitung walau baris pelanggan tak berubah); lembar bayar: tombol Kasbon (hanya bila ada pelanggan aktif), cari pelanggan, utang/batas/
+  sisa batas, pesan masalah, "Pakai sisa batas", persetujuan PIN online (PIN dikosongkan segera; offline: tidak bisa disetujui dan perangkat menyarankan
+  sisa batas); persetujuan hilang bila pelanggan/jumlah berubah; kasbon dihapus dari daftar = pelanggan dan token dilepas; struk memuat nama pelanggan dan
+  baris Kasbon; retur: pembagian tunai -> QRIS -> potong utang. Kontrak bersama `docs/contract/kasbon-sync.json` diuji di sisi klien dan server.
+  Uji mutasi server (19, rusak satu aturan): batas >=, batas diabaikan, menunggak diabaikan, hari jatuh tempo dianggap menunggak, kredit tak dialokasikan,
+  utang batal tetap dihitung, urutan tertua dibalik, persetujuan dipakai ulang, jumlah/pelanggan/kedaluwarsa/perangkat/peran penyetuju tak dicek, void dan
+  retur tak membalik utang, kasbon tanpa pelanggan, dua baris kasbon, Manager mengubah batas, jatuh tempo pelanggan diabaikan -> 19 dari 19 gagal (pengikatan
+  perangkat awalnya lolos karena hanya satu perangkat diuji; ditambah tes dua perangkat). Klien (12): 11 dari 12 gagal; yang lolos (pemeriksaan
+  "butuh persetujuan" di `confirmKasbon`) memang dijaga ganda oleh tombol yang dinonaktifkan (disengaja).
+  BELUM ADA: pembayaran utang oleh pelanggan, alokasi tersimpan, kelebihan bayar, kredit toko (4.3); umur piutang dan pengingat (4.4); layar pelanggan
+  (membuat/mengubah batas hanya lewat API); layar peninjauan penjualan bertanda; penghapusan pelanggan.
 
 ## Utang pengujian (BELUM TERBUKTI; harus dilunasi sebelum produksi)
 
@@ -528,6 +555,22 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 - U59. Nomor telepon hanya format Indonesia 62...; pelanggan tanpa telepon tidak bisa menerima pengingat WhatsApp (4.4).
 - U60. Tidak ada cara menghapus pelanggan atau entri (sengaja: hanya ditambah). Permintaan penghapusan data pribadi belum punya jalur (pertanyaan 39).
 
+**Dari 4.2**
+- U61. Pembayaran utang belum bisa dicatat lewat aplikasi (4.3): pelanggan hanya bisa berutang dan utangnya baru berkurang lewat API/ledger. Karena itu
+  fitur kasbon belum boleh dipakai toko sungguhan sebelum 4.3.
+- U62. Batas dinilai di server terhadap saldo saat TIBA, di perangkat terhadap saldo sinkron terakhir + operasi lokal sendiri. Dua perangkat offline
+  bisa sama-sama menghabiskan sisa batas yang sama; server menandai tetapi tidak menolak (U26-nya kasbon). Belum ada ringkasan atau layar tanda itu.
+- U63. Alokasi pembayaran ke utang tertua dihitung ulang tiap kali (`openItems` membaca semua entri pelanggan) dan dipakai di setiap penjualan kasbon
+  dan setiap baris daftar pelanggan; belum diukur untuk pelanggan dengan ribuan entri atau ratusan pelanggan. Retur/void sebagian dianggap kredit umum.
+- U64. Persetujuan berlaku 5 menit menurut jam perangkat saat penjualan; jam perangkat yang salah bisa membuat persetujuan sah dianggap kedaluwarsa
+  (penjualan tetap diterima, hanya ditandai) atau sebaliknya. Server tidak membandingkan jam perangkat dengan jam server (pertanyaan 9).
+- U65. Tampilan lembar kasbon, pesan masalah, dan alur persetujuan belum dilihat di perangkat nyata (bagian U2), termasuk papan ketik layar untuk PIN.
+- U66. Zona waktu: jatuh tempo dan "hari ini" di server memakai `app.timezone` (U35), di perangkat memakai jam lokal; di sekitar tengah malam keduanya bisa
+  berbeda hari dan memberi jawaban menunggak yang berbeda.
+- U67. Kelebihan retur lewat kasbon (pelanggan sudah melunasi sebelum retur) membuat saldo negatif (toko berutang); belum ada layar atau aturan (4.3).
+- U68. Pelanggan baru hanya bisa dibuat Owner/Manager lewat API; kasir tidak bisa menambah pelanggan di kasir, dan pelanggan yang dibuat saat perangkat
+  offline tidak ada sampai sinkron berikutnya.
+
 ## Pertanyaan terbuka
 
 1. Pencatatan "perangkat terdaftar": apakah kasir boleh masuk dari perangkat mana pun dengan PIN, atau hanya perangkat
@@ -589,3 +632,10 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
     atau menolak kelebihan bayar dan mengembalikan uangnya? (Diputuskan di 4.3.)
 39. Nama, telepon, dan utang pelanggan adalah data pribadi. Berapa lama disimpan, dan bagaimana bila pelanggan minta datanya dihapus? Buku besar
     hanya-tambah, jadi pilihan realistisnya menganonimkan nama/telepon dan menyisakan angka. Setuju?
+40. Batas kasbon bawaan pelanggan baru 0 (semua kasbon butuh persetujuan sampai Owner memberi batas). Benar, atau ada batas awal untuk pelanggan baru?
+41. Jatuh tempo bawaan 7 hari (`credit_default_due_days`). Sesuai kebiasaan toko, atau berbeda per pelanggan (bisa lewat `due_days`)?
+42. Pelanggan menunggak tetap boleh berutang lagi dengan persetujuan Manager/Owner. Atau pelanggan menunggak diblokir mutlak sampai membayar?
+43. Server tidak menolak kasbon di atas batas dari perangkat offline (hanya menandai). Apakah toko mau penolakan keras (penjualan ditolak dan barang
+    dianggap harus dikembalikan), atau tanda saja cukup?
+44. Retur kasbon mengurangi utang tanpa uang keluar. Bila pelanggan sudah melunasi, selisihnya jadi saldo negatif; mau disimpan sebagai kredit toko
+    atau dikembalikan tunai? (Diputuskan di 4.3 bersama pertanyaan 38.)

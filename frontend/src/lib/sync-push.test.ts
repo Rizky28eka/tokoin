@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import fixture from '../../../docs/contract/sale-sync.json'
+import kasbonFixture from '../../../docs/contract/kasbon-sync.json'
 import { setSession } from './api'
 import { db, type OutboxRow, type SaleRecord } from './db'
 import { pendingCount, rejectedCount } from './sales'
@@ -165,6 +166,16 @@ describe('pushOutbox', () => {
 describe('kontrak dengan server', () => {
   it('toServerPayload menghasilkan persis payload fixture bersama (docs/contract/sale-sync.json)', () => {
     expect(toServerPayload(fixture.sale as SaleRecord)).toEqual(fixture.payload)
+  })
+
+  it('penjualan kasbon: toServerPayload menghasilkan persis payload fixture bersama (docs/contract/kasbon-sync.json)', () => {
+    expect(toServerPayload(kasbonFixture.sale as SaleRecord)).toEqual(kasbonFixture.payload)
+  })
+
+  it('penjualan tanpa pelanggan tidak mengirim customer_id maupun token', () => {
+    const p = toServerPayload(fixture.sale as SaleRecord)
+    expect(p).not.toHaveProperty('customer_id')
+    expect(p).not.toHaveProperty('credit_approval_token')
   })
 })
 

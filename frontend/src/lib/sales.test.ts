@@ -127,6 +127,29 @@ describe('finalizeSale', () => {
     expect(await db.meta.get('seq:A3:20261209')).toBeUndefined() // nomor struk tidak terpakai
   })
 
+  it('kasbon wajib punya pelanggan; bila ada, pelanggan dan token persetujuan tersimpan dan ikut antrean', async () => {
+    const input = await seedCart('c1') // total 7000
+    const kasbon: PaymentRecord[] = [{ method: 'kasbon', amount: 7000 }]
+
+    await expect(finalizeSale({ ...input, payments: kasbon })).rejects.toThrow('pelanggan')
+    expect(await db.sales.count()).toBe(0)
+    expect(await db.carts.get('c1')).toBeDefined()
+
+    const sale = await finalizeSale({ ...input, payments: kasbon, customerId: 9, customerName: 'Bu Sari', creditApprovalToken: 'tok' })
+    expect(sale.customerId).toBe(9)
+    expect(sale.customerName).toBe('Bu Sari')
+    expect(sale.creditApprovalToken).toBe('tok')
+    const ob = await db.outbox.get(sale.id)
+    expect(ob?.type === 'sale' && ob.payload.customerId).toBe(9)
+  })
+
+  it('penjualan tanpa kasbon tidak membawa pelanggan', async () => {
+    const input = await seedCart('c1')
+    const sale = await finalizeSale({ ...input })
+    expect(sale.customerId).toBeNull()
+    expect(sale.creditApprovalToken).toBeNull()
+  })
+
   it('keranjang kosong ditolak', async () => {
     const input = await seedCart('c1')
     await expect(finalizeSale({ ...input, result: calculateCart({ lines: [] }) })).rejects.toThrow(RangeError)

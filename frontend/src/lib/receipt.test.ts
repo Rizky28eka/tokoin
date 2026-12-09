@@ -110,3 +110,22 @@ describe('WhatsApp', () => {
     expect(whatsappLink('xyz', render())).toBeNull()
   })
 })
+
+describe('struk kasbon', () => {
+  const kasbon = () => sale({
+    customerId: 9, customerName: 'Bu Sari',
+    payments: [{ method: 'cash', amount: 2000, tendered: 2000, change: 0 }, { method: 'kasbon', amount: 5000 }],
+  })
+
+  it('menampilkan nama pelanggan dan baris Kasbon tanpa kembalian', () => {
+    const t = render(kasbon())
+    expect(t).toContain('Pelanggan')
+    expect(t).toContain('Bu Sari')
+    expect(lines(t).find((l) => l.startsWith('Kasbon'))).toMatch(/Kasbon\s+5\.000$/)
+    expect(t).not.toContain('Kembali')
+  })
+
+  it('struk tanpa kasbon tidak menampilkan pelanggan walau namanya tersimpan', () => {
+    expect(render(sale({ customerName: 'Bu Sari' }))).not.toContain('Pelanggan')
+  })
+})

@@ -2,6 +2,22 @@ import Dexie, { type EntityTable } from 'dexie'
 import type { CartItem } from './cart'
 import type { PaymentRecord } from './payments'
 
+/** Pelanggan di perangkat (untuk kasbon), menurut sinkron terakhir. Saldo ditambah operasi lokal yang belum dikonfirmasi: lib/credit.ts. */
+export interface LocalCustomer {
+  id: number
+  name: string
+  nameLower: string
+  phone: string | null
+  isActive: boolean
+  /** saldo server (positif = pelanggan berutang) */
+  balance: number
+  creditLimit: number
+  /** utang yang sudah lewat jatuh tempo menurut server pada sinkron terakhir (hanya untuk pesan) */
+  overdue: number
+  /** jatuh tempo utang terbuka yang paling awal `YYYY-MM-DD`; menunggak dinilai perangkat dari tanggal ini dan jamnya sendiri */
+  oldestDue: string | null
+}
+
 /** Barang di perangkat: bentuk CartItem + data pencarian. */
 export interface LocalItem extends CartItem {
   code: string | null
@@ -64,6 +80,12 @@ export interface SaleRecord {
   cashierName: string
   deviceCode: string
   customerGroupId: number | null
+  /** pelanggan kasbon (wajib bila ada pembayaran kasbon) */
+  customerId?: number | null
+  /** hanya lokal: nama pada struk */
+  customerName?: string | null
+  /** persetujuan PIN online untuk kasbon di atas batas / pelanggan menunggak; sekali pakai */
+  creditApprovalToken?: string | null
   lines: SaleLineRecord[]
   subtotal: number
   lineDiscounts: number
@@ -139,7 +161,7 @@ export interface ReturnRecord {
   deviceCode: string
   createdAt: string
   lines: ReturnLineRecord[]
-  refunds: { method: 'cash' | 'qris'; amount: number }[]
+  refunds: { method: 'cash' | 'qris' | 'kasbon'; amount: number }[]
   total: number
 }
 
@@ -192,6 +214,7 @@ export class TokoinDB extends Dexie {
   receiptLog!: EntityTable<ReceiptLogRow, 'saleId'>
   returns!: EntityTable<ReturnRecord, 'id'>
   voids!: EntityTable<VoidRecord, 'id'>
+  customers!: EntityTable<LocalCustomer, 'id'>
   shifts!: EntityTable<ShiftRow, 'id'>
   movements!: EntityTable<MovementRow, 'id'>
 
@@ -254,6 +277,19 @@ export class TokoinDB extends Dexie {
       movements: 'id, shiftId',
       returns: 'id, &returnNo, saleId, shiftId, createdAt',
       voids: 'id, &saleId, shiftId',
+    })
+    this.version(8).stores({
+      items: 'id, code, *barcodeIndex, nameLower, isFavorite, isActive',
+      meta: 'key',
+      carts: 'id, status, updatedAt',
+      sales: 'id, &receiptNo, createdAt, shiftId',
+      outbox: 'id, status, createdAt',
+      receiptLog: 'saleId',
+      shifts: 'id, userId, status',
+      movements: 'id, shiftId',
+      returns: 'id, &returnNo, saleId, shiftId, createdAt',
+      voids: 'id, &saleId, shiftId',
+      customers: 'id, nameLower',
     })
   }
 }

@@ -2,11 +2,12 @@
  * Penyelesaian pembayaran: fungsi murni, uang bilangan bulat rupiah.
  *
  * Tunai: `amount` yang dimasukkan kasir adalah uang yang DITERIMA; yang dihitung untuk penjualan
- * hanya sebesar sisa tagihan, selebihnya menjadi kembalian. QRIS: jumlahnya pas dan tidak boleh
- * melebihi sisa tagihan (tidak ada kembalian di QRIS). Kasbon dan saldo pelanggan: Fase 4.
+ * hanya sebesar sisa tagihan, selebihnya menjadi kembalian. QRIS dan kasbon: jumlahnya pas dan tidak boleh
+ * melebihi sisa tagihan (tidak ada kembalian). Kasbon hanya satu baris per penjualan dan butuh pelanggan (diperiksa penyimpan penjualan
+ * dan server); batas dan persetujuannya ada di lib/credit.ts.
  */
 
-export type PayMethod = 'cash' | 'qris'
+export type PayMethod = 'cash' | 'qris' | 'kasbon'
 
 export interface PaymentInput {
   method: PayMethod
@@ -50,12 +51,17 @@ export function settle(total: number, inputs: PaymentInput[]): Settlement {
       errors.push(`Pembayaran ${n}: tagihan sudah lunas`)
       return
     }
-    if (p.method === 'qris') {
-      if (p.amount > remaining) {
-        errors.push(`Pembayaran ${n}: QRIS tidak boleh melebihi sisa tagihan`)
+    if (p.method === 'qris' || p.method === 'kasbon') {
+      const name = p.method === 'qris' ? 'QRIS' : 'Kasbon'
+      if (p.method === 'kasbon' && payments.some((x) => x.method === 'kasbon')) {
+        errors.push(`Pembayaran ${n}: kasbon hanya boleh satu kali per penjualan`)
         return
       }
-      payments.push({ method: 'qris', amount: p.amount })
+      if (p.amount > remaining) {
+        errors.push(`Pembayaran ${n}: ${name} tidak boleh melebihi sisa tagihan`)
+        return
+      }
+      payments.push({ method: p.method, amount: p.amount })
       remaining -= p.amount
     } else {
       const applied = Math.min(p.amount, remaining)
@@ -79,9 +85,10 @@ export function settle(total: number, inputs: PaymentInput[]): Settlement {
 export function recordsAreConsistent(total: number, payments: PaymentRecord[]): boolean {
   if (payments.length === 0) return total === 0
   let sum = 0
+  if (payments.filter((p) => p.method === 'kasbon').length > 1) return false
   for (const p of payments) {
     if (!Number.isInteger(p.amount) || p.amount <= 0) return false
-    if (p.method === 'qris') {
+    if (p.method === 'qris' || p.method === 'kasbon') {
       if (p.tendered !== undefined || p.change !== undefined) return false
     } else if (p.method === 'cash') {
       if (p.tendered === undefined || p.change === undefined) return false

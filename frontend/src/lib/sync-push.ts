@@ -25,6 +25,9 @@ export function toServerPayload(s: SaleRecord) {
     cashier_id: s.cashierId,
     device_code: s.deviceCode,
     customer_group_id: s.customerGroupId,
+    // hanya dikirim bila ada: penjualan tanpa kasbon tetap berbentuk sama seperti sebelumnya
+    ...(s.customerId ? { customer_id: s.customerId } : {}),
+    ...(s.creditApprovalToken ? { credit_approval_token: s.creditApprovalToken } : {}),
     subtotal: s.subtotal,
     line_discounts: s.lineDiscounts,
     cart_discount: s.cartDiscount,

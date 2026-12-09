@@ -1,0 +1,88 @@
+{
+  "_catatan": "Kontrak penjualan kasbon. Dipakai tes klien (toServerPayload) dan tes server (POST /api/sync). Pelanggan id 1 dengan batas kasbon 100000 dibuat oleh tes server. Ubah di sini bila kontrak berubah.",
+  "sale": {
+    "id": "fixture-kasbon-1",
+    "receiptNo": "TKN-K1-20261209-0002",
+    "createdAt": "2026-12-09T03:00:00.000Z",
+    "cashierId": 0,
+    "deviceCode": "K1",
+    "customerGroupId": null,
+    "customerId": 1,
+    "customerName": "Bu Sari",
+    "creditApprovalToken": "token-persetujuan-fixture",
+    "lines": [
+      {
+        "itemId": 1,
+        "name": "Mie Goreng",
+        "unitId": 1,
+        "qty": 10,
+        "baseQty": 10,
+        "unitPrice": 3500,
+        "listPrice": 3500,
+        "subtotal": 35000,
+        "discount": 0,
+        "total": 35000
+      }
+    ],
+    "subtotal": 35000,
+    "lineDiscounts": 0,
+    "cartDiscount": 0,
+    "rounding": 0,
+    "total": 35000,
+    "payments": [
+      {
+        "method": "cash",
+        "amount": 5000,
+        "tendered": 10000,
+        "change": 5000
+      },
+      {
+        "method": "kasbon",
+        "amount": 30000
+      }
+    ],
+    "status": "completed",
+    "shiftId": "fixture-shift-1"
+  },
+  "payload": {
+    "receipt_no": "TKN-K1-20261209-0002",
+    "created_at": "2026-12-09T03:00:00.000Z",
+    "cashier_id": 0,
+    "device_code": "K1",
+    "customer_group_id": null,
+    "customer_id": 1,
+    "credit_approval_token": "token-persetujuan-fixture",
+    "subtotal": 35000,
+    "line_discounts": 0,
+    "cart_discount": 0,
+    "rounding": 0,
+    "total": 35000,
+    "lines": [
+      {
+        "itemId": 1,
+        "name": "Mie Goreng",
+        "unitId": 1,
+        "qty": 10,
+        "baseQty": 10,
+        "unitPrice": 3500,
+        "listPrice": 3500,
+        "subtotal": 35000,
+        "discount": 0,
+        "total": 35000
+      }
+    ],
+    "payments": [
+      {
+        "method": "cash",
+        "amount": 5000,
+        "tendered": 10000,
+        "change": 5000
+      },
+      {
+        "method": "kasbon",
+        "amount": 30000
+      }
+    ],
+    "shift_id": "fixture-shift-1"
+  }
+}

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\Role;
+use App\Models\Customer;
 use App\Models\Item;
 use App\Models\Sale;
 use App\Models\SalePayment;
@@ -302,6 +303,33 @@ class SyncSalesTest extends TestCase
         $this->push($token, ['fixture-sale-1', $payload])->assertJsonPath('results.0.status', 'acknowledged');
         $this->push($token, ['fixture-sale-1', $payload])->assertJsonPath('results.0.status', 'duplicate');
         $this->assertSame($fx['payload']['total'], Sale::firstOrFail()->total);
+    }
+
+    /** Fixture kasbon yang sama dipakai tes klien: pelanggan, kasbon, dan token persetujuan sampai ke server dengan bentuk yang sama. */
+    public function test_kasbon_payload_from_the_shared_contract_fixture_is_accepted_and_charged(): void
+    {
+        $fx = json_decode(file_get_contents(base_path('../docs/contract/kasbon-sync.json')), true);
+        $this->registerDevice('K1');
+        [$user, $token] = $this->signIn(Role::Cashier);
+        $customer = Customer::create(['name' => 'Bu Sari']);
+        $customer->forceFill(['credit_limit' => 100000])->save();
+        $this->assertSame($fx['payload']['customer_id'], $customer->id, 'fixture mengandaikan pelanggan id 1');
+        $this->withToken($token)->postJson('/api/sync', ['operations' => [[
+            'id' => $fx['payload']['shift_id'], 'type' => 'shift_open',
+            'payload' => ['opened_at' => '2026-12-09T02:00:00.000Z', 'opening_float' => 100000, 'cashier_id' => $user->id, 'device_code' => 'K1'],
+        ]]])->assertJsonPath('results.0.status', 'acknowledged');
+
+        $payload = $fx['payload'];
+        $payload['cashier_id'] = $user->id;
+        $payload['lines'][0]['itemId'] = $this->mie->id;
+        $payload['lines'][0]['unitId'] = $this->mie->base_unit_id;
+
+        $r = $this->push($token, ['fixture-kasbon-1', $payload]);
+
+        $r->assertJsonPath('results.0.status', 'acknowledged');
+        $this->assertSame([], $r->json('results.0.flags') ?? [], 'dalam batas dan token tak dipakai');
+        $this->assertSame(30000, (int) $customer->fresh()->balance);
+        $this->assertSame($customer->id, (int) Sale::firstOrFail()->customer_id);
     }
 
     private function pay(string $token, int $uid, array $payments, int $n = 1, array $extra = []): string

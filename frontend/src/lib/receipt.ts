@@ -83,6 +83,8 @@ export function renderReceipt({ sale, cashierName, units, shop, issueNo }: Recei
   out.push(...pair('No', sale.receiptNo, w))
   out.push(...pair('Tanggal', formatDateTime(sale.createdAt), w))
   out.push(...pair('Kasir', cashierName, w))
+  // struk kasbon memuat nama pelanggan: ia yang berutang dan perlu bukti
+  if (sale.customerName && sale.payments.some((p) => p.method === 'kasbon')) out.push(...pair('Pelanggan', sale.customerName, w))
   out.push(rule)
 
   for (const l of sale.lines) {
@@ -103,6 +105,7 @@ export function renderReceipt({ sale, cashierName, units, shop, issueNo }: Recei
   let change = 0
   for (const p of sale.payments) {
     if (p.method === 'qris') out.push(...pair('QRIS', num(p.amount), w))
+    else if (p.method === 'kasbon') out.push(...pair('Kasbon', num(p.amount), w))
     else {
       out.push(...pair('Tunai', num(p.tendered ?? p.amount), w))
       change += p.change ?? 0

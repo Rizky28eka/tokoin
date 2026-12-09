@@ -19,6 +19,10 @@ export interface FinalizeInput {
   payments: PaymentRecord[]
   lineNames: Record<number, string>
   customerGroupId: number | null
+  /** wajib bila ada pembayaran kasbon */
+  customerId?: number | null
+  customerName?: string | null
+  creditApprovalToken?: string | null
   deviceCode: string
   cashierId: number
   cashierName: string
@@ -37,6 +41,9 @@ export async function finalizeSale(input: FinalizeInput): Promise<SaleRecord> {
   if (input.result.lines.length === 0) throw new RangeError('Keranjang kosong')
   if (!recordsAreConsistent(input.result.total, input.payments)) {
     throw new RangeError('Pembayaran belum lunas atau tidak konsisten dengan total')
+  }
+  if (input.payments.some((p) => p.method === 'kasbon') && !input.customerId) {
+    throw new RangeError('Kasbon wajib memilih pelanggan')
   }
 
   return db.transaction('rw', db.sales, db.outbox, db.meta, db.carts, db.shifts, async () => {
@@ -59,6 +66,9 @@ export async function finalizeSale(input: FinalizeInput): Promise<SaleRecord> {
       cashierName: input.cashierName,
       deviceCode: input.deviceCode,
       customerGroupId: input.customerGroupId,
+      customerId: input.customerId ?? null,
+      customerName: input.customerName ?? null,
+      creditApprovalToken: input.creditApprovalToken ?? null,
       lines: input.result.lines.map((l) => ({
         itemId: l.itemId,
         name: input.lineNames[l.itemId] ?? '',

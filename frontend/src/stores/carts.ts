@@ -148,7 +148,16 @@ export const useCartsStore = defineStore('carts', () => {
    * Selesaikan penjualan: simpan, beri nomor struk, antre sinkron, lalu mulai keranjang baru.
    * Ketukan ganda saat proses berjalan diabaikan; hasilnya satu penjualan.
    */
-  async function checkout(ctx: { deviceCode: string; cashierId: number; cashierName: string; payments: PaymentRecord[]; now?: Date }): Promise<SaleRecord | null> {
+  async function checkout(ctx: {
+    deviceCode: string
+    cashierId: number
+    cashierName: string
+    payments: PaymentRecord[]
+    customerId?: number | null
+    customerName?: string | null
+    creditApprovalToken?: string | null
+    now?: Date
+  }): Promise<SaleRecord | null> {
     if (checkingOut) return null
     checkingOut = true
     try {
@@ -164,6 +173,9 @@ export const useCartsStore = defineStore('carts', () => {
         deviceCode: ctx.deviceCode,
         cashierId: ctx.cashierId,
         cashierName: ctx.cashierName,
+        customerId: ctx.customerId,
+        customerName: ctx.customerName,
+        creditApprovalToken: ctx.creditApprovalToken,
         now: ctx.now,
       })
       const next = blank()

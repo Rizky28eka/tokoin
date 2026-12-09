@@ -21,6 +21,11 @@ const ITEMS: ApiItemFixture[] = [
   apiItem(3, 'Minyak Goreng Bimoli 2 L', 38000, '8993', { is_favorite: true }),
 ]
 
+const apiCustomer = (id: number, name: string, extra: Record<string, unknown> = {}) => ({
+  id, name, phone: null, is_active: true, balance: 20000, credit_limit: 100000, overdue: 0, oldest_due: null, ...extra,
+})
+let CUSTOMERS: ReturnType<typeof apiCustomer>[] = []
+
 /** perilaku server untuk /api/approvals pada tes void */
 let approvalMode: 'ok' | 'deny' | 'offline' = 'ok'
 const approvalCalls: unknown[] = []
@@ -40,6 +45,7 @@ function fakeServer(sync: 'ack' | 'offline' | 'reject' = 'offline', settingsExtr
       const results = ops.map((o) => (sync === 'ack' ? { id: o.id, status: 'acknowledged' } : { id: o.id, status: 'rejected', errors: ['Total tidak sama'] }))
       return new Response(JSON.stringify({ results }), { status: 200 })
     }
+    if (url.startsWith('/api/customers')) return new Response(JSON.stringify({ server_time: '2026-12-09T10:00:00Z', data: CUSTOMERS }), { status: 200 })
     const body = url.startsWith('/api/items')
       ? { server_time: '2026-12-09T10:00:00Z', items: ITEMS }
       : url.startsWith('/api/units')
@@ -59,7 +65,7 @@ const settle = async () => {
 }
 
 async function open(sync: 'ack' | 'offline' | 'reject' = 'offline', settingsExtra: Record<string, unknown> = {}, withShift = true) {
-  for (const t of [db.items, db.meta, db.carts, db.sales, db.outbox, db.receiptLog, db.shifts, db.movements, db.returns, db.voids]) await t.clear()
+  for (const t of [db.items, db.meta, db.carts, db.sales, db.outbox, db.receiptLog, db.shifts, db.movements, db.returns, db.voids, db.customers]) await t.clear()
   if (withShift) await db.shifts.put({ id: 'sh-1', userId: 1, deviceCode: 'K1', openedAt: '2026-12-09T00:00:00.000Z', openingFloat: 100000, closedAt: null, countedCash: null, status: 'open' })
   approvalMode = 'ok'
   approvalCalls.length = 0
@@ -91,6 +97,7 @@ async function payExact(w: Awaited<ReturnType<typeof open>>) {
 const cartText = (w: Awaited<ReturnType<typeof open>>) => w.find('.cart').text()
 
 beforeEach(() => {
+  CUSTOMERS = []
   document.body.innerHTML = ''
 })
 
@@ -261,8 +268,8 @@ describe('CashierView', () => {
   it('penjualan ditolak server: lencana merah muncul dan antrean tidak dikirim ulang', async () => {
     const w = await open('reject')
     await payExact(w)
-    expect(w.find('.pending.bad').text()).toContain('1 penjualan ditolak server')
-    expect((await db.outbox.toArray())[0].lastError).toBe('Total tidak sama')
+    await vi.waitFor(() => expect(w.find('.pending.bad').text()).toContain('1 penjualan ditolak server'))
+    await vi.waitFor(async () => expect((await db.outbox.toArray())[0].lastError).toBe('Total tidak sama'))
   })
 
   it('tunai lebih: kembalian tampil di lembar bayar dan di pemberitahuan setelah disimpan', async () => {
@@ -857,5 +864,202 @@ describe('CashierView', () => {
     await new Promise((r) => setTimeout(r, 20))
     await flushPromises()
     expect(w.emitted('logout')).toBeTruthy()
+  })
+})
+
+describe('CashierView: kasbon', () => {
+  type Wrapper = Awaited<ReturnType<typeof open>>
+
+  const click = async (w: Wrapper, label: string) => {
+    await w.findAll('button').find((b) => b.text() === label)!.trigger('click')
+    await settle()
+  }
+  const toPayment = async (w: Wrapper) => {
+    await w.findAll('.product')[0].trigger('click') // Mie Rp 3.500
+    await settle()
+    await click(w, 'Bayar')
+  }
+  const choose = async (w: Wrapper, name: string) => {
+    await click(w, 'Kasbon')
+    await w.find('input[aria-label="Cari pelanggan"]').setValue(name.slice(0, 4))
+    await settle()
+    await w.findAll('.people .chip').find((c) => c.text() === name)!.trigger('click')
+    await settle()
+  }
+  const offline = () => vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+
+  it('tombol Kasbon hanya ada bila ada pelanggan aktif di perangkat', async () => {
+    CUSTOMERS = []
+    const none = await open()
+    await toPayment(none)
+    expect(none.findAll('button').some((b) => b.text() === 'Kasbon')).toBe(false)
+
+    CUSTOMERS = [apiCustomer(1, 'Bu Sari')]
+    const some = await open()
+    await toPayment(some)
+    expect(some.findAll('button').some((b) => b.text() === 'Kasbon')).toBe(true)
+  })
+
+  it('pelanggan tidak aktif tidak bisa dipilih', async () => {
+    CUSTOMERS = [apiCustomer(1, 'Bu Sari'), apiCustomer(2, 'Pak Tutup', { is_active: false })]
+    const w = await open()
+    await toPayment(w)
+    await click(w, 'Kasbon')
+    await w.find('input[aria-label="Cari pelanggan"]').setValue('')
+    await settle()
+
+    const names = w.findAll('.people .chip').map((c) => c.text())
+    expect(names).toEqual(['Bu Sari'])
+  })
+
+  it('kasbon dalam batas: tersimpan dengan pelanggan, tanpa token, dan struk memuat nama pelanggan', async () => {
+    CUSTOMERS = [apiCustomer(1, 'Bu Sari')] // utang 20.000, batas 100.000
+    const w = await open('offline')
+    await toPayment(w)
+    await choose(w, 'Bu Sari')
+    expect(w.find('.kasbon').text()).toContain('sisa batas Rp 80.000')
+    await click(w, 'Pakai kasbon')
+    await click(w, 'Simpan penjualan')
+
+    const sale = (await db.sales.toArray())[0]
+    expect(sale.payments).toEqual([{ method: 'kasbon', amount: 3500 }])
+    expect(sale.customerId).toBe(1)
+    expect(sale.customerName).toBe('Bu Sari')
+    expect(sale.creditApprovalToken).toBeNull()
+    expect(approvalCalls).toHaveLength(0)
+    expect(document.body.textContent).toContain('Bu Sari')
+    expect(document.body.textContent).toContain('Kasbon')
+  })
+
+  it('melebihi batas: pesan jelas, tombol nonaktif sampai ada persetujuan PIN online; token ikut dengan penjualan', async () => {
+    CUSTOMERS = [apiCustomer(1, 'Bu Sari', { credit_limit: 21000 })] // sisa batas 1.000 < 3.500
+    const w = await open('offline')
+    await toPayment(w)
+    await choose(w, 'Bu Sari')
+
+    expect(w.find('.problems').text()).toContain('Melebihi batas kasbon')
+    const use = () => w.findAll('button').find((b) => b.text() === 'Pakai kasbon')!
+    expect(use().attributes('disabled')).toBeDefined()
+
+    await w.find('input[aria-label="Nama pengguna penyetuju"]').setValue('manajer')
+    await w.find('input[aria-label="PIN penyetuju"]').setValue('654321')
+    await click(w, 'Minta persetujuan')
+
+    expect(approvalCalls[0]).toEqual({ username: 'manajer', pin: '654321', purpose: 'credit', customer_id: 1, amount: 3500 })
+    expect(w.find('.kasbon').text()).toContain('Disetujui oleh Bu Tini')
+    expect((w.find('input[aria-label="PIN penyetuju"]').exists())).toBe(false) // PIN tidak dibiarkan di layar
+    expect(use().attributes('disabled')).toBeUndefined()
+    await click(w, 'Pakai kasbon')
+    await click(w, 'Simpan penjualan')
+
+    const sale = (await db.sales.toArray())[0]
+    expect(sale.creditApprovalToken).toBe('tok-abc')
+    expect(sale.customerId).toBe(1)
+  })
+
+  it('persetujuan terikat ke jumlah: mengubah jumlah kasbon membatalkannya dan harus diminta ulang', async () => {
+    CUSTOMERS = [apiCustomer(1, 'Bu Sari', { credit_limit: 0 })]
+    const w = await open('offline')
+    await toPayment(w)
+    await choose(w, 'Bu Sari')
+    await w.find('input[aria-label="Nama pengguna penyetuju"]').setValue('manajer')
+    await w.find('input[aria-label="PIN penyetuju"]').setValue('654321')
+    await click(w, 'Minta persetujuan')
+    expect(w.find('.kasbon').text()).toContain('Disetujui oleh')
+
+    await w.find('input[aria-label="Jumlah kasbon"]').setValue('2000')
+    await settle()
+
+    expect(w.find('.kasbon').text()).not.toContain('Disetujui oleh')
+    expect(w.findAll('button').find((b) => b.text() === 'Pakai kasbon')!.attributes('disabled')).toBeDefined()
+    expect(w.find('input[aria-label="PIN penyetuju"]').exists()).toBe(true)
+  })
+
+  it('PIN salah: persetujuan gagal dan kasbon tetap tidak bisa dipakai', async () => {
+    CUSTOMERS = [apiCustomer(1, 'Bu Sari', { credit_limit: 0 })]
+    const w = await open('offline')
+    approvalMode = 'deny'
+    await toPayment(w)
+    await choose(w, 'Bu Sari')
+    expect(w.find('.problems').text()).toContain('belum diberi batas')
+    await w.find('input[aria-label="Nama pengguna penyetuju"]').setValue('manajer')
+    await w.find('input[aria-label="PIN penyetuju"]').setValue('000000')
+    await click(w, 'Minta persetujuan')
+
+    expect(w.find('.kasbon').text()).toContain('Persetujuan gagal')
+    expect(w.findAll('button').find((b) => b.text() === 'Pakai kasbon')!.attributes('disabled')).toBeDefined()
+  })
+
+  it('tanpa sinyal: kasbon di atas batas tidak bisa disetujui dan perangkat menyarankan sisa batas', async () => {
+    CUSTOMERS = [apiCustomer(1, 'Bu Sari', { credit_limit: 21000 })]
+    const w = await open('offline')
+    offline()
+    try {
+      const gone = await open('offline')
+      await toPayment(gone)
+      await choose(gone, 'Bu Sari')
+
+      expect(gone.find('.kasbon').text()).toContain('persetujuan butuh internet')
+      expect(gone.find('input[aria-label="PIN penyetuju"]').exists()).toBe(false)
+      expect(gone.findAll('button').find((b) => b.text() === 'Pakai kasbon')!.attributes('disabled')).toBeDefined()
+      expect(approvalCalls).toHaveLength(0)
+      w.unmount()
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+
+  it('pelanggan menunggak diblokir menurut jatuh tempo terdekat, walau di bawah batas', async () => {
+    CUSTOMERS = [apiCustomer(1, 'Bu Sari', { oldest_due: '2020-01-01', overdue: 15000 })]
+    const w = await open('offline')
+    await toPayment(w)
+    await choose(w, 'Bu Sari')
+
+    expect(w.find('.problems').text()).toContain('menunggak')
+    expect(w.find('.problems').text()).not.toContain('Melebihi batas')
+    expect(w.findAll('button').find((b) => b.text() === 'Pakai kasbon')!.attributes('disabled')).toBeDefined()
+  })
+
+  it('jatuh tempo di masa depan atau hari ini bukan tunggakan', async () => {
+    CUSTOMERS = [apiCustomer(1, 'Bu Sari', { oldest_due: '2999-01-01' })]
+    const w = await open('offline')
+    await toPayment(w)
+    await choose(w, 'Bu Sari')
+
+    expect(w.find('.problems').exists()).toBe(false)
+  })
+
+  it('kasbon yang belum terkirim dari penjualan sebelumnya ikut dihitung terhadap batas', async () => {
+    CUSTOMERS = [apiCustomer(1, 'Bu Sari', { balance: 0, credit_limit: 5000 })]
+    const w = await open('offline')
+    await toPayment(w)
+    await choose(w, 'Bu Sari')
+    await click(w, 'Pakai kasbon') // 3.500 <= 5.000
+    await click(w, 'Simpan penjualan')
+    expect((await db.sales.toArray())[0].customerId).toBe(1)
+    await click(w, 'Selesai') // tutup struk
+
+    await toPayment(w)
+    await choose(w, 'Bu Sari')
+    expect(w.find('.kasbon').text()).toContain('Utang Rp 3.500') // belum terkirim tetapi sudah dihitung
+    expect(w.find('.problems').text()).toContain('Melebihi batas kasbon') // 3.500 + 3.500 > 5.000
+  })
+
+  it('kasbon dihapus dari pembayaran: pelanggan dan persetujuan dilepas dan penjualan tunai tidak membawa pelanggan', async () => {
+    CUSTOMERS = [apiCustomer(1, 'Bu Sari')]
+    const w = await open('offline')
+    await toPayment(w)
+    await choose(w, 'Bu Sari')
+    await click(w, 'Pakai kasbon')
+    await w.find('button[aria-label="Hapus pembayaran 1"]').trigger('click')
+    await settle()
+    await w.findAll('.quick .chip')[0].trigger('click') // uang pas tunai
+    await settle()
+    await click(w, 'Simpan penjualan')
+
+    const sale = (await db.sales.toArray())[0]
+    expect(sale.payments[0].method).toBe('cash')
+    expect(sale.customerId).toBeNull()
+    expect(sale.creditApprovalToken).toBeNull()
   })
 })

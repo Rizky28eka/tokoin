@@ -1,10 +1,30 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { requestCreditApproval } from '../lib/approvals'
+import { creditCheck, viewCustomer } from '../lib/credit'
+import type { LocalCustomer } from '../lib/db'
 import { formatRupiah } from '../lib/money'
 import { quickCash, settle, type PayMethod, type PaymentInput, type PaymentRecord } from '../lib/payments'
 
-const props = defineProps<{ total: number; qris: boolean; qrisImage: string | null; busy?: boolean }>()
-const emit = defineEmits<{ confirm: [PaymentRecord[]]; close: [] }>()
+export interface PaymentContext {
+  customer: { id: number; name: string } | null
+  /** persetujuan PIN online; hanya bila kasbon melewati batas atau pelanggan menunggak */
+  approvalToken: string | null
+}
+
+const props = withDefaults(
+  defineProps<{
+    total: number
+    qris: boolean
+    qrisImage: string | null
+    busy?: boolean
+    customers?: LocalCustomer[]
+    customerDelta?: Map<number, number>
+    online?: boolean
+  }>(),
+  { customers: () => [], customerDelta: () => new Map(), online: true },
+)
+const emit = defineEmits<{ confirm: [PaymentRecord[], PaymentContext]; close: [] }>()
 
 const inputs = ref<PaymentInput[]>([])
 const custom = ref('')
@@ -44,7 +64,97 @@ function confirmQris() {
   add('qris', n)
 }
 
-const label = (p: PaymentRecord) => (p.method === 'cash' ? 'Tunai' : 'QRIS')
+const label = (p: PaymentRecord) => (p.method === 'cash' ? 'Tunai' : p.method === 'qris' ? 'QRIS' : 'Kasbon')
+
+// ---- kasbon
+const kasbonOpen = ref(false)
+const customerQuery = ref('')
+const picked = ref<LocalCustomer | null>(null)
+const kasbonAmount = ref('')
+const approval = ref<{ token: string; approverName: string } | null>(null)
+const approverName = ref('')
+const approverPin = ref('')
+const approving = ref(false)
+const approvalError = ref('')
+
+const kasbonUsed = computed(() => inputs.value.some((i) => i.method === 'kasbon'))
+const matches = computed(() => {
+  const q = customerQuery.value.trim().toLowerCase()
+  return props.customers.filter((c) => c.isActive && (!q || c.nameLower.includes(q))).slice(0, 6)
+})
+const typedAmount = computed(() => Number(kasbonAmount.value.replace(/\D/g, '')))
+const check = computed(() => (picked.value && typedAmount.value > 0 ? creditCheck(picked.value, typedAmount.value, props.customerDelta, formatRupiah) : null))
+const pickedView = computed(() => (picked.value ? viewCustomer(picked.value, props.customerDelta) : null))
+const needsApproval = computed(() => !!check.value && !check.value.ok)
+
+// persetujuan terikat ke pelanggan dan jumlah: berubah salah satunya, harus diminta ulang
+watch([picked, typedAmount], () => {
+  approval.value = null
+  approvalError.value = ''
+})
+// kasbon dihapus dari daftar pembayaran: lepaskan pelanggan dan persetujuannya
+watch(kasbonUsed, (used) => {
+  if (!used) {
+    approval.value = null
+    picked.value = null
+  }
+})
+
+function openKasbon() {
+  error.value = ''
+  kasbonAmount.value = String(s.value.remaining)
+  customerQuery.value = ''
+  picked.value = null
+  kasbonOpen.value = true
+}
+
+function pickCustomer(c: LocalCustomer) {
+  picked.value = c
+  customerQuery.value = c.name
+}
+
+function useAvailable() {
+  if (pickedView.value && pickedView.value.available > 0) kasbonAmount.value = String(Math.min(s.value.remaining, pickedView.value.available))
+}
+
+async function askApproval() {
+  approvalError.value = ''
+  if (!picked.value || !typedAmount.value) return
+  if (!approverName.value.trim() || !approverPin.value) return (approvalError.value = 'Isi nama pengguna dan PIN Owner atau Manager.')
+  approving.value = true
+  try {
+    approval.value = await requestCreditApproval({ username: approverName.value, pin: approverPin.value, customerId: picked.value.id, amount: typedAmount.value })
+  } catch (e) {
+    approvalError.value = (e as Error).message
+  } finally {
+    approverPin.value = '' // PIN tidak dibiarkan di layar maupun memori komponen
+    approving.value = false
+  }
+}
+
+function confirmKasbon() {
+  error.value = ''
+  if (!picked.value) return (error.value = 'Pilih pelanggan untuk kasbon')
+  if (!typedAmount.value) return (error.value = 'Masukkan jumlah kasbon')
+  if (check.value && !check.value.approvable) return (error.value = check.value.messages[0])
+  if (needsApproval.value && !approval.value) return (error.value = 'Kasbon ini butuh persetujuan Owner atau Manager')
+  const before = inputs.value.length
+  add('kasbon', typedAmount.value)
+  if (inputs.value.length > before) kasbonOpen.value = false
+}
+
+function confirm() {
+  const kasbon = s.value.payments.some((p) => p.method === 'kasbon')
+  emit('confirm', s.value.payments, {
+    customer: kasbon && picked.value ? { id: picked.value.id, name: picked.value.name } : null,
+    approvalToken: kasbon && needsApprovalAtConfirm.value ? (approval.value?.token ?? null) : null,
+  })
+}
+// penilaian ulang saat menyimpan memakai jumlah kasbon yang benar-benar dicatat
+const needsApprovalAtConfirm = computed(() => {
+  const paid = s.value.payments.find((p) => p.method === 'kasbon')
+  return !!picked.value && !!paid && !creditCheck(picked.value, paid.amount, props.customerDelta, formatRupiah).ok
+})
 </script>
 
 <template>
@@ -83,6 +193,53 @@ const label = (p: PaymentRecord) => (p.method === 'cash' ? 'Tunai' : 'QRIS')
         </form>
 
         <button v-if="qris && !qrisOpen" class="pill ghost wide" @click="openQris">QRIS</button>
+        <button v-if="customers.length && !kasbonUsed && !kasbonOpen" class="pill ghost wide" @click="openKasbon">Kasbon</button>
+
+        <section v-if="kasbonOpen" class="kasbon" aria-label="Kasbon">
+          <label>
+            <span class="muted">Pelanggan</span>
+            <input v-model="customerQuery" aria-label="Cari pelanggan" autocomplete="off" placeholder="Ketik nama pelanggan" />
+          </label>
+          <ul v-if="!picked || picked.name !== customerQuery" class="people">
+            <li v-for="c in matches" :key="c.id">
+              <button class="chip" @click="pickCustomer(c)">{{ c.name }}</button>
+            </li>
+            <li v-if="!matches.length" class="muted">Tidak ada pelanggan yang cocok.</li>
+          </ul>
+
+          <template v-if="picked && pickedView">
+            <p class="muted note">
+              Utang {{ formatRupiah(pickedView.balance) }} · batas {{ formatRupiah(picked.creditLimit) }} · sisa batas {{ formatRupiah(pickedView.available) }}
+            </p>
+            <label>
+              <span class="muted">Jumlah kasbon</span>
+              <input v-model="kasbonAmount" inputmode="numeric" aria-label="Jumlah kasbon" />
+            </label>
+            <button v-if="pickedView.available > 0 && pickedView.available < s.remaining" class="chip" @click="useAvailable">
+              Pakai sisa batas ({{ formatRupiah(pickedView.available) }})
+            </button>
+
+            <ul v-if="check && !check.ok" class="problems" role="alert">
+              <li v-for="m in check.messages" :key="m">{{ m }}</li>
+            </ul>
+
+            <template v-if="needsApproval && check?.approvable">
+              <p v-if="approval" class="ok" role="status">Disetujui oleh {{ approval.approverName }}.</p>
+              <div v-else-if="online" class="approve">
+                <p class="muted note">Butuh persetujuan PIN Owner atau Manager.</p>
+                <input v-model="approverName" aria-label="Nama pengguna penyetuju" autocomplete="off" autocapitalize="none" placeholder="Nama pengguna penyetuju" />
+                <input v-model="approverPin" type="password" inputmode="numeric" aria-label="PIN penyetuju" autocomplete="off" placeholder="PIN penyetuju" />
+                <button class="pill ghost" :disabled="approving" @click="askApproval">{{ approving ? 'Memeriksa…' : 'Minta persetujuan' }}</button>
+                <p v-if="approvalError" role="alert" class="error">{{ approvalError }}</p>
+              </div>
+              <p v-else class="muted note" role="alert">
+                Tidak ada sinyal: persetujuan butuh internet. Kurangi jumlah kasbon{{ pickedView.available > 0 ? ` sampai ${formatRupiah(pickedView.available)}` : '' }} atau pakai metode lain.
+              </p>
+            </template>
+
+            <button class="pill wide" :disabled="!typedAmount || (needsApproval && !approval)" @click="confirmKasbon">Pakai kasbon</button>
+          </template>
+        </section>
 
         <section v-if="qrisOpen" class="qris" aria-label="QRIS">
           <img v-if="qrisImage" :src="qrisImage" alt="Kode QRIS toko" />
@@ -97,7 +254,7 @@ const label = (p: PaymentRecord) => (p.method === 'cash' ? 'Tunai' : 'QRIS')
 
       <p v-if="error" role="alert" class="error">{{ error }}</p>
 
-      <button class="pill wide" :disabled="!s.valid || busy" @click="emit('confirm', s.payments)">
+      <button class="pill wide" :disabled="!s.valid || busy" @click="confirm">
         {{ s.valid ? 'Simpan penjualan' : `Kurang ${formatRupiah(s.remaining)}` }}
       </button>
     </div>
@@ -127,5 +284,12 @@ dt, dd { margin: 0; }
 .qris img { width: 100%; max-height: 260px; object-fit: contain; background: #fff; border-radius: 14px; }
 .qris label { display: grid; gap: 4px; }
 .note { margin: 0; font-size: 13px; }
+.kasbon { display: grid; gap: 10px; background: var(--bg); border-radius: 20px; padding: 14px; }
+.kasbon label { display: grid; gap: 4px; }
+.kasbon input { min-height: 48px; border-radius: 14px; border: 1px solid var(--line); padding: 0 14px; background: var(--card); width: 100%; }
+.people { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.problems { margin: 0; padding-left: 18px; color: var(--danger); font-size: 14px; }
+.approve { display: grid; gap: 8px; }
+.ok { margin: 0; color: var(--ok); font-weight: 600; }
 .error { color: var(--danger); margin: 0; font-size: 14px; }
 </style>

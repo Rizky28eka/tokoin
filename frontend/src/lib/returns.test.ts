@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { setSession } from './api'
 import { db, type SaleRecord } from './db'
-import { defaultRefunds, findSale, formatReturnNo, planReturn, refundErrors, saveReturn, windowOk, type SaleView } from './returns'
+import { defaultRefunds, findSale, formatReturnNo, planReturn, refundErrors, saveReturn, splitRefunds, windowOk, type SaleView } from './returns'
 import { openShift } from './shifts'
 
 const SOLD = new Date(Date.UTC(2026, 11, 9, 3, 0))
@@ -16,7 +16,7 @@ const view = (over: Partial<SaleView> = {}): SaleView => ({
     { index: 0, itemId: 1, name: 'Mie', unitId: 1, qty: 3, baseQty: 3, unitPrice: 2000, total: 6000, returnedQty: 0 },
     { index: 1, itemId: 2, name: 'Teh', unitId: 1, qty: 1, baseQty: 1, unitPrice: 4000, total: 4000, returnedQty: 0 },
   ],
-  paid: { cash: 5000, qris: 5000 }, refunded: { cash: 0, qris: 0 }, source: 'server', status: 'completed', localReturnIds: [], ...over,
+  paid: { cash: 5000, qris: 5000, kasbon: 0 }, refunded: { cash: 0, qris: 0, kasbon: 0 }, source: 'server', status: 'completed', localReturnIds: [], ...over,
 })
 
 describe('windowOk', () => {
@@ -75,19 +75,19 @@ describe('planReturn', () => {
     expect(planReturn(view(), [{ index: 0, qty: 1.5, condition: 'resellable' }], at(1000)).errors[0]).toContain('bilangan bulat')
   })
   it('batas pengembalian per metode = dibayar - sudah dikembalikan', () => {
-    const v = view({ refunded: { cash: 3000, qris: 0 } })
-    expect(planReturn(v, [{ index: 0, qty: 1, condition: 'resellable' }], at(1000)).caps).toEqual({ cash: 2000, qris: 5000 })
+    const v = view({ refunded: { cash: 3000, qris: 0, kasbon: 0 } })
+    expect(planReturn(v, [{ index: 0, qty: 1, condition: 'resellable' }], at(1000)).caps).toEqual({ cash: 2000, qris: 5000, kasbon: 0 })
   })
 })
 
 describe('pengembalian dana', () => {
   it('bawaan: tunai dulu sampai batasnya, sisanya QRIS', () => {
-    expect(defaultRefunds(2000, { cash: 5000, qris: 5000 })).toEqual([{ method: 'cash', amount: 2000 }])
-    expect(defaultRefunds(7000, { cash: 5000, qris: 5000 })).toEqual([{ method: 'cash', amount: 5000 }, { method: 'qris', amount: 2000 }])
-    expect(defaultRefunds(2000, { cash: 0, qris: 5000 })).toEqual([{ method: 'qris', amount: 2000 }])
+    expect(defaultRefunds(2000, { cash: 5000, qris: 5000, kasbon: 0 })).toEqual([{ method: 'cash', amount: 2000 }])
+    expect(defaultRefunds(7000, { cash: 5000, qris: 5000, kasbon: 0 })).toEqual([{ method: 'cash', amount: 5000 }, { method: 'qris', amount: 2000 }])
+    expect(defaultRefunds(2000, { cash: 0, qris: 5000, kasbon: 0 })).toEqual([{ method: 'qris', amount: 2000 }])
   })
   it('validasi: harus lunas persis dan tidak melebihi batas per metode', () => {
-    const caps = { cash: 5000, qris: 5000 }
+    const caps = { cash: 5000, qris: 5000, kasbon: 0 }
     expect(refundErrors(2000, [{ method: 'cash', amount: 2000 }], caps)).toEqual([])
     expect(refundErrors(2000, [{ method: 'cash', amount: 1000 }], caps)[0]).toContain('harus sama')
     expect(refundErrors(6000, [{ method: 'cash', amount: 6000 }], caps)[0]).toContain('melebihi')
@@ -182,7 +182,7 @@ describe('findSale', () => {
       { index: 0, item_id: 1, name: 'Mie', unit_id: 1, qty: 3, base_qty: 3, unit_price: 2000, total: 6000, returned_qty: 1 },
       { index: 1, item_id: 2, name: 'Teh', unit_id: 1, qty: 1, base_qty: 1, unit_price: 4000, total: 4000, returned_qty: 0 },
     ],
-    paid: { cash: 5000, qris: 5000 }, refunded: { cash: 2000, qris: 0 },
+    paid: { cash: 5000, qris: 5000, kasbon: 0 }, refunded: { cash: 2000, qris: 0, kasbon: 0 },
   }
   const respond = (status: number, body: unknown = {}) => vi.fn(async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch
   const offline = vi.fn(async () => { throw new TypeError('offline') }) as unknown as typeof fetch
@@ -197,7 +197,7 @@ describe('findSale', () => {
     expect(v.source).toBe('server')
     expect(v.windowDays).toBe(14)
     expect(v.lines[0].returnedQty).toBe(1)
-    expect(v.refunded).toEqual({ cash: 2000, qris: 0 })
+    expect(v.refunded).toEqual({ cash: 2000, qris: 0, kasbon: 0 })
   })
 
   it('menambahkan retur lokal yang belum terkirim di atas data server', async () => {
@@ -207,7 +207,7 @@ describe('findSale', () => {
 
     const v = (await findSale('TKN-K1-20261209-0001', 7, respond(200, serverBody)))!
     expect(v.lines[0].returnedQty).toBe(2) // 1 dari server + 1 lokal
-    expect(v.refunded).toEqual({ cash: 2000, qris: 2000 })
+    expect(v.refunded).toEqual({ cash: 2000, qris: 2000, kasbon: 0 })
     expect(v.localReturnIds).toEqual(['r-local'])
   })
 
@@ -232,7 +232,7 @@ describe('findSale', () => {
     const v = (await findSale('TKN-K1-20261209-0001', 10, offline))!
     expect(v.source).toBe('local')
     expect(v.windowDays).toBe(10)
-    expect(v.paid).toEqual({ cash: 5000, qris: 5000 })
+    expect(v.paid).toEqual({ cash: 5000, qris: 5000, kasbon: 0 })
     expect(v.lines.map((l) => l.returnedQty)).toEqual([0, 0])
   })
 
@@ -249,5 +249,33 @@ describe('findSale', () => {
   it('401 (perangkat dicabut) dilempar, bukan diam-diam memakai data lokal', async () => {
     await db.sales.put(sale())
     await expect(findSale('TKN-K1-20261209-0001', 7, respond(401))).rejects.toMatchObject({ status: 401 })
+  })
+})
+
+describe('pengembalian lewat kasbon', () => {
+  const caps = { cash: 2000, qris: 3000, kasbon: 20000 }
+
+  it('urutan bawaan: tunai, lalu QRIS, lalu potong utang kasbon, masing-masing sampai batasnya', () => {
+    expect(defaultRefunds(1500, caps)).toEqual([{ method: 'cash', amount: 1500 }])
+    expect(defaultRefunds(4000, caps)).toEqual([{ method: 'cash', amount: 2000 }, { method: 'qris', amount: 2000 }])
+    expect(defaultRefunds(10000, caps)).toEqual([{ method: 'cash', amount: 2000 }, { method: 'qris', amount: 3000 }, { method: 'kasbon', amount: 5000 }])
+    expect(defaultRefunds(8000, { cash: 0, qris: 0, kasbon: 8000 })).toEqual([{ method: 'kasbon', amount: 8000 }])
+  })
+
+  it('bagian tunai yang dipilih kasir diikuti QRIS lalu kasbon; sisa yang melebihi batas muncul sebagai galat, bukan hilang', () => {
+    expect(splitRefunds(10000, 0, caps)).toEqual([{ method: 'qris', amount: 3000 }, { method: 'kasbon', amount: 7000 }])
+    const over = splitRefunds(30000, 2000, caps) // 2000 tunai + 3000 QRIS + 20000 kasbon = 25000 < 30000
+    expect(over.reduce((s, r) => s + r.amount, 0)).toBe(30000)
+    expect(refundErrors(30000, over, caps)[0]).toContain('melebihi')
+  })
+
+  it('refundErrors memeriksa batas kasbon sendiri', () => {
+    expect(refundErrors(5000, [{ method: 'kasbon', amount: 5000 }], { cash: 0, qris: 0, kasbon: 4000 })[0]).toContain('kasbon')
+    expect(refundErrors(5000, [{ method: 'kasbon', amount: 5000 }], { cash: 0, qris: 0, kasbon: 5000 })).toEqual([])
+  })
+
+  it('batas kasbon pada rencana retur = dibayar kasbon - sudah dikembalikan lewat kasbon', () => {
+    const v = view({ paid: { cash: 0, qris: 0, kasbon: 10000 }, refunded: { cash: 0, qris: 0, kasbon: 4000 } })
+    expect(planReturn(v, [{ index: 0, qty: 1, condition: 'resellable' }], at(1000)).caps).toEqual({ cash: 0, qris: 0, kasbon: 6000 })
   })
 })

@@ -2,13 +2,14 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import CartPanel from '../components/CartPanel.vue'
 import HistorySheet from '../components/HistorySheet.vue'
-import PaymentSheet from '../components/PaymentSheet.vue'
+import PaymentSheet, { type PaymentContext } from '../components/PaymentSheet.vue'
 import ReceiptSheet from '../components/ReceiptSheet.vue'
 import ReturnSheet from '../components/ReturnSheet.vue'
 import ScanModal from '../components/ScanModal.vue'
 import ShiftSheet from '../components/ShiftSheet.vue'
 import VoidSheet from '../components/VoidSheet.vue'
-import { db, type LocalItem, type ReturnRecord, type SaleRecord, type ShiftRow, type VoidRecord } from '../lib/db'
+import { db, type LocalCustomer, type LocalItem, type ReturnRecord, type SaleRecord, type ShiftRow, type VoidRecord } from '../lib/db'
+import { pendingCustomerDelta } from '../lib/credit'
 import { currentShift } from '../lib/shifts'
 import { findByBarcode } from '../lib/item-lookup'
 import { formatRupiah } from '../lib/money'
@@ -21,6 +22,7 @@ import { attachKeyboardScanner } from '../lib/scan-buffer'
 import { rankItems } from '../lib/search'
 import type { StoredSession } from '../lib/session'
 import { loadLookups, DEFAULT_SETTINGS, type Settings } from '../lib/sync-lookups'
+import { pullCustomers } from '../lib/sync-customers'
 import { pullItems } from '../lib/sync-items'
 import { useCartsStore } from '../stores/carts'
 
@@ -30,6 +32,8 @@ const emit = defineEmits<{ logout: [] }>()
 const cart = useCartsStore()
 const items = ref<LocalItem[]>([])
 const stockDelta = ref<Map<number, number>>(new Map())
+const customers = ref<LocalCustomer[]>([])
+const customerDelta = ref<Map<number, number>>(new Map())
 const units = ref<Record<number, string>>({})
 const settings = ref<Settings>(DEFAULT_SETTINGS)
 const query = ref('')
@@ -96,6 +100,7 @@ async function onEnter() {
 
 async function reload() {
   items.value = await db.items.toArray()
+  customers.value = await db.customers.toArray()
   await refreshCounts()
 }
 
@@ -121,7 +126,7 @@ async function voidSaved(v: VoidRecord) {
 }
 
 async function returnSaved(r: ReturnRecord) {
-  const parts = r.refunds.map((f) => `${f.method === 'cash' ? 'tunai' : 'QRIS'} ${formatRupiah(f.amount)}`).join(', ')
+  const parts = r.refunds.map((f) => `${f.method === 'cash' ? 'tunai' : f.method === 'qris' ? 'QRIS' : 'potong utang'} ${formatRupiah(f.amount)}`).join(', ')
   say(`Retur ${r.returnNo} tersimpan · kembalikan ${formatRupiah(r.total)} (${parts})`)
   await refreshCounts()
   if (online.value) void push()
@@ -131,6 +136,7 @@ async function refreshCounts() {
   pending.value = await pendingCount()
   rejected.value = await rejectedCount()
   stockDelta.value = await pendingStockDelta()
+  customerDelta.value = await pendingCustomerDelta()
 }
 
 /** Kirim antrean penjualan; 401 berarti perangkat dicabut. Gagal jaringan tidak mengganggu kasir. */
@@ -145,11 +151,11 @@ async function push() {
   }
 }
 
-async function checkout(payments: PaymentRecord[]) {
+async function checkout(payments: PaymentRecord[], ctx: PaymentContext = { customer: null, approvalToken: null }) {
   if (saving.value) return
   saving.value = true
   try {
-    const sale = await cart.checkout({ deviceCode: props.session.device.code, cashierId: props.session.user.id, cashierName: props.session.user.name, payments })
+    const sale = await cart.checkout({ deviceCode: props.session.device.code, cashierId: props.session.user.id, cashierName: props.session.user.name, payments, customerId: ctx.customer?.id, customerName: ctx.customer?.name, creditApprovalToken: ctx.approvalToken })
     if (sale) {
       const change = sale.payments.reduce((n, p) => n + (p.change ?? 0), 0)
       say(`Tersimpan ${sale.receiptNo} · ${formatRupiah(sale.total)}${change ? ` · Kembalian ${formatRupiah(change)}` : ''}`)
@@ -172,6 +178,9 @@ async function sync() {
   try {
     await push() // kirim penjualan dulu, baru unduh pembaruan
     await pullItems()
+    await pullCustomers().catch((e) => {
+      if ((e as { status?: number }).status === 401) throw e // pelanggan yang gagal diunduh tidak menggagalkan sinkron barang
+    })
     const l = await loadLookups()
     units.value = l.units
     settings.value = l.settings
@@ -291,6 +300,9 @@ onBeforeUnmount(() => {
       :qris="qrisAvailable(settings)"
       :qris-image="settings.qris_image_url"
       :busy="saving"
+      :customers="customers"
+      :customer-delta="customerDelta"
+      :online="online"
       @confirm="checkout"
       @close="paying = false"
     />
