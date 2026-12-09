@@ -24,14 +24,14 @@ Cara membaca: ambil tugas pertama yang belum dicentang dan prasyaratnya selesai.
   Selesai bila: berkas ada, `git status` bersih setelah commit.
 - [x] 0.2 Otentikasi: Sanctum, login nama pengguna + PIN, PIN di-hash, pembatasan laju, kunci sementara setelah salah berulang.
   Selesai bila: tes fitur login benar/salah/terkunci lulus.
-- [ ] 0.3 Peran dan kebijakan di server (Owner, Manager, Cashier, Stock clerk) dengan middleware/gate; tes matriks peran
+- [x] 0.3 Peran dan kebijakan di server (Owner, Manager, Cashier, Stock clerk) dengan middleware/gate; tes matriks peran
   terhadap tiap endpoint sensitif.
   Selesai bila: tes izin lulus untuk setiap peran × endpoint yang ada.
-- [ ] 0.4 Perangkat: registrasi oleh Owner, cabut, token terikat perangkat.
+- [x] 0.4 Perangkat: registrasi oleh Owner, cabut, token terikat perangkat.
   Selesai bila: perangkat dicabut ditolak (401) pada permintaan berikutnya, teruji.
-- [ ] 0.5 Log audit append-only (tidak ada update/delete lewat aplikasi).
+- [x] 0.5 Log audit append-only (tidak ada update/delete lewat aplikasi).
   Selesai bila: tes membuktikan model menolak ubah/hapus dan aksi sensitif tercatat.
-- [ ] 0.6 Konfigurasi toko (nama, logo, warna, pembulatan, batas diskon, dll.) lewat tabel pengaturan.
+- [x] 0.6 Konfigurasi toko (nama, logo, warna, pembulatan, batas diskon, dll.) lewat tabel pengaturan.
   Selesai bila: tes baca/ubah pengaturan hanya oleh Owner.
 
 ## Fase 1: Kasir offline dengan barang, satuan, harga
@@ -98,6 +98,12 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 - 0.2: `cd backend && php artisan test` -> 14 lulus, 50 asersi (login benar/salah/PIN lemah/terkunci/kunci habis/nonaktif/
   pembatasan laju/logout mencabut token; perintah `tokoin:create-owner`). Belum diuji: peringatan ke Owner saat akun
   terkunci (menunggu log audit 0.5).
+- 0.3-0.6: `cd backend && php artisan test` -> 48 lulus, 202 asersi. `RoleMatrixTest` mencoba 10 endpoint dengan 4 peran
+  (peran tak berhak harus 403, tanpa token 401). Pengujian ini menemukan bahwa pengikatan model berjalan sebelum
+  pemeriksaan peran (404 alih-alih 403); sudah diperbaiki lewat urutan prioritas middleware di `bootstrap/app.php`.
+  Perangkat dicabut ditolak 401 pada permintaan berikutnya dan tidak bisa login lagi; pengguna nonaktif kehilangan akses
+  seketika; log audit menolak ubah/hapus lewat model. Belum diuji: pembatasan hak DELETE/UPDATE pada tabel `audit_logs`
+  di level database MySQL (dicatat untuk `docs/deploy.md`); `DB::table('audit_logs')->delete()` tidak dihalangi aplikasi.
 
 ## Pertanyaan terbuka
 

@@ -1,0 +1,63 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Enums\Role;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Concerns\SignsIn;
+use Tests\TestCase;
+
+/**
+ * Setiap endpoint dicoba oleh setiap peran. Peran yang tidak berhak harus 403 dari server;
+ * peran yang berhak tidak boleh 401/403. Tambahkan baris di sini setiap menambah endpoint.
+ */
+class RoleMatrixTest extends TestCase
+{
+    use RefreshDatabase, SignsIn;
+
+    private const ALL = [Role::Owner, Role::Manager, Role::Cashier, Role::StockClerk];
+
+    private const OWNER_ONLY = [Role::Owner];
+
+    /** @return array<string, array{0: string, 1: string, 2: array, 3: list<Role>}> */
+    public static function endpoints(): array
+    {
+        return [
+            'GET me' => ['GET', '/api/me', [], self::ALL],
+            'GET settings' => ['GET', '/api/settings', [], self::ALL],
+            'PUT settings' => ['PUT', '/api/settings', ['shop_name' => 'Toko Bu Tini'], self::OWNER_ONLY],
+            'GET users' => ['GET', '/api/users', [], self::OWNER_ONLY],
+            'POST users' => ['POST', '/api/users', ['name' => 'Budi', 'username' => 'budi', 'pin' => '1234', 'role' => 'cashier'], self::OWNER_ONLY],
+            'PATCH users' => ['PATCH', '/api/users/1', ['name' => 'Baru'], self::OWNER_ONLY],
+            'GET devices' => ['GET', '/api/devices', [], self::OWNER_ONLY],
+            'POST devices' => ['POST', '/api/devices', ['name' => 'HP', 'code' => 'Z9'], self::OWNER_ONLY],
+            'POST devices revoke' => ['POST', '/api/devices/999/revoke', [], self::OWNER_ONLY],
+            'GET audit-logs' => ['GET', '/api/audit-logs', [], self::OWNER_ONLY],
+        ];
+    }
+
+    #[DataProvider('endpoints')]
+    public function test_each_role_gets_the_right_answer(string $method, string $uri, array $payload, array $allowed): void
+    {
+        foreach (self::ALL as $role) {
+            [, $token] = $this->signIn($role, $role->value);
+
+            $status = $this->withToken($token)->json($method, $uri, $payload)->getStatusCode();
+
+            if (in_array($role, $allowed, true)) {
+                $this->assertNotContains($status, [401, 403], "{$role->value} seharusnya boleh {$method} {$uri}, dapat {$status}");
+            } else {
+                $this->assertSame(403, $status, "{$role->value} seharusnya ditolak {$method} {$uri}, dapat {$status}");
+            }
+
+            $this->app['auth']->forgetGuards();
+        }
+    }
+
+    #[DataProvider('endpoints')]
+    public function test_no_token_means_401(string $method, string $uri, array $payload): void
+    {
+        $this->json($method, $uri, $payload)->assertUnauthorized();
+    }
+}

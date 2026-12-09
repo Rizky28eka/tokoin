@@ -1,0 +1,41 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+
+#[Fillable(['key', 'value'])]
+class Setting extends Model
+{
+    public $incrementing = false;
+
+    protected $primaryKey = 'key';
+
+    protected $keyType = 'string';
+
+    /** Nilai bawaan; pemilik menyesuaikan lewat API, bukan lewat kode. */
+    public const DEFAULTS = [
+        'shop_name' => 'Toko',
+        'logo_url' => null,
+        'primary_color' => '#1f2937',
+        'rounding' => 0,
+        'discount_limit_percent' => ['cashier' => 5, 'manager' => 20],
+        'credit_default_due_days' => 7,
+        'return_window_days' => 7,
+        'expiry_warning_days' => 30,
+        'whatsapp_number' => null,
+        'receipt_width' => 58,
+    ];
+
+    protected function casts(): array
+    {
+        return ['value' => 'json'];
+    }
+
+    /** @return array<string, mixed> */
+    public static function current(): array
+    {
+        return array_merge(self::DEFAULTS, self::query()->pluck('value', 'key')->all());
+    }
+}

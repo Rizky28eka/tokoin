@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\LoginRequest;
+use App\Models\Device;
 use App\Models\User;
+use App\Support\Audit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -14,6 +16,12 @@ class AuthController extends Controller
 {
     public function login(LoginRequest $request): JsonResponse
     {
+        $device = Device::findActiveByKey($request->header('X-Device-Key'));
+
+        if (! $device) {
+            return response()->json(['message' => 'Perangkat belum terdaftar atau sudah dicabut.'], 403);
+        }
+
         $user = User::where('username', $request->validated('username'))->first();
 
         if ($user?->isLocked()) {
@@ -30,8 +38,13 @@ class AuthController extends Controller
 
         $user->forceFill(['failed_pin_attempts' => 0, 'locked_until' => null])->save();
 
+        $token = $user->createToken('api');
+        $token->accessToken->forceFill(['device_id' => $device->id])->save();
+        $device->forceFill(['last_seen_at' => now()])->save();
+
         return response()->json([
-            'token' => $user->createToken('api')->plainTextToken,
+            'token' => $token->plainTextToken,
+            'device' => ['id' => $device->id, 'code' => $device->code],
             'user' => $this->present($user),
         ]);
     }
@@ -62,6 +75,10 @@ class AuthController extends Controller
         }
 
         $user->save();
+
+        if ($user->isLocked()) {
+            Audit::record('auth.locked', request(), $user, meta: ['attempts' => $attempts], userId: $user->id);
+        }
     }
 
     /** @return array<string, mixed> */

@@ -5,11 +5,19 @@ namespace Tests\Feature\Auth;
 use App\Enums\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\Concerns\SignsIn;
 use Tests\TestCase;
 
 class LoginTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, SignsIn;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->registerDevice();
+        $this->withHeader('X-Device-Key', $this->deviceKey);
+    }
 
     private function makeUser(string $pin = '123456', Role $role = Role::Cashier): User
     {
@@ -116,5 +124,29 @@ class LoginTest extends TestCase
         $this->app['auth']->forgetGuards();
 
         $this->withToken($token)->getJson('/api/me')->assertUnauthorized();
+    }
+
+    public function test_login_without_a_registered_device_is_refused(): void
+    {
+        $this->makeUser();
+
+        $this->withHeader('X-Device-Key', 'bukan-kunci-yang-benar')
+            ->postJson('/api/login', ['username' => 'sari', 'pin' => '123456'])
+            ->assertStatus(403);
+
+        $this->withHeader('X-Device-Key', '')
+            ->postJson('/api/login', ['username' => 'sari', 'pin' => '123456'])
+            ->assertStatus(403);
+    }
+
+    public function test_lock_is_written_to_the_audit_log(): void
+    {
+        $this->makeUser();
+
+        foreach (range(1, 5) as $i) {
+            $this->postJson('/api/login', ['username' => 'sari', 'pin' => '999999']);
+        }
+
+        $this->assertDatabaseHas('audit_logs', ['action' => 'auth.locked']);
     }
 }
