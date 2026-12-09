@@ -468,10 +468,26 @@ class KasbonTest extends TestCase
         $this->assertSame(80000, $row['available']);
         $this->assertSame(20000, $row['overdue']);
         $this->assertTrue($row['blocked']);
+        $this->assertSame('2026-11-27', $row['oldest_due'], 'perangkat menilai menunggak dari tanggal ini dengan jamnya sendiri');
 
         $changed = $this->withToken($this->cashierToken)->getJson('/api/customers?updated_since='.urlencode($since))->assertOk()->json('data');
         $this->assertCount(1, $changed);
         $this->withToken($this->cashierToken)->getJson('/api/customers?updated_since='.urlencode(now()->addMinute()->toIso8601String()))->assertOk()->assertJsonCount(0, 'data');
+    }
+
+    public function test_oldest_due_is_empty_without_debt_and_follows_the_oldest_unpaid_one(): void
+    {
+        $this->app['auth']->forgetGuards();
+        $this->assertNull($this->withToken($this->cashierToken)->getJson('/api/customers')->json('data.0.oldest_due'));
+
+        $this->sell('a', 15000, qty: 1, at: '2026-12-02T03:00:00.000Z'); // jatuh tempo 9 Des
+        $this->sell('b', 15000, qty: 1, at: '2026-12-08T03:00:00.000Z'); // jatuh tempo 15 Des
+        $this->app['auth']->forgetGuards();
+        $this->assertSame('2026-12-09', $this->withToken($this->cashierToken)->getJson('/api/customers')->json('data.0.oldest_due'));
+
+        Ledger::payment($this->sari->id, 15000, 'pay:1', now());
+        $this->app['auth']->forgetGuards();
+        $this->assertSame('2026-12-15', $this->withToken($this->cashierToken)->getJson('/api/customers')->json('data.0.oldest_due'));
     }
 
     public function test_the_default_due_days_setting_is_respected(): void

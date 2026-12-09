@@ -103,6 +103,8 @@ class CustomerController extends Controller
             'balance' => (int) $c->balance, 'credit_limit' => (int) $c->credit_limit, 'due_days' => $c->due_days,
             // sisa kasbon yang masih boleh diambil tanpa persetujuan, utang lewat jatuh tempo, dan apakah kasbon baru butuh persetujuan karena menunggak
             'available' => max(0, (int) $c->credit_limit - (int) $c->balance), 'overdue' => $overdue, 'blocked' => $overdue > 0,
+            // jatuh tempo terdekat: waktu berjalan tanpa mengubah baris pelanggan, jadi perangkat menilai menunggak dengan jamnya sendiri
+            'oldest_due' => Ledger::oldestDue($c->id),
         ];
     }
 }

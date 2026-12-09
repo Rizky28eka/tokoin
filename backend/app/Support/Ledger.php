@@ -146,6 +146,14 @@ class Ledger
         return array_values(array_map(fn ($d) => ['ref' => $d['ref'], 'type' => $d['type'], 'due_date' => $d['due_date'], 'open' => $d['open']], array_filter($debts, fn ($d) => $d['open'] > 0)));
     }
 
+    /** Jatuh tempo utang terbuka yang paling awal (null bila tidak ada utang). Perangkat memakainya untuk menilai tunggakan dengan jamnya sendiri. */
+    public static function oldestDue(int $customerId): ?string
+    {
+        $due = array_column(self::openItems($customerId), 'due_date');
+
+        return $due === [] ? null : min($due);
+    }
+
     /** Jumlah utang terbuka yang sudah lewat jatuh tempo pada tanggal `$asOf` (jatuh tempo hari itu sendiri belum menunggak). */
     public static function overdue(int $customerId, CarbonInterface $asOf): int
     {
