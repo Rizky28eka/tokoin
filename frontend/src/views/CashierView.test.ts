@@ -1,0 +1,155 @@
+import 'fake-indexeddb/auto'
+import { flushPromises, mount } from '@vue/test-utils'
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { setSession } from '../lib/api'
+import { db } from '../lib/db'
+import CashierView from './CashierView.vue'
+
+const apiItem = (id: number, name: string, price: number, barcode: string, extra = {}) => ({
+  id, code: `K-${id}`, name, category_id: null, base_unit_id: 1, price,
+  is_favorite: false, is_active: true,
+  barcodes: [{ barcode, unit_id: null }], conversions: [], price_tiers: [], ...extra,
+})
+
+const ITEMS = [
+  apiItem(1, 'Mie Goreng Indomie', 3500, '8998866200318', {
+    price_tiers: [{ unit_id: null, customer_group_id: null, min_qty: 10, price: 3300 }],
+  }),
+  apiItem(2, 'Teh Botol Sosro', 5000, '8991'),
+  apiItem(3, 'Minyak Goreng Bimoli 2 L', 38000, '8993', { is_favorite: true }),
+]
+
+function fakeServer() {
+  return vi.fn(async (url: string) => {
+    const body = url.startsWith('/api/items')
+      ? { server_time: '2026-12-09T10:00:00Z', items: ITEMS }
+      : url.startsWith('/api/units')
+        ? [{ id: 1, name: 'pcs' }]
+        : { shop_name: 'Toko Bu Tini', rounding: 0 }
+    return new Response(JSON.stringify(body), { status: 200 })
+  })
+}
+
+const session = { token: 't', user: { id: 1, name: 'Sari', username: 'sari', role: 'cashier' as const }, device: { id: 1, code: 'K1' } }
+
+/** Tunggu penulisan IndexedDB palsu dan render ulang sampai tuntas. */
+const settle = async () => {
+  await flushPromises()
+  await new Promise((r) => setTimeout(r, 30))
+  await flushPromises()
+}
+
+async function open() {
+  for (const t of [db.items, db.meta, db.carts]) await t.clear()
+  vi.stubGlobal('fetch', fakeServer())
+  setSession({ token: 't', deviceKey: 'k' })
+  setActivePinia(createPinia())
+  const w = mount(CashierView, { props: { session }, attachTo: document.body })
+  await settle()
+  return w
+}
+
+const cartText = (w: Awaited<ReturnType<typeof open>>) => w.find('.cart').text()
+
+beforeEach(() => {
+  document.body.innerHTML = ''
+})
+
+describe('CashierView', () => {
+  it('menampilkan nama toko dan barang hasil sinkron', async () => {
+    const w = await open()
+    expect(w.text()).toContain('Toko Bu Tini')
+    expect(w.text()).toContain('Mie Goreng Indomie')
+    expect(w.text()).toContain('Rp 3.500')
+  })
+
+  it('mengetuk kartu barang memasukkannya ke keranjang dengan total benar', async () => {
+    const w = await open()
+    await w.findAll('.product')[0].trigger('click')
+    await settle()
+    expect(cartText(w)).toContain('Mie Goreng Indomie')
+    expect(cartText(w)).toContain('Total')
+    expect(cartText(w)).toContain('Rp 3.500')
+  })
+
+  it('pencarian toleran salah ketik menyaring barang', async () => {
+    const w = await open()
+    await w.find('input[type=search]').setValue('gorang')
+    const names = w.findAll('.product strong').map((e) => e.text())
+    expect(names).toEqual(expect.arrayContaining(['Mie Goreng Indomie', 'Minyak Goreng Bimoli 2 L']))
+    expect(names).not.toContain('Teh Botol Sosro')
+  })
+
+  it('Enter pada barcode persis menambah barang dan mengosongkan kolom cari', async () => {
+    const w = await open()
+    const input = w.find('input[type=search]')
+    await input.setValue('8991')
+    await w.find('form.search').trigger('submit')
+    await settle()
+    expect(cartText(w)).toContain('Teh Botol Sosro')
+    expect((input.element as HTMLInputElement).value).toBe('')
+  })
+
+  it('barcode tidak dikenal memberi pemberitahuan dan keranjang tetap kosong', async () => {
+    const w = await open()
+    const input = w.find('input[type=search]')
+    await input.setValue('0000000')
+    await w.find('form.search').trigger('submit')
+    await settle()
+    expect(w.find('.toast').text()).toContain('tidak ditemukan')
+    expect(cartText(w)).toContain('Pindai barcode atau pilih barang')
+  })
+
+  it('jumlah 10 memicu harga grosir di keranjang', async () => {
+    const w = await open()
+    await w.findAll('.product')[0].trigger('click')
+    await flushPromises()
+    const qty = w.find('.stepper input')
+    await qty.setValue('10')
+    await qty.trigger('change')
+    await settle()
+    expect(cartText(w)).toContain('Harga grosir')
+    expect(cartText(w)).toContain('Rp 33.000')
+  })
+
+  it('tahan lalu lanjutkan: keranjang kosong, ada chip Ditahan, isi pulih saat dilanjutkan', async () => {
+    const w = await open()
+    await w.findAll('.product')[0].trigger('click')
+    await flushPromises()
+    await w.findAll('button').find((b) => b.text() === 'Tahan')!.trigger('click')
+    await settle()
+
+    expect(cartText(w)).toContain('Pindai barcode atau pilih barang')
+    const chip = w.findAll('button.chip').find((b) => b.text().startsWith('Ditahan'))!
+    expect(chip.text()).toContain('(1)')
+
+    await chip.trigger('click')
+    await w.find('.held .chip').trigger('click')
+    await settle()
+    expect(cartText(w)).toContain('Mie Goreng Indomie')
+  })
+
+  it('tab Favorit hanya menampilkan barang favorit', async () => {
+    const w = await open()
+    await w.findAll('[role=tab]')[1].trigger('click')
+    expect(w.findAll('.product strong').map((e) => e.text())).toEqual(['Minyak Goreng Bimoli 2 L'])
+  })
+
+  it('tombol Bayar belum aktif (dikerjakan di tugas berikutnya)', async () => {
+    const w = await open()
+    expect(w.findAll('button').find((b) => b.text() === 'Bayar')!.attributes('disabled')).toBeDefined()
+  })
+
+  it('401 saat sinkron (perangkat dicabut) memicu keluar', async () => {
+    for (const t of [db.items, db.meta, db.carts]) await t.clear()
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })))
+    setSession({ token: 't', deviceKey: 'k' })
+    setActivePinia(createPinia())
+    const w = mount(CashierView, { props: { session }, attachTo: document.body })
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 20))
+    await flushPromises()
+    expect(w.emitted('logout')).toBeTruthy()
+  })
+})

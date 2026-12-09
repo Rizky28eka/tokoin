@@ -1,0 +1,215 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import CartPanel from '../components/CartPanel.vue'
+import ScanModal from '../components/ScanModal.vue'
+import { db, type LocalItem } from '../lib/db'
+import { findByBarcode } from '../lib/item-lookup'
+import { formatRupiah } from '../lib/money'
+import { attachKeyboardScanner } from '../lib/scan-buffer'
+import { rankItems } from '../lib/search'
+import type { StoredSession } from '../lib/session'
+import { loadLookups, DEFAULT_SETTINGS, type Settings } from '../lib/sync-lookups'
+import { pullItems } from '../lib/sync-items'
+import { useCartsStore } from '../stores/carts'
+
+defineProps<{ session: StoredSession }>()
+const emit = defineEmits<{ logout: [] }>()
+
+const cart = useCartsStore()
+const items = ref<LocalItem[]>([])
+const units = ref<Record<number, string>>({})
+const settings = ref<Settings>(DEFAULT_SETTINGS)
+const query = ref('')
+const tab = ref<'all' | 'fav'>('all')
+const scanning = ref(false)
+const showHeld = ref(false)
+const showCart = ref(false)
+const toast = ref('')
+const online = ref(navigator.onLine)
+const syncing = ref(false)
+let toastTimer: number | undefined
+let detach: (() => void) | undefined
+
+const shown = computed(() => {
+  if (query.value.trim()) return rankItems(items.value, query.value, 60)
+  const active = items.value.filter((i) => i.isActive)
+  return (tab.value === 'fav' ? active.filter((i) => i.isFavorite) : active).slice(0, 60)
+})
+const cartCount = computed(() => cart.active.lines.reduce((n, l) => n + l.qty, 0))
+
+function say(msg: string) {
+  toast.value = msg
+  clearTimeout(toastTimer)
+  toastTimer = window.setTimeout(() => (toast.value = ''), 2500)
+}
+
+async function add(item: LocalItem, unitId?: number | null) {
+  await cart.addItem(item, unitId)
+}
+
+async function onScan(code: string) {
+  const hit = await findByBarcode(code)
+  if (!hit) return say(`Barcode ${code} tidak dikenal`)
+  await add(hit.item, hit.unitId)
+  say(`${hit.item.name} masuk keranjang`)
+}
+
+async function onEnter() {
+  const q = query.value.trim()
+  if (!q) return
+  const hit = await findByBarcode(q)
+  const only = shown.value.length === 1 ? shown.value[0] : null
+  if (hit) await add(hit.item, hit.unitId)
+  else if (only) await add(only)
+  else return say(shown.value.length ? 'Pilih salah satu barang di bawah' : 'Barang tidak ditemukan')
+  query.value = ''
+}
+
+async function reload() {
+  items.value = await db.items.toArray()
+}
+
+async function sync() {
+  if (syncing.value) return
+  syncing.value = true
+  try {
+    await pullItems()
+    const l = await loadLookups()
+    units.value = l.units
+    settings.value = l.settings
+    cart.rounding = l.settings.rounding
+    await reload()
+  } catch (e) {
+    if ((e as { status?: number }).status === 401) emit('logout')
+    else say('Tidak bisa sinkron. Data terakhir di perangkat tetap dipakai.')
+  } finally {
+    syncing.value = false
+  }
+}
+
+const setOnline = () => {
+  online.value = navigator.onLine
+  if (online.value) void sync()
+}
+
+onMounted(async () => {
+  await reload()
+  const l = await loadLookups().catch(() => null)
+  if (l) {
+    units.value = l.units
+    settings.value = l.settings
+    cart.rounding = l.settings.rounding
+  }
+  await cart.init()
+  detach = attachKeyboardScanner(onScan)
+  window.addEventListener('online', setOnline)
+  window.addEventListener('offline', setOnline)
+  void sync()
+})
+onBeforeUnmount(() => {
+  detach?.()
+  window.removeEventListener('online', setOnline)
+  window.removeEventListener('offline', setOnline)
+})
+</script>
+
+<template>
+  <div class="shell">
+    <main class="catalog">
+      <header class="bar">
+        <div>
+          <h1>{{ settings.shop_name }}</h1>
+          <p class="muted">
+            {{ session.user.name }} ·
+            <span :class="online ? 'on' : 'off'">{{ online ? 'Online' : 'Offline' }}</span>
+            <button class="link" :disabled="syncing || !online" @click="sync">{{ syncing ? 'Menyinkron…' : 'Sinkron' }}</button>
+          </p>
+        </div>
+        <div class="bar-actions">
+          <button v-if="cart.held.length" class="chip" @click="showHeld = !showHeld">Ditahan ({{ cart.held.length }})</button>
+          <button class="icon-btn" aria-label="Keluar" @click="emit('logout')">⎋</button>
+        </div>
+      </header>
+
+      <ul v-if="showHeld && cart.held.length" class="held">
+        <li v-for="h in cart.held" :key="h.id">
+          <button class="chip" @click="cart.resume(h.id).then(() => (showHeld = false))">
+            {{ h.label }} · {{ h.lines.reduce((n, l) => n + l.qty, 0) }} barang
+          </button>
+        </li>
+      </ul>
+
+      <form class="search" role="search" @submit.prevent="onEnter">
+        <input v-model="query" type="search" placeholder="Cari nama, kode, atau barcode" aria-label="Cari barang" autocomplete="off" />
+        <button type="button" class="icon-btn" aria-label="Pindai dengan kamera" @click="scanning = true">▦</button>
+      </form>
+
+      <div class="chips" role="tablist">
+        <button class="chip" :class="{ on: tab === 'all' }" role="tab" :aria-selected="tab === 'all'" @click="tab = 'all'">Semua</button>
+        <button class="chip" :class="{ on: tab === 'fav' }" role="tab" :aria-selected="tab === 'fav'" @click="tab = 'fav'">Favorit</button>
+      </div>
+
+      <p v-if="!items.length" class="empty muted">
+        Belum ada barang di perangkat. {{ online ? 'Menunggu sinkron…' : 'Sambungkan internet sekali untuk mengunduh barang.' }}
+      </p>
+      <p v-else-if="!shown.length" class="empty muted">Tidak ada barang yang cocok.</p>
+
+      <ul class="grid">
+        <li v-for="i in shown" :key="i.id">
+          <button class="product" @click="add(i)">
+            <strong>{{ i.name }}</strong>
+            <span class="price money">{{ formatRupiah(i.price) }}</span>
+            <span class="go" aria-hidden="true">+</span>
+            <span class="sr-only">Tambah ke keranjang</span>
+          </button>
+        </li>
+      </ul>
+    </main>
+
+    <aside class="side" :class="{ open: showCart }">
+      <CartPanel :units="units" />
+    </aside>
+
+    <button class="cart-pill pill" @click="showCart = !showCart">
+      {{ showCart ? 'Tutup keranjang' : `Keranjang · ${cartCount} · ${formatRupiah(cart.result.total)}` }}
+    </button>
+
+    <ScanModal v-if="scanning" @code="onScan" @close="scanning = false" />
+    <p v-if="toast" class="toast" role="status">{{ toast }}</p>
+  </div>
+</template>
+
+<style scoped>
+.shell { display: grid; grid-template-columns: 1fr; min-height: 100dvh; }
+.catalog { padding: 16px 16px 96px; display: grid; gap: 14px; align-content: start; }
+.bar { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+h1 { margin: 0; font-size: 26px; letter-spacing: -0.4px; }
+.bar p { margin: 2px 0 0; font-size: 14px; }
+.on { color: var(--ok); font-weight: 600; }
+.off { color: var(--warn); font-weight: 600; }
+.link { color: var(--muted); text-decoration: underline; margin-left: 8px; min-height: 32px; }
+.bar-actions { display: flex; gap: 8px; align-items: center; }
+.held { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; overflow-x: auto; }
+.search { display: flex; gap: 8px; }
+.search input { flex: 1; min-height: 52px; border-radius: 999px; border: 0; background: var(--card); padding: 0 20px; }
+.chips { display: flex; gap: 8px; overflow-x: auto; }
+.empty { text-align: center; margin: 24px 0; }
+.grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.product { position: relative; width: 100%; min-height: 132px; background: var(--card); border-radius: var(--radius); padding: 16px; text-align: left; display: flex; flex-direction: column; gap: 4px; }
+.product strong { font-size: 15px; line-height: 1.25; padding-right: 36px; }
+.price { margin-top: auto; color: var(--muted); font-size: 14px; }
+.go { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 20px; }
+.side { position: fixed; inset: auto 0 0 0; max-height: 82dvh; padding: 12px; transform: translateY(105%); transition: transform 0.2s; z-index: 10; display: flex; }
+.side.open { transform: none; }
+.side :deep(.cart) { width: 100%; box-shadow: 0 -10px 40px rgb(0 0 0 / 0.15); }
+.cart-pill { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 11; min-height: 56px; }
+.toast { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 999px; margin: 0; z-index: 30; font-size: 14px; }
+@media (min-width: 900px) {
+  .shell { grid-template-columns: 1fr 400px; }
+  .catalog { padding-bottom: 24px; }
+  .grid { grid-template-columns: repeat(3, 1fr); }
+  .side { position: sticky; top: 0; inset: auto; height: 100dvh; max-height: none; transform: none; padding: 16px 16px 16px 0; }
+  .side :deep(.cart) { box-shadow: none; height: 100%; }
+  .cart-pill { display: none; }
+}
+</style>

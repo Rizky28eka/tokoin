@@ -22,8 +22,10 @@ export interface CartDoc {
 const newId = () => `c-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
 
 export const useCartsStore = defineStore('carts', () => {
-  const carts = ref<CartDoc[]>([])
-  const activeId = ref<string>('')
+  // Selalu ada satu keranjang aktif, bahkan sebelum init() selesai, agar layar tidak error saat dibuka.
+  const first = blank()
+  const carts = ref<CartDoc[]>([first])
+  const activeId = ref<string>(first.id)
   const rounding = ref<0 | 100 | 500>(0)
 
   const active = computed(() => carts.value.find((c) => c.id === activeId.value)!)

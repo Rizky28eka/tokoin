@@ -118,6 +118,13 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   idempoten; gagal jaringan/500/401 tidak mengubah data lokal maupun kursor. Pencarian barcode satuan dasar dan karton.
   Belum diuji: peramban sungguhan (hanya fake-indexeddb), kuota penyimpanan penuh, dan barang yang dihapus di server
   (server hanya menonaktifkan, tidak menghapus).
+- 1.5 (BELUM DICENTANG, sebagian): `cd frontend && npm test && npm run build` -> 89 tes lulus (diulang 3 kali, stabil), build hijau.
+  Teruji: login, sinkron barang/satuan/pengaturan, kartu barang, pencarian toleran salah ketik, Enter pada barcode persis,
+  barcode tidak dikenal, harga grosir di keranjang, tahan/lanjutkan, bertahan setelah muat ulang, pemindai USB (logika
+  buffer), 401 memicu keluar. Tes komponen menemukan bug nyata (layar error sebelum `cart.init()` selesai); sudah diperbaiki.
+  BELUM DIVERIFIKASI: pemindaian kamera sungguhan (BarcodeDetector dan fallback ZXing), tampilan visual dan responsif di
+  peramban/ponsel (ekstensi peramban tidak terhubung saat dikerjakan), cetakan layar di bawah 360 px, aksesibilitas
+  keyboard. Centang setelah kamera dan tampilan dicoba di perangkat Android sungguhan.
 
 ## Pertanyaan terbuka
 

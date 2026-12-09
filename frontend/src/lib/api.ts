@@ -26,3 +26,29 @@ export async function apiGet<T>(path: string, fetchImpl: typeof fetch = fetch): 
   if (!res.ok) throw new ApiError(res.status, `Permintaan gagal (${res.status})`)
   return (await res.json()) as T
 }
+
+export interface LoginResult {
+  token: string
+  user: { id: number; name: string; username: string; role: 'owner' | 'manager' | 'cashier' | 'stock_clerk' }
+  device: { id: number; code: string }
+}
+
+/** Masuk dengan kunci perangkat + nama pengguna + PIN. Pesan galat dari server dipakai apa adanya. */
+export async function login(
+  deviceKey: string,
+  username: string,
+  pin: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<LoginResult> {
+  const res = await fetchImpl('/api/login', {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-Device-Key': deviceKey },
+    body: JSON.stringify({ username, pin }),
+  })
+  const body = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    const first = body?.errors ? (Object.values(body.errors)[0] as string[])[0] : undefined
+    throw new ApiError(res.status, first ?? body?.message ?? `Gagal masuk (${res.status})`)
+  }
+  return body as LoginResult
+}
