@@ -95,7 +95,7 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   memakai saldo sinkron terakhir kecuali ada persetujuan PIN Owner/Manager online (token sekali pakai terikat pelanggan dan jumlah).
   Batas dinilai terhadap saldo server saat penjualan TIBA. Menunggak = ada utang lewat jatuh tempo setelah pembayaran dialokasikan
   ke utang tertua (dihitung, belum disimpan; penyimpanan alokasi di 4.3).
-- [ ] 4.3 Pembayaran dialokasikan ke penjualan tertua; sebagian, uang muka, penghapusan (Owner, alasan). Termasuk
+- [x] 4.3 Pembayaran dialokasikan ke penjualan tertua; sebagian, uang muka, penghapusan (Owner, alasan). Termasuk
   kelebihan bayar tunai yang disimpan sebagai saldo pelanggan (dipindah dari 2.2); metode bayar `kasbon` sudah di 4.2. Juga pengembalian retur sebagai kredit toko (dipindah dari 2.5).
 - [ ] 4.4 Umur piutang (lancar, 1-7, 8-30, >30), laporan dan pengingat WhatsApp manual.
 - [ ] 4.5 Utang pemasok: faktur jatuh tempo, bayar sebagian, retur ke pemasok, umur utang.
@@ -419,6 +419,30 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   "butuh persetujuan" di `confirmKasbon`) memang dijaga ganda oleh tombol yang dinonaktifkan (disengaja).
   BELUM ADA: pembayaran utang oleh pelanggan, alokasi tersimpan, kelebihan bayar, kredit toko (4.3); umur piutang dan pengingat (4.4); layar pelanggan
   (membuat/mengubah batas hanya lewat API); layar peninjauan penjualan bertanda; penghapusan pelanggan.
+- 4.3: `cd backend && php artisan test` -> 431 lulus, 3379 asersi; `cd frontend && npm test && npm run build` -> 360 lulus (3 putaran berturut-turut tanpa gagal),
+  build hijau. SERVER: `POST /api/customers/{id}/payments` (Owner/Manager/Cashier; `client_id` idempoten): pembayaran tunai atau QRIS. Tunai wajib masuk
+  shift terbuka milik penerima di server (tanpa shift 422, termasuk Manager/Owner) dan menambah `Shift::expectedCash()` lewat `debtCash()` (entri akun kas
+  buku besar untuk shift itu, dikurangi kredit toko yang dikembalikan tunai); sengaja BUKAN `cash_movements`, sehingga hitungan rekonsiliasi shift dari
+  perangkat tidak terpengaruh; laporan shift memuat `debt_cash`. QRIS tidak menyentuh laci. Pembayaran sebagian membersihkan utang tertua lebih dulu dan
+  menentukan menunggak (`Ledger::overdue`). Melebihi utang (atau tanpa utang) DITOLAK 422 dengan nilai utang pada pesan, kecuali `keep_credit` dikirim
+  eksplisit: kelebihannya menjadi kredit toko (saldo negatif, `store_credit` di daftar pelanggan) yang otomatis terpakai oleh kasbon berikutnya (saldo
+  tunggal, sehingga juga menambah sisa batas). `POST .../write-offs` (Owner saja; alasan wajib >= 3 huruf; paling banyak sebesar utang; tidak bisa
+  menghapus kredit toko; idempoten; log audit dengan alasan). `POST .../credit-refunds` (Owner/Manager; hanya sebesar kredit toko; wajib shift terbuka;
+  uang keluar dari laci; idempoten; log audit); `Ledger::refundCredit` menolak melebihi kredit. `GET .../open-items` (Owner/Manager/Cashier): utang terbuka
+  tertua dulu dengan sisa dan jatuh tempo, saldo, kredit toko. Alokasi pembayaran ke utang TIDAK disimpan per pembayaran (penyimpangan dari default
+  yang diumumkan): ia dihitung dari buku besar (`Ledger::openItems`) sehingga hanya ada satu sumber kebenaran; pengembalian kredit tunai mengurangi kredit
+  yang tersedia, bukan menjadi utang baru. Invarian diuji dengan 400 operasi acak (void hanya atas penjualan yang ada): jumlah utang terbuka selalu sama
+  dengan bagian positif saldo, buku besar seimbang, tanpa penyimpangan. KASIR: `ApiError.detail` membawa pesan server; `lib/debts.ts` (`payDebt`,
+  `fetchOpenItems`; `client_id` dipakai ulang untuk percobaan ulang yang sama dan diganti bila jumlah/metode/pelanggan berubah); lembar "Bayar utang" (tombol
+  hanya bila ada pelanggan): cari pelanggan, rincian utang dan jatuh tempo, jumlah bawaan = seluruh utang, tunai/QRIS, kelebihan butuh centang eksplisit
+  kredit toko, antrean dikirim LEBIH DULU (shift harus dikenal server), pesan server ditampilkan apa adanya, tanpa sinyal tombol nonaktif dan alasannya
+  jelas; setelah sukses saldo pelanggan disegarkan. Uji mutasi server (10): tunai tak masuk laci, QRIS masuk laci, refund kredit dianggap utang baru,
+  kelebihan diterima diam-diam, tunai tanpa shift lolos, idempotensi dibuang, hapus melebihi utang, refund melebihi kredit, shift lain ikut dihitung,
+  refund tak mengurangi laci -> 7 gagal; 3 awalnya lolos: QRIS (dijaga dua lapis: akun dan shift kosong), shift lain (tes ditambah: dua shift), dan "refund
+  kredit sebagai utang" yang setara secara matematis (total sama) sehingga tidak bisa dibedakan. Klien (7): 6 gagal; "antrean dikirim dulu" awalnya lolos
+  karena pencatat panggilan tes salah letak (diperbaiki lalu terbukti gagal); tombol nonaktif tanpa sinyal setara (juga dijaga `!open`).
+  BELUM ADA: layar Owner untuk penghapusan piutang dan pengembalian kredit (hanya API), layar pelanggan, pembayaran utang offline, pemakaian kredit toko
+  sebagai alat bayar penjualan non-kasbon, struk pembayaran utang.
 
 ## Utang pengujian (BELUM TERBUKTI; harus dilunasi sebelum produksi)
 
@@ -571,6 +595,18 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 - U68. Pelanggan baru hanya bisa dibuat Owner/Manager lewat API; kasir tidak bisa menambah pelanggan di kasir, dan pelanggan yang dibuat saat perangkat
   offline tidak ada sampai sinkron berikutnya.
 
+**Dari 4.3**
+- U69. Pembayaran utang hanya online dan butuh shift yang dikenal server; kasir yang offline di toko tidak bisa menerima pelunasan sampai sinyal kembali
+  (uangnya harus dicatat manual). Belum ada jalur offline (butuh keputusan pertanyaan 45).
+- U70. Tidak ada struk/bukti pembayaran utang untuk pelanggan, dan tidak ada layar riwayat/rekening koran di aplikasi (hanya API Owner/Manager).
+- U71. Kredit toko hanya terpakai lewat kasbon berikutnya; belum bisa dipakai membayar penjualan tunai/QRIS biasa. Pelanggan dengan kredit yang
+  membeli tunai tidak melihat kreditnya terpakai.
+- U72. Laci shift: pembayaran utang tunai ikut `expectedCash` di server tetapi tidak ada di hitungan lokal perangkat (penutupan buta hanya mengirim
+  uang yang dihitung, jadi selisih dihitung server benar); bila nanti perangkat menampilkan perkiraan kas, angka itu akan kurang dari server.
+- U73. Perebutan dua pembayaran serentak untuk satu pelanggan mengandalkan kunci baris `customers` pada MySQL (teruji hanya di SQLite; terkait U7/U32).
+- U74. Penghapusan piutang tidak bisa dibatalkan (hanya ditambah): salah hapus dikoreksi dengan menagih ulang lewat saldo awal atau kasbon, belum ada jalur
+  resmi "batalkan penghapusan".
+
 ## Pertanyaan terbuka
 
 1. Pencatatan "perangkat terdaftar": apakah kasir boleh masuk dari perangkat mana pun dengan PIN, atau hanya perangkat
@@ -639,3 +675,7 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
     dianggap harus dikembalikan), atau tanda saja cukup?
 44. Retur kasbon mengurangi utang tanpa uang keluar. Bila pelanggan sudah melunasi, selisihnya jadi saldo negatif; mau disimpan sebagai kredit toko
     atau dikembalikan tunai? (Diputuskan di 4.3 bersama pertanyaan 38.)
+45. Pembayaran utang saat toko offline: boleh dicatat di perangkat dan dikirim belakangan (mirip penjualan, tunai tetap masuk laci), atau tetap online-only?
+46. Kelebihan bayar sekarang ditolak kecuali dicentang "simpan sebagai kredit toko". Apakah itu cukup aman, atau kelebihan sebaiknya otomatis dikembalikan?
+47. Siapa yang boleh menerima pelunasan utang: semua kasir seperti sekarang, atau hanya Owner/Manager?
+48. Penghapusan piutang hanya Owner dengan alasan. Perlu batas nilai (mis. di atas Rp X butuh dua persetujuan), atau cukup tercatat?

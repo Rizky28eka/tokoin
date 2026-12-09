@@ -1,10 +1,18 @@
 export class ApiError extends Error {
   status: number
+  /** pesan dari server (`message` pada badan jawaban) bila ada; `message` tetap pesan umum */
+  detail?: string
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, detail?: string) {
     super(message)
     this.status = status
+    this.detail = detail
   }
+}
+
+async function failure(res: Response): Promise<ApiError> {
+  const body = (await res.json().catch(() => null)) as { message?: unknown } | null
+  return new ApiError(res.status, `Permintaan gagal (${res.status})`, typeof body?.message === 'string' ? body.message : undefined)
 }
 
 export interface Session {
@@ -23,7 +31,7 @@ export async function apiGet<T>(path: string, fetchImpl: typeof fetch = fetch): 
   const res = await fetchImpl(`/api${path}`, {
     headers: { Accept: 'application/json', Authorization: `Bearer ${session.token}`, 'X-Device-Key': session.deviceKey },
   })
-  if (!res.ok) throw new ApiError(res.status, `Permintaan gagal (${res.status})`)
+  if (!res.ok) throw await failure(res)
   return (await res.json()) as T
 }
 
@@ -39,7 +47,7 @@ export async function apiPost<T>(path: string, body: unknown, fetchImpl: typeof 
     },
     body: JSON.stringify(body),
   })
-  if (!res.ok) throw new ApiError(res.status, `Permintaan gagal (${res.status})`)
+  if (!res.ok) throw await failure(res)
   return (await res.json()) as T
 }
 

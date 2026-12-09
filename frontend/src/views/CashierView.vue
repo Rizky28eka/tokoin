@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import CartPanel from '../components/CartPanel.vue'
+import DebtSheet from '../components/DebtSheet.vue'
 import HistorySheet from '../components/HistorySheet.vue'
 import PaymentSheet, { type PaymentContext } from '../components/PaymentSheet.vue'
 import ReceiptSheet from '../components/ReceiptSheet.vue'
@@ -52,6 +53,7 @@ const receipt = ref<SaleRecord | null>(null)
 const showHistory = ref(false)
 const showShift = ref(false)
 const showReturn = ref(false)
+const showDebt = ref(false)
 const voiding = ref<SaleRecord | null>(null)
 const shift = ref<ShiftRow | undefined>(undefined)
 let toastTimer: number | undefined
@@ -130,6 +132,12 @@ async function returnSaved(r: ReturnRecord) {
   say(`Retur ${r.returnNo} tersimpan · kembalikan ${formatRupiah(r.total)} (${parts})`)
   await refreshCounts()
   if (online.value) void push()
+}
+
+async function debtPaid(p: { name: string; amount: number; applied: number; storeCreditAdded: number }) {
+  say(`Pembayaran ${formatRupiah(p.amount)} dari ${p.name} tercatat${p.storeCreditAdded ? ` · ${formatRupiah(p.storeCreditAdded)} jadi kredit toko` : ''}`)
+  await pullCustomers().catch(() => undefined) // saldo baru dari server; gagal tidak mengganggu
+  await reload()
 }
 
 async function refreshCounts() {
@@ -237,6 +245,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="bar-actions">
           <button class="chip" @click="showReturn = true">Retur</button>
+          <button v-if="customers.length" class="chip" @click="showDebt = true">Bayar utang</button>
           <button class="chip" @click="showShift = true">{{ shift ? 'Shift' : 'Buka shift' }}</button>
           <button class="chip" @click="showHistory = true">Riwayat</button>
           <button v-if="cart.held.length" class="chip" @click="showHeld = !showHeld">Ditahan ({{ cart.held.length }})</button>
@@ -306,6 +315,7 @@ onBeforeUnmount(() => {
       @confirm="checkout"
       @close="paying = false"
     />
+    <DebtSheet v-if="showDebt" :customers="customers" :online="online" @paid="debtPaid" @close="showDebt = false" />
     <ShiftSheet
       v-if="showShift"
       :shift="shift"

@@ -26,12 +26,18 @@ const apiCustomer = (id: number, name: string, extra: Record<string, unknown> = 
 })
 let CUSTOMERS: ReturnType<typeof apiCustomer>[] = []
 
+/** perilaku server untuk pembayaran utang */
+let payMode: 'ok' | 'no-shift' | 'offline' = 'ok'
+const payCalls: { url: string; body: Record<string, unknown> }[] = []
+const callLog: string[] = []
+
 /** perilaku server untuk /api/approvals pada tes void */
 let approvalMode: 'ok' | 'deny' | 'offline' = 'ok'
 const approvalCalls: unknown[] = []
 
 function fakeServer(sync: 'ack' | 'offline' | 'reject' = 'offline', settingsExtra: Record<string, unknown> = {}) {
   return vi.fn(async (url: string, init?: RequestInit) => {
+    callLog.push(url.split('?')[0])
     if (url.startsWith('/api/approvals')) {
       approvalCalls.push(JSON.parse(init!.body as string))
       if (approvalMode === 'offline') throw new TypeError('offline')
@@ -44,6 +50,21 @@ function fakeServer(sync: 'ack' | 'offline' | 'reject' = 'offline', settingsExtr
       const ops = JSON.parse(init!.body as string).operations as { id: string }[]
       const results = ops.map((o) => (sync === 'ack' ? { id: o.id, status: 'acknowledged' } : { id: o.id, status: 'rejected', errors: ['Total tidak sama'] }))
       return new Response(JSON.stringify({ results }), { status: 200 })
+    }
+    const openItems = url.match(/^\/api\/customers\/(\d+)\/open-items/)
+    if (openItems) {
+      const c = CUSTOMERS.find((x) => x.id === Number(openItems[1]))!
+      return new Response(JSON.stringify({ customer_id: c.id, balance: c.balance, store_credit: Math.max(0, -c.balance), items: c.balance > 0 ? [{ ref: 'sale:1', type: 'charge', due_date: '2026-12-16', open: c.balance }] : [] }), { status: 200 })
+    }
+    if (/^\/api\/customers\/\d+\/payments/.test(url)) {
+      payCalls.push({ url, body: JSON.parse(init!.body as string) })
+      if (payMode === 'offline') throw new TypeError('offline')
+      if (payMode === 'no-shift') return new Response(JSON.stringify({ message: 'Buka shift dulu: pembayaran tunai masuk ke laci shift yang sedang terbuka.' }), { status: 422 })
+      const body = JSON.parse(init!.body as string)
+      const c = CUSTOMERS.find((x) => x.id === Number(url.match(/customers\/(\d+)/)![1]))!
+      const applied = Math.min(body.amount, Math.max(0, c.balance))
+      c.balance -= body.amount
+      return new Response(JSON.stringify({ id: c.id, balance: c.balance, applied, store_credit_added: body.amount - applied, duplicate: false }), { status: 201 })
     }
     if (url.startsWith('/api/customers')) return new Response(JSON.stringify({ server_time: '2026-12-09T10:00:00Z', data: CUSTOMERS }), { status: 200 })
     const body = url.startsWith('/api/items')
@@ -98,6 +119,9 @@ const cartText = (w: Awaited<ReturnType<typeof open>>) => w.find('.cart').text()
 
 beforeEach(() => {
   CUSTOMERS = []
+  payMode = 'ok'
+  payCalls.length = 0
+  callLog.length = 0
   document.body.innerHTML = ''
 })
 
@@ -1061,5 +1085,117 @@ describe('CashierView: kasbon', () => {
     expect(sale.payments[0].method).toBe('cash')
     expect(sale.customerId).toBeNull()
     expect(sale.creditApprovalToken).toBeNull()
+  })
+})
+
+describe('CashierView: bayar utang', () => {
+  type Wrapper = Awaited<ReturnType<typeof open>>
+  const click = async (w: Wrapper, label: string) => {
+    await w.findAll('button').find((b) => b.text() === label)!.trigger('click')
+    await settle()
+  }
+  const openDebt = async (w: Wrapper, name = 'Bu Sari') => {
+    await click(w, 'Bayar utang')
+    await w.find('input[aria-label="Cari pelanggan"]').setValue(name.slice(0, 4))
+    await settle()
+    await w.findAll('.people .chip').find((c) => c.text() === name)!.trigger('click')
+    await vi.waitFor(() => expect(w.find('[aria-label="Rincian utang"]').exists()).toBe(true))
+  }
+
+  it('tombol Bayar utang hanya ada bila ada pelanggan di perangkat', async () => {
+    CUSTOMERS = []
+    expect((await open()).findAll('button').some((b) => b.text() === 'Bayar utang')).toBe(false)
+    CUSTOMERS = [apiCustomer(1, 'Bu Sari')]
+    expect((await open()).findAll('button').some((b) => b.text() === 'Bayar utang')).toBe(true)
+  })
+
+  it('memuat rincian utang, mengisi jumlah dengan seluruh utang, dan mencatat pembayaran tunai (antrean dikirim lebih dulu)', async () => {
+    CUSTOMERS = [apiCustomer(1, 'Bu Sari', { balance: 50000 })]
+    const w = await open('ack')
+    await openDebt(w)
+
+    expect(w.find('[aria-label="Rincian utang"]').text()).toContain('Rp 50.000')
+    expect(w.find('[aria-label="Utang terbuka"]').text()).toContain('2026-12-16')
+    expect((w.find('input[aria-label="Jumlah dibayar"]').element as HTMLInputElement).value).toBe('50000')
+
+    await w.find('input[aria-label="Jumlah dibayar"]').setValue('20000')
+    // ada operasi yang belum terkirim (mis. buka shift): harus dikirim SEBELUM pembayaran, karena tunai masuk laci shift di server
+    await db.outbox.put({ id: 'sh-1', type: 'shift_open', status: 'queued', attempts: 0, lastError: null, createdAt: '2026-12-09T00:00:00.000Z',
+      payload: { id: 'sh-1', userId: 1, deviceCode: 'K1', openedAt: '2026-12-09T00:00:00.000Z', openingFloat: 100000, closedAt: null, countedCash: null, status: 'open' } })
+    const before = callLog.length
+    await click(w, 'Catat pembayaran')
+
+    expect(payCalls).toHaveLength(1)
+    expect(payCalls[0].body).toMatchObject({ amount: 20000, method: 'cash', keep_credit: false })
+    expect(typeof payCalls[0].body.client_id).toBe('string')
+    const after = callLog.slice(before)
+    expect(after).toContain('/api/sync')
+    expect(after.indexOf('/api/sync')).toBeLessThan(after.indexOf(payCalls[0].url.split('?')[0]))
+    expect(w.find('.toast').text()).toContain('Rp 20.000 dari Bu Sari tercatat')
+    expect(w.find('[aria-label="Bayar utang"]').exists()).toBe(false)
+  })
+
+  it('melebihi utang: ditolak di layar sampai kelebihan sengaja disimpan sebagai kredit toko', async () => {
+    CUSTOMERS = [apiCustomer(1, 'Bu Sari', { balance: 30000 })]
+    const w = await open('ack')
+    await openDebt(w)
+    await w.find('input[aria-label="Jumlah dibayar"]').setValue('50000')
+    await settle()
+
+    await click(w, 'Catat pembayaran')
+    expect(payCalls).toHaveLength(0)
+    expect(w.find('[role="alert"]').text()).toContain('melebihi utang')
+
+    await w.find('input[aria-label="Simpan kelebihan sebagai kredit toko"]').setValue(true)
+    await click(w, 'Catat pembayaran')
+
+    expect(payCalls[0].body).toMatchObject({ amount: 50000, keep_credit: true })
+    expect(w.find('.toast').text()).toContain('Rp 20.000 jadi kredit toko')
+  })
+
+  it('pesan server ditampilkan apa adanya (mis. belum ada shift) dan pembayaran tidak dianggap tercatat', async () => {
+    CUSTOMERS = [apiCustomer(1, 'Bu Sari', { balance: 30000 })]
+    const w = await open('ack')
+    payMode = 'no-shift'
+    await openDebt(w)
+
+    await click(w, 'Catat pembayaran')
+
+    expect(w.find('[role="alert"]').text()).toContain('Buka shift dulu')
+    expect(w.find('[aria-label="Bayar utang"]').exists()).toBe(true)
+    expect(w.find('.toast').exists()).toBe(false)
+  })
+
+  it('percobaan ulang setelah jaringan putus memakai client_id yang sama; mengubah jumlah memakai yang baru', async () => {
+    CUSTOMERS = [apiCustomer(1, 'Bu Sari', { balance: 30000 })]
+    const w = await open('ack')
+    payMode = 'offline'
+    await openDebt(w)
+    await click(w, 'Catat pembayaran')
+    expect(w.find('[role="alert"]').text()).toContain('Tidak ada sinyal')
+    await click(w, 'Catat pembayaran')
+
+    expect(payCalls).toHaveLength(2)
+    expect(payCalls[1].body.client_id).toBe(payCalls[0].body.client_id)
+
+    await w.find('input[aria-label="Jumlah dibayar"]').setValue('10000')
+    await settle()
+    await click(w, 'Catat pembayaran')
+    expect(payCalls[2].body.client_id).not.toBe(payCalls[0].body.client_id)
+  })
+
+  it('tanpa sinyal: tombol nonaktif dan alasannya jelas', async () => {
+    CUSTOMERS = [apiCustomer(1, 'Bu Sari', { balance: 30000 })]
+    const w = await open('ack')
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    try {
+      const gone = await open('ack')
+      await click(gone, 'Bayar utang')
+      expect(gone.find('[aria-label="Bayar utang"]').text()).toContain('Butuh sinyal')
+      expect(gone.findAll('button').find((b) => b.text() === 'Catat pembayaran')!.attributes('disabled')).toBeDefined()
+      w.unmount()
+    } finally {
+      vi.restoreAllMocks()
+    }
   })
 })
