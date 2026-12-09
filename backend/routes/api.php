@@ -11,6 +11,7 @@ use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\ItemController;
 use App\Http\Controllers\LookupController;
 use App\Http\Controllers\PurchaseController;
+use App\Http\Controllers\PurchaseReturnController;
 use App\Http\Controllers\PurchaseSuggestionController;
 use App\Http\Controllers\ReceivableController;
 use App\Http\Controllers\SaleLookupController;
@@ -20,6 +21,7 @@ use App\Http\Controllers\StockController;
 use App\Http\Controllers\StockFlagController;
 use App\Http\Controllers\StocktakeController;
 use App\Http\Controllers\SupplierController;
+use App\Http\Controllers\SupplierDebtController;
 use App\Http\Controllers\SyncController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -64,6 +66,8 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
         Route::post('/stock/adjustments', [StockController::class, 'adjust']);
         Route::get('/stock/{item}/movements', [StockController::class, 'movements']);
         Route::get('/suppliers', [SupplierController::class, 'index']);
+        Route::get('/payables', [SupplierDebtController::class, 'index']);
+        Route::get('/suppliers/{supplier}/open-invoices', [SupplierDebtController::class, 'openInvoices']);
         Route::get('/batches', [BatchController::class, 'index']);
         Route::get('/stock-flags', [StockFlagController::class, 'index']);
         Route::get('/purchase-suggestions', [PurchaseSuggestionController::class, 'index']);
@@ -78,6 +82,10 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
 
     Route::middleware('role:'.implode(',', [Role::Owner->value, Role::Manager->value]))->group(function () {
         Route::post('/suppliers', [SupplierController::class, 'store']);
+        Route::patch('/suppliers/{supplier}', [SupplierController::class, 'update']);
+        Route::post('/suppliers/{supplier}/payments', [SupplierDebtController::class, 'pay']);
+        Route::get('/suppliers/{supplier}/ledger', [SupplierDebtController::class, 'ledger']);
+        Route::post('/purchases/{purchase}/returns', [PurchaseReturnController::class, 'store']);
         Route::post('/stock-flags/{flag}/review', [StockFlagController::class, 'review']);
         Route::get('/purchases', [PurchaseController::class, 'index']);
         Route::get('/purchases/{purchase}', [PurchaseController::class, 'show']);

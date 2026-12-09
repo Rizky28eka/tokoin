@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Models\Customer;
 use App\Models\LedgerEntry;
 use App\Models\LedgerTransaction;
+use App\Models\Supplier;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -31,7 +32,18 @@ class Ledger
 
     public const QRIS = 'qris';             // lawan piutang saat pembayaran diterima lewat QRIS (tidak masuk laci)
 
-    private const ACCOUNTS = [self::RECEIVABLE, self::SALES, self::CASH, self::WRITE_OFF, self::OPENING, self::QRIS];
+    public const PAYABLE = 'payable';       // utang ke pemasok (membawa supplier_id)
+
+    public const PURCHASES = 'purchases';   // lawan utang saat barang diterima dengan faktur
+
+    public const PURCHASE_RETURNS = 'purchase_returns'; // lawan utang saat barang diretur ke pemasok
+
+    public const BANK = 'bank';             // lawan utang saat dibayar lewat transfer (tidak keluar dari laci)
+
+    private const ACCOUNTS = [
+        self::RECEIVABLE, self::SALES, self::CASH, self::WRITE_OFF, self::OPENING, self::QRIS,
+        self::PAYABLE, self::PURCHASES, self::PURCHASE_RETURNS, self::BANK,
+    ];
 
     /**
      * @param  list<array{account: string, customer_id?: int|null, debit?: int, credit?: int}>  $lines
@@ -57,8 +69,11 @@ class Ledger
                 $credit = (int) ($l['credit'] ?? 0);
                 LedgerEntry::create([
                     'ledger_transaction_id' => $tx->id, 'account' => $l['account'], 'customer_id' => $l['customer_id'] ?? null,
-                    'debit' => $debit, 'credit' => $credit,
+                    'supplier_id' => $l['supplier_id'] ?? null, 'debit' => $debit, 'credit' => $credit,
                 ]);
+                if ($l['account'] === self::PAYABLE) {
+                    Supplier::whereKey($l['supplier_id'])->update(['balance' => DB::raw('balance + ('.($credit - $debit).')')]);
+                }
                 if ($l['account'] === self::RECEIVABLE) {
                     // updated_at ikut naik agar perangkat yang menarik pelanggan sejak kursor melihat saldo barunya
                     Customer::whereKey($l['customer_id'])->update(['balance' => DB::raw('balance + ('.($debit - $credit).')'), 'updated_at' => now()]);
@@ -255,6 +270,22 @@ class Ledger
         return $out;
     }
 
+    /** Pemasok yang saldo tersimpannya menyimpang dari jumlah entri utangnya. @return array<int, array{stored: int, ledger: int}> */
+    public static function supplierDrift(): array
+    {
+        $ledger = LedgerEntry::where('account', self::PAYABLE)->groupBy('supplier_id')
+            ->selectRaw('supplier_id, SUM(credit) - SUM(debit) AS b')->pluck('b', 'supplier_id');
+        $out = [];
+        foreach (Supplier::query()->get(['id', 'balance']) as $s) {
+            $l = (int) ($ledger[$s->id] ?? 0);
+            if ($l !== (int) $s->balance) {
+                $out[$s->id] = ['stored' => (int) $s->balance, 'ledger' => $l];
+            }
+        }
+
+        return $out;
+    }
+
     /** Transaksi yang debit dan kreditnya tidak sama (tidak boleh ada). @return array<int, array{debit: int, credit: int}> */
     public static function unbalanced(): array
     {
@@ -290,6 +321,7 @@ class Ledger
         }
         $debit = $credit = 0;
         $customers = [];
+        $suppliers = [];
         foreach ($lines as $l) {
             if (! in_array($l['account'] ?? null, self::ACCOUNTS, true)) {
                 throw new InvalidArgumentException('Akun tidak dikenal.');
@@ -300,11 +332,18 @@ class Ledger
                 throw new InvalidArgumentException('Tiap entri harus berisi tepat satu sisi (debit atau kredit) berupa bilangan bulat positif.');
             }
             $hasCustomer = ($l['customer_id'] ?? null) !== null;
+            $hasSupplier = ($l['supplier_id'] ?? null) !== null;
             if (($l['account'] === self::RECEIVABLE) !== $hasCustomer) {
                 throw new InvalidArgumentException('Hanya akun piutang yang memakai pelanggan, dan akun piutang wajib punya pelanggan.');
             }
+            if (($l['account'] === self::PAYABLE) !== $hasSupplier) {
+                throw new InvalidArgumentException('Hanya akun utang pemasok yang memakai pemasok, dan akun itu wajib punya pemasok.');
+            }
             if ($hasCustomer) {
                 $customers[] = (int) $l['customer_id'];
+            }
+            if ($hasSupplier) {
+                $suppliers[] = (int) $l['supplier_id'];
             }
             $debit += $d;
             $credit += $c;
@@ -314,6 +353,9 @@ class Ledger
         }
         if ($customers && Customer::whereIn('id', array_unique($customers))->count() !== count(array_unique($customers))) {
             throw new InvalidArgumentException('Pelanggan tidak dikenal.');
+        }
+        if ($suppliers && Supplier::whereIn('id', array_unique($suppliers))->count() !== count(array_unique($suppliers))) {
+            throw new InvalidArgumentException('Pemasok tidak dikenal.');
         }
     }
 }

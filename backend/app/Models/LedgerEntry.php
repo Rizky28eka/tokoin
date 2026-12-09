@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use LogicException;
 
-#[Fillable(['ledger_transaction_id', 'account', 'customer_id', 'debit', 'credit'])]
+#[Fillable(['ledger_transaction_id', 'account', 'customer_id', 'supplier_id', 'debit', 'credit'])]
 class LedgerEntry extends Model
 {
     public $timestamps = false;

@@ -27,6 +27,7 @@ class Setting extends Model
         'cost_alert_percent' => 10,
         'purchase_cover_days' => 7,
         'reminder_template' => null,
+        'supplier_default_terms_days' => 14,
         'whatsapp_number' => null,
         'receipt_width' => 58,
         'receipt_header' => '',

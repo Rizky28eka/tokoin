@@ -5,6 +5,8 @@ namespace App\Support;
 use App\Models\Item;
 use App\Models\PurchaseInvoice;
 use App\Models\Setting;
+use App\Models\Supplier;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -58,6 +60,16 @@ class PurchaseReceiver
             'client_id' => $data['client_id'], 'supplier_id' => $data['supplier_id'], 'invoice_no' => $data['invoice_no'],
             'invoice_date' => $data['invoice_date'], 'total' => $total, 'received_at' => $receivedAt, 'user_id' => $userId, 'device_id' => $deviceId,
         ]);
+
+        // faktur menimbulkan utang ke pemasok, jatuh tempo = tanggal faktur + tempo pemasok (atau bawaan pengaturan)
+        if ($total > 0) {
+            $supplier = Supplier::findOrFail($data['supplier_id']);
+            $terms = $supplier->terms_days ?? (int) (Setting::current()['supplier_default_terms_days'] ?? 14);
+            Payables::invoice(
+                $supplier->id, $total, "purchase:{$invoice->id}", $receivedAt,
+                CarbonImmutable::parse($data['invoice_date'])->addDays($terms)->toDateString(), $userId, $data['invoice_no'],
+            );
+        }
 
         foreach ($data['lines'] as $i => $l) {
             $item = Item::with('conversions')->lockForUpdate()->find($l['item_id']);

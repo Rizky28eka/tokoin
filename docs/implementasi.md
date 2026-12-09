@@ -98,7 +98,8 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 - [x] 4.3 Pembayaran dialokasikan ke penjualan tertua; sebagian, uang muka, penghapusan (Owner, alasan). Termasuk
   kelebihan bayar tunai yang disimpan sebagai saldo pelanggan (dipindah dari 2.2); metode bayar `kasbon` sudah di 4.2. Juga pengembalian retur sebagai kredit toko (dipindah dari 2.5).
 - [x] 4.4 Umur piutang (lancar, 1-7, 8-30, >30), laporan dan pengingat WhatsApp manual.
-- [ ] 4.5 Utang pemasok: faktur jatuh tempo, bayar sebagian, retur ke pemasok, umur utang.
+- [x] 4.5 Utang pemasok: faktur jatuh tempo, bayar sebagian, retur ke pemasok, umur utang.
+  Hanya API (tanpa layar), seperti tugas stok di Fase 3. Fase 4 selesai di sisi server.
 
 ## Fase 5: Katalog online dan pesanan
 
@@ -463,6 +464,28 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   bukan waktu tetap; pada beban tiga suite bersamaan 1-3 tes lama gagal sebelum perubahan ini dan 0 sesudahnya.
   BELUM ADA: ekspor laporan (CSV/PDF) dan pengingat otomatis terjadwal (6.1; sengaja manual), riwayat pengingat per pelanggan (hanya terakhir), batas pengingat
   per hari, layar pelanggan.
+- 4.5: `cd backend && php artisan test` -> 486 lulus, 4243 asersi (frontend tidak berubah). Buku besar yang sama dengan piutang (4.1) dipakai untuk utang ke
+  pemasok, arah terbalik: utang adalah KREDIT akun `payable` (`ledger_entries.supplier_id`), `suppliers.balance` hanya salinan cepat yang diubah `Ledger` dan
+  diperiksa `Ledger::supplierDrift()` dan `php artisan tokoin:ledger-check` (kini juga pemasok; teruji mendeteksi penyimpangan). Faktur penerimaan (3.3) kini
+  menimbulkan utang (`purchase_invoice`, rujukan `purchase:{id}`) dalam transaksi penerimaan yang sama: gagal/ditolak/diulang tidak membuat utang; jatuh tempo =
+  tanggal faktur + `suppliers.terms_days` (PATCH oleh Owner/Manager, 0-365, boleh kosong) atau setting `supplier_default_terms_days` (bawaan 14). Pembayaran
+  (`POST /api/suppliers/{id}/payments`, Owner/Manager, idempoten `client_id`): `transfer` tidak menyentuh laci; `cash` wajib shift terbuka milik pembayar dan
+  mengurangi `Shift::expectedCash()` (tanpa shift 422); melebihi utang ditolak kecuali `keep_prepayment` eksplisit (kelebihan = bayar di muka, saldo negatif).
+  Pembayaran dialokasikan ke faktur tertua (menurut jatuh tempo) DIHITUNG dari buku besar (`Payables::openInvoices`), tidak disimpan. Retur ke pemasok
+  (`POST /api/purchases/{id}/returns`, Owner/Manager; alasan wajib; idempoten): hanya baris faktur itu, tidak melebihi yang diterima dikurangi yang sudah diretur,
+  tidak melebihi stok, tidak melebihi sisa batch asal; stok dan batch berkurang, utang FAKTUR ASALNYA berkurang (bukan faktur tertua); nilai memakai
+  `Refund::amount` (pembulatan kumulatif: 3 retur 1-1-1 dari 3 unit Rp 100 = 33+33+34); retur atas faktur yang sudah lunas menjadi kredit pemasok (saldo negatif).
+  Retur dan barisnya tidak bisa diubah/dihapus. `GET /api/payables` (Owner/Manager/StockClerk, sesuai README: staf gudang boleh melihat utang pemasok): umur utang
+  per jatuh tempo (bucket sama dengan piutang), total, menunggak, bayar di muka terpisah, per pemasok urut paling menunggak; `GET .../open-invoices` (faktur
+  terbuka tertua dulu dengan nomor faktur dan jatuh tempo); `GET .../ledger` (Owner/Manager): rekening koran dengan saldo berjalan dan `explained`. Invarian: 400
+  operasi acak (faktur/pembayaran/retur, termasuk retur yang melebihi sisa faktur): utang terbuka selalu = bagian positif saldo; buku besar seimbang; tanpa
+  penyimpangan. Uji mutasi (15): faktur tak menimbulkan utang, tempo pemasok diabaikan, retur mengurangi faktur tertua, kelebihan retur hilang, urutan tertua
+  dibalik, kelebihan bayar diterima diam-diam, tunai tanpa shift, idempotensi pembayaran, retur melebihi diterima, retur melebihi stok, batch tak dikurangi,
+  pembulatan tidak kumulatif, baris faktur lain, saldo pemasok tak diperbarui, tanda saldo terbalik -> 15 dari 15 gagal ("retur melebihi diterima" awalnya lolos
+  karena dijaga pemeriksaan stok; tes dengan stok berlimpah ditambah lalu terbukti gagal).
+  BELUM ADA: layar utang pemasok/pembayaran/retur; faktur yang diterima SEBELUM 4.5 tidak punya utang (tidak ada data produksi; belum ada perintah pengisian ulang);
+  pembatalan penerimaan; biaya rata-rata tidak dihitung ulang saat retur (U80); diskon pembayaran cepat, bunga denda, dan pembayaran yang langsung dialokasikan
+  ke faktur tertentu.
 
 ## Utang pengujian (BELUM TERBUKTI; harus dilunasi sebelum produksi)
 
@@ -637,6 +660,19 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 - U79. Tes `CashierView` masih memakai pola menunggu-tampilan-stabil; pada mesin yang jauh lebih lambat dari 3 suite bersamaan masih mungkin goyah (batas 3 detik per
   tunggu). Pola ini belum diganti menjadi penantian kondisi pada semua tes lama.
 
+**Dari 4.5**
+- U80. Retur ke pemasok tidak menghitung ulang biaya rata-rata barang (3.3): biaya tetap sama seperti sebelum barang dikembalikan, jadi nilai persediaan dan
+  margin bisa sedikit meleset bila harga retur berbeda dari rata-rata.
+- U81. Pembayaran ke pemasok hanya bisa dialokasikan ke faktur tertua; membayar faktur tertentu (mis. yang sedang ditagih) belum bisa. Pemasok yang menagih
+  faktur tertentu bisa membuat catatan Owner tidak cocok dengan alokasi sistem.
+- U82. Tunai ke pemasok keluar dari laci shift pembayar; bila Owner membayar dari uang pribadi atau brankas lain, tidak ada jalur selain `transfer`.
+- U83. Staf gudang boleh melihat total utang pemasok per faktur (sesuai README) yang berarti ikut mengetahui nilai pembelian, padahal biaya per barang
+  disembunyikan darinya di 3.3 (pertanyaan 53).
+- U84. Perebutan dua pembayaran serentak ke pemasok yang sama mengandalkan kunci baris `suppliers` pada MySQL; teruji hanya di SQLite (terkait U7/U32/U73).
+- U85. Alokasi utang pemasok dihitung ulang tiap permintaan untuk semua pemasok berutang (terkait U63/U76); belum diukur.
+- U86. Faktur yang tiba lewat penerimaan lama (sebelum 4.5) tidak otomatis punya utang; saat menyalakan fitur di toko yang sudah memakai penerimaan, butuh pengisian
+  ulang manual lewat Ledger (belum ada perintah).
+
 ## Pertanyaan terbuka
 
 1. Pencatatan "perangkat terdaftar": apakah kasir boleh masuk dari perangkat mana pun dengan PIN, atau hanya perangkat
@@ -714,3 +750,9 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 50. Pengingat dikirim manual oleh Owner/Manager dari ponselnya sendiri. Apakah perlu batas (mis. tidak lebih dari satu kali per 3 hari per pelanggan) atau cukup penanda "terakhir diingatkan"?
 51. Pelanggan menunggak tetapi tanpa telepon hanya ditandai. Apakah nomor telepon sebaiknya diwajibkan saat memberi batas kasbon?
 52. Apakah pelanggan perlu memberi persetujuan menerima pesan penagihan (dan di mana dicatat)?
+53. README mengizinkan staf gudang melihat utang pemasok, tetapi itu membuka nilai pembelian yang di 3.3 disembunyikan dari mereka. Tetap diizinkan, atau utang pemasok
+    hanya untuk Owner/Manager?
+54. Tempo pembayaran bawaan 14 hari bila pemasok tidak punya tempo sendiri (`supplier_default_terms_days`). Sesuai kebiasaan toko, atau banyak pemasok yang tunai
+    (0 hari)?
+55. Pembayaran ke pemasok otomatis ke faktur tertua. Perlu memilih faktur tertentu saat membayar?
+56. Retur ke pemasok mengurangi utang sebesar nilai faktur asal. Bila pemasok memberi nilai berbeda (potongan, biaya retur), bagaimana mencatat selisihnya?

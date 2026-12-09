@@ -8,7 +8,7 @@ use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 #[Signature('tokoin:ledger-check')]
-#[Description('Periksa buku besar piutang: tiap transaksi seimbang dan tiap saldo pelanggan sama dengan jumlah entrinya. Gagal (kode 1) bila ada yang menyimpang.')]
+#[Description('Periksa buku besar piutang: tiap transaksi seimbang dan tiap saldo pelanggan dan pemasok sama dengan jumlah entrinya. Gagal (kode 1) bila ada yang menyimpang.')]
 class LedgerCheck extends Command
 {
     public function handle(): int
@@ -21,6 +21,10 @@ class LedgerCheck extends Command
         }
         foreach (Ledger::drift() as $id => $d) {
             $this->error("Pelanggan {$id}: tersimpan {$d['stored']}, menurut entri {$d['ledger']}");
+            $bad = true;
+        }
+        foreach (Ledger::supplierDrift() as $id => $d) {
+            $this->error("Pemasok {$id}: tersimpan {$d['stored']}, menurut entri {$d['ledger']}");
             $bad = true;
         }
         if ($bad) {

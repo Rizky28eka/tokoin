@@ -61,7 +61,7 @@ class Shift extends Model
     }
 
     /**
-     * Uang tunai dari pembayaran utang pelanggan yang diterima di shift ini, dikurangi kredit toko yang dikembalikan tunai.
+     * Uang tunai dari buku besar di shift ini: pembayaran utang pelanggan yang diterima, dikurangi kredit toko yang dikembalikan tunai dan pembayaran tunai ke pemasok.
      * Dibaca dari entri akun kas buku besar; bukan `cash_movements`, sehingga hitungan rekonsiliasi shift dari perangkat tidak terpengaruh.
      */
     public function debtCash(): int
