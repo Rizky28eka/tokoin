@@ -10,6 +10,7 @@ use App\Http\Controllers\LookupController;
 use App\Http\Controllers\SaleLookupController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\ShiftController;
+use App\Http\Controllers\StockController;
 use App\Http\Controllers\SyncController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -34,6 +35,11 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
 
     Route::get('/sales/lookup', [SaleLookupController::class, 'show'])
         ->middleware('role:'.implode(',', [Role::Owner->value, Role::Manager->value, Role::Cashier->value]));
+
+    Route::middleware('role:'.implode(',', [Role::Owner->value, Role::Manager->value, Role::StockClerk->value]))->group(function () {
+        Route::post('/stock/adjustments', [StockController::class, 'adjust']);
+        Route::get('/stock/{item}/movements', [StockController::class, 'movements']);
+    });
 
     Route::get('/items', [ItemController::class, 'index']);
     Route::get('/items/{item}', [ItemController::class, 'show']);

@@ -78,12 +78,17 @@ class SaleVoidIngestor
                 }
 
                 $approval->forceFill(['used_at' => now()])->save();
-                SaleVoid::create([
+                $void = SaleVoid::create([
                     'client_id' => $id, 'sale_id' => $sale->id, 'shift_id' => $shift->id, 'user_id' => $user->id,
                     'approver_id' => $approval->approver_id, 'device_id' => $device->id, 'reason' => trim($p['reason']),
                     'voided_at' => Time::utc($p['created_at']),
                 ]);
                 $sale->forceFill(['status' => 'void'])->save();
+
+                // barangnya tidak jadi keluar: kembalikan stok sebesar yang dikeluarkan penjualan
+                foreach ($sale->lines()->get() as $line) {
+                    StockLedger::post($line->item_id, $line->base_qty, 'sale_void', "void:{$void->id}:{$line->id}", $void->voided_at, $user->id, $device->id, trim($p['reason']));
+                }
 
                 return [
                     'status' => 'acknowledged', 'receipt_no' => $sale->receipt_no,

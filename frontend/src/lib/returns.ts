@@ -12,6 +12,8 @@ export interface SaleViewLine {
   name: string
   unitId: number
   qty: number
+  /** satuan dasar total baris ini (qty × faktor) */
+  baseQty: number
   unitPrice: number
   total: number
   /** sudah diretur (server + retur lokal yang belum terkirim) */
@@ -42,7 +44,7 @@ interface ServerSale {
   total: number
   status?: 'completed' | 'void'
   window_days: number
-  lines: { index: number; item_id: number; name: string; unit_id: number; qty: number; unit_price: number; total: number; returned_qty: number }[]
+  lines: { index: number; item_id: number; name: string; unit_id: number; qty: number; base_qty: number; unit_price: number; total: number; returned_qty: number }[]
   paid: Record<Method, number>
   refunded: Record<Method, number>
 }
@@ -76,7 +78,7 @@ async function findLocal(receiptNo: string): Promise<SaleView | null> {
   for (const p of sale.payments) paid[p.method] += p.amount
   const view: SaleView = {
     id: sale.id, receiptNo: sale.receiptNo, soldAt: sale.createdAt, total: sale.total, windowDays: 7,
-    lines: sale.lines.map((l, i) => ({ index: i, itemId: l.itemId, name: l.name, unitId: l.unitId, qty: l.qty, unitPrice: l.unitPrice, total: l.total, returnedQty: 0 })),
+    lines: sale.lines.map((l, i) => ({ index: i, itemId: l.itemId, name: l.name, unitId: l.unitId, qty: l.qty, baseQty: l.baseQty, unitPrice: l.unitPrice, total: l.total, returnedQty: 0 })),
     paid, refunded: { cash: 0, qris: 0 }, source: 'local', status: sale.status, localReturnIds: [],
   }
   return addLocal(view, await localReturns(sale.id, true))
@@ -93,7 +95,7 @@ export async function findSale(receiptNo: string, windowDays: number, fetchImpl?
     const s = await apiGet<ServerSale>(`/sales/lookup?receipt_no=${encodeURIComponent(no)}`, fetchImpl)
     const view: SaleView = {
       id: s.id, receiptNo: s.receipt_no, soldAt: s.sold_at, total: s.total, windowDays: s.window_days,
-      lines: s.lines.map((l) => ({ index: l.index, itemId: l.item_id, name: l.name, unitId: l.unit_id, qty: l.qty, unitPrice: l.unit_price, total: l.total, returnedQty: l.returned_qty })),
+      lines: s.lines.map((l) => ({ index: l.index, itemId: l.item_id, name: l.name, unitId: l.unit_id, qty: l.qty, baseQty: l.base_qty, unitPrice: l.unit_price, total: l.total, returnedQty: l.returned_qty })),
       paid: s.paid, refunded: s.refunded, source: 'server', status: s.status ?? 'completed', localReturnIds: [],
     }
     return addLocal(view, await localReturns(s.id, false))
@@ -161,6 +163,7 @@ export function planReturn(view: SaleView, picks: Pick[], now: Date): ReturnPlan
     }
     lines.push({
       lineIndex: line.index, itemId: line.itemId, name: line.name, unitId: line.unitId, qty: p.qty, condition: p.condition,
+      baseQty: (line.baseQty / line.qty) * p.qty,
       amount: refundAmount(alloc[p.index], line.qty, line.returnedQty, p.qty),
     })
   }

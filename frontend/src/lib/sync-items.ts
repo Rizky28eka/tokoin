@@ -10,6 +10,7 @@ interface ApiItem {
   price: number
   is_favorite: boolean
   is_active: boolean
+  stock_qty?: number
   barcodes: { barcode: string; unit_id: number | null }[]
   conversions: { unit_id: number; factor: number; price: number | null }[]
   price_tiers: { unit_id: number | null; customer_group_id: number | null; min_qty: number; price: number }[]
@@ -35,6 +36,7 @@ export function toLocal(i: ApiItem): LocalItem {
     price: i.price,
     isFavorite: i.is_favorite,
     isActive: i.is_active,
+    stockQty: i.stock_qty ?? 0,
     barcodes: i.barcodes.map((b) => ({ barcode: b.barcode, unitId: b.unit_id })),
     barcodeIndex: i.barcodes.map((b) => b.barcode),
     conversions: i.conversions.map((c) => ({ unitId: c.unit_id, factor: c.factor, price: c.price })),

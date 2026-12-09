@@ -8,6 +8,8 @@ export interface LocalItem extends CartItem {
   categoryId: number | null
   isFavorite: boolean
   isActive: boolean
+  /** stok menurut server pada sinkron terakhir, satuan dasar (boleh negatif) */
+  stockQty: number
   /** satuan tiap barcode (null = satuan dasar) */
   barcodes: { barcode: string; unitId: number | null }[]
   /** field terindeks: semua barcode barang, untuk pencarian cepat */
@@ -111,6 +113,8 @@ export interface ReturnLineRecord {
   name: string
   unitId: number
   qty: number
+  /** jumlah dalam satuan dasar (qty × faktor satuan jual); dipakai menghitung stok lokal sebelum retur tersinkron */
+  baseQty: number
   /** nilai refund baris ini (dihitung dengan refund.ts; server memeriksa ulang) */
   amount: number
   condition: 'resellable' | 'damaged'

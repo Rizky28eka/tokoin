@@ -14,6 +14,7 @@ import { findByBarcode } from '../lib/item-lookup'
 import { formatRupiah } from '../lib/money'
 import { qrisAvailable, type PaymentRecord } from '../lib/payments'
 import { pendingCount, rejectedCount } from '../lib/sales'
+import { displayStock, pendingStockDelta, stockLabel } from '../lib/stock'
 import { pushOutbox } from '../lib/sync-push'
 import { attachKeyboardScanner } from '../lib/scan-buffer'
 import { rankItems } from '../lib/search'
@@ -27,6 +28,7 @@ const emit = defineEmits<{ logout: [] }>()
 
 const cart = useCartsStore()
 const items = ref<LocalItem[]>([])
+const stockDelta = ref<Map<number, number>>(new Map())
 const units = ref<Record<number, string>>({})
 const settings = ref<Settings>(DEFAULT_SETTINGS)
 const query = ref('')
@@ -121,6 +123,7 @@ async function returnSaved(r: ReturnRecord) {
 async function refreshCounts() {
   pending.value = await pendingCount()
   rejected.value = await rejectedCount()
+  stockDelta.value = await pendingStockDelta()
 }
 
 /** Kirim antrean penjualan; 401 berarti perangkat dicabut. Gagal jaringan tidak mengganggu kasir. */
@@ -258,6 +261,7 @@ onBeforeUnmount(() => {
           <button class="product" @click="add(i)">
             <strong>{{ i.name }}</strong>
             <span class="price money">{{ formatRupiah(i.price) }}</span>
+            <span class="stock" :class="stockLabel(displayStock(i, stockDelta)).level">{{ stockLabel(displayStock(i, stockDelta)).text }}</span>
             <span class="go" aria-hidden="true">+</span>
             <span class="sr-only">Tambah ke keranjang</span>
           </button>
@@ -346,6 +350,9 @@ h1 { margin: 0; font-size: 26px; letter-spacing: -0.4px; }
 .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
 .product { position: relative; width: 100%; min-height: 132px; background: var(--card); border-radius: var(--radius); padding: 16px; text-align: left; display: flex; flex-direction: column; gap: 4px; }
 .product strong { font-size: 15px; line-height: 1.25; padding-right: 36px; }
+.stock { font-size: 12px; font-weight: 600; color: var(--muted); }
+.stock.low { color: var(--warn); }
+.stock.out, .stock.minus { color: var(--danger); }
 .price { margin-top: auto; color: var(--muted); font-size: 14px; }
 .go { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 20px; }
 .side { position: fixed; inset: auto 0 0 0; max-height: 82dvh; padding: 12px; transform: translateY(105%); transition: transform 0.2s; z-index: 10; display: flex; }

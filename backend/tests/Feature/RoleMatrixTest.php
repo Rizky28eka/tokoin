@@ -22,6 +22,8 @@ class RoleMatrixTest extends TestCase
 
     private const OWNER_MANAGER = [Role::Owner, Role::Manager];
 
+    private const STOCK_ROLES = [Role::Owner, Role::Manager, Role::StockClerk];
+
     private const OWNER_ONLY = [Role::Owner];
 
     /** @return array<string, array{0: string, 1: string, 2: array, 3: list<Role>}> */
@@ -42,6 +44,8 @@ class RoleMatrixTest extends TestCase
             'GET shift' => ['GET', '/api/shifts/999', [], self::OWNER_MANAGER],
             'POST approvals' => ['POST', '/api/approvals', [], self::SELLERS],
             'GET sales lookup' => ['GET', '/api/sales/lookup?receipt_no=X', [], self::SELLERS],
+            'POST stock adjustments' => ['POST', '/api/stock/adjustments', [], self::STOCK_ROLES],
+            'GET stock movements' => ['GET', '/api/stock/999/movements', [], self::STOCK_ROLES],
             'GET items' => ['GET', '/api/items', [], self::ALL],
             'GET units' => ['GET', '/api/units', [], self::ALL],
             'POST items' => ['POST', '/api/items', [], self::OWNER_ONLY],

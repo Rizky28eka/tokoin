@@ -107,6 +107,11 @@ class SaleIngestor
                     'discount' => $l['discount'], 'total' => $l['total'],
                 ], $payload['lines']));
 
+                // barang keluar dari stok pada saat penjualan terjadi (stok boleh negatif; lihat StockLedger)
+                foreach ($sale->lines()->get() as $line) {
+                    StockLedger::post($line->item_id, -$line->base_qty, 'sale', "sale_line:{$line->id}", $sale->sold_at, $user->id, $device->id);
+                }
+
                 return $sale;
             });
         } catch (UniqueConstraintViolationException) {

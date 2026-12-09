@@ -13,8 +13,8 @@ const at = (ms: number) => new Date(SOLD.getTime() + ms)
 const view = (over: Partial<SaleView> = {}): SaleView => ({
   id: 'sale-1', receiptNo: 'TKN-K1-20261209-0001', soldAt: SOLD.toISOString(), total: 10000, windowDays: 7,
   lines: [
-    { index: 0, itemId: 1, name: 'Mie', unitId: 1, qty: 3, unitPrice: 2000, total: 6000, returnedQty: 0 },
-    { index: 1, itemId: 2, name: 'Teh', unitId: 1, qty: 1, unitPrice: 4000, total: 4000, returnedQty: 0 },
+    { index: 0, itemId: 1, name: 'Mie', unitId: 1, qty: 3, baseQty: 3, unitPrice: 2000, total: 6000, returnedQty: 0 },
+    { index: 1, itemId: 2, name: 'Teh', unitId: 1, qty: 1, baseQty: 1, unitPrice: 4000, total: 4000, returnedQty: 0 },
   ],
   paid: { cash: 5000, qris: 5000 }, refunded: { cash: 0, qris: 0 }, source: 'server', status: 'completed', localReturnIds: [], ...over,
 })
@@ -57,7 +57,7 @@ describe('planReturn', () => {
     expect(planReturn(v, [{ index: 0, qty: 1, condition: 'resellable' }], at(1000)).errors).toEqual([])
   })
   it('nilai bertahap memakai pembulatan kumulatif (10.000 / 3 = 3.333 + 3.333 + 3.334)', () => {
-    const v = view({ total: 10000, lines: [{ index: 0, itemId: 1, name: 'X', unitId: 1, qty: 3, unitPrice: 3333, total: 10000, returnedQty: 0 }] })
+    const v = view({ total: 10000, lines: [{ index: 0, itemId: 1, name: 'X', unitId: 1, qty: 3, baseQty: 3, unitPrice: 3333, total: 10000, returnedQty: 0 }] })
     const amounts: number[] = []
     for (let i = 0; i < 3; i++) {
       const p = planReturn(v, [{ index: 0, qty: 1, condition: 'resellable' }], at(1000))
@@ -118,7 +118,7 @@ describe('saveReturn', () => {
     const r = await saveReturn(one())
 
     expect(r).toMatchObject({ returnNo: 'RTN-K1-20261210-0001', saleId: 'sale-1', shiftId: shift.id, total: 2000, cashierId: 5 })
-    expect(r.lines).toEqual([{ lineIndex: 0, itemId: 1, name: 'Mie', unitId: 1, qty: 1, amount: 2000, condition: 'resellable' }])
+    expect(r.lines).toEqual([{ lineIndex: 0, itemId: 1, name: 'Mie', unitId: 1, qty: 1, baseQty: 1, amount: 2000, condition: 'resellable' }])
     const row = await db.outbox.get(r.id)
     expect(row).toMatchObject({ type: 'return', status: 'queued', createdAt: r.createdAt })
     expect(await db.returns.count()).toBe(1)
@@ -179,8 +179,8 @@ describe('findSale', () => {
   const serverBody = {
     id: 'sale-1', receipt_no: 'TKN-K1-20261209-0001', sold_at: SOLD.toISOString(), total: 10000, window_days: 14,
     lines: [
-      { index: 0, item_id: 1, name: 'Mie', unit_id: 1, qty: 3, unit_price: 2000, total: 6000, returned_qty: 1 },
-      { index: 1, item_id: 2, name: 'Teh', unit_id: 1, qty: 1, unit_price: 4000, total: 4000, returned_qty: 0 },
+      { index: 0, item_id: 1, name: 'Mie', unit_id: 1, qty: 3, base_qty: 3, unit_price: 2000, total: 6000, returned_qty: 1 },
+      { index: 1, item_id: 2, name: 'Teh', unit_id: 1, qty: 1, base_qty: 1, unit_price: 4000, total: 4000, returned_qty: 0 },
     ],
     paid: { cash: 5000, qris: 5000 }, refunded: { cash: 2000, qris: 0 },
   }
@@ -202,7 +202,7 @@ describe('findSale', () => {
 
   it('menambahkan retur lokal yang belum terkirim di atas data server', async () => {
     await db.returns.put({ id: 'r-local', returnNo: 'RTN-K1-20261210-0001', saleId: 'sale-1', shiftId: 'sh', cashierId: 5, cashierName: 'S', deviceCode: 'K1', createdAt: at(DAY).toISOString(),
-      lines: [{ lineIndex: 0, itemId: 1, name: 'Mie', unitId: 1, qty: 1, amount: 2000, condition: 'resellable' }], refunds: [{ method: 'qris', amount: 2000 }], total: 2000 })
+      lines: [{ lineIndex: 0, itemId: 1, name: 'Mie', unitId: 1, qty: 1, baseQty: 1, amount: 2000, condition: 'resellable' }], refunds: [{ method: 'qris', amount: 2000 }], total: 2000 })
     await db.outbox.put({ id: 'r-local', type: 'return', status: 'queued', attempts: 0, lastError: null, createdAt: at(DAY).toISOString(), payload: (await db.returns.get('r-local'))! })
 
     const v = (await findSale('TKN-K1-20261209-0001', 7, respond(200, serverBody)))!
@@ -213,7 +213,7 @@ describe('findSale', () => {
 
   it('retur lokal yang sudah acknowledged tidak dihitung dua kali (sudah ada di server)', async () => {
     const rec = { id: 'r-ack', returnNo: 'RTN-K1-20261210-0001', saleId: 'sale-1', shiftId: 'sh', cashierId: 5, cashierName: 'S', deviceCode: 'K1', createdAt: at(DAY).toISOString(),
-      lines: [{ lineIndex: 0, itemId: 1, name: 'Mie', unitId: 1, qty: 1, amount: 2000, condition: 'resellable' as const }], refunds: [{ method: 'cash' as const, amount: 2000 }], total: 2000 }
+      lines: [{ lineIndex: 0, itemId: 1, name: 'Mie', unitId: 1, qty: 1, baseQty: 1, amount: 2000, condition: 'resellable' as const }], refunds: [{ method: 'cash' as const, amount: 2000 }], total: 2000 }
     await db.returns.put(rec)
     await db.outbox.put({ id: 'r-ack', type: 'return', status: 'acknowledged', attempts: 1, lastError: null, createdAt: rec.createdAt, payload: rec })
     expect((await findSale('TKN-K1-20261209-0001', 7, respond(200, serverBody)))!.lines[0].returnedQty).toBe(1)
@@ -221,7 +221,7 @@ describe('findSale', () => {
 
   it('retur lokal yang ditolak server tidak dihitung', async () => {
     const rec = { id: 'r-rej', returnNo: 'RTN-K1-20261210-0001', saleId: 'sale-1', shiftId: 'sh', cashierId: 5, cashierName: 'S', deviceCode: 'K1', createdAt: at(DAY).toISOString(),
-      lines: [{ lineIndex: 0, itemId: 1, name: 'Mie', unitId: 1, qty: 2, amount: 4000, condition: 'resellable' as const }], refunds: [{ method: 'cash' as const, amount: 4000 }], total: 4000 }
+      lines: [{ lineIndex: 0, itemId: 1, name: 'Mie', unitId: 1, qty: 2, baseQty: 2, amount: 4000, condition: 'resellable' as const }], refunds: [{ method: 'cash' as const, amount: 4000 }], total: 4000 }
     await db.returns.put(rec)
     await db.outbox.put({ id: 'r-rej', type: 'return', status: 'rejected', attempts: 1, lastError: 'x', createdAt: rec.createdAt, payload: rec })
     expect((await findSale('TKN-K1-20261209-0001', 7, respond(200, serverBody)))!.lines[0].returnedQty).toBe(1)

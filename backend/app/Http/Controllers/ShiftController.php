@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Shift;
+use App\Support\Time;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -20,8 +21,8 @@ class ShiftController extends Controller
 
         $shifts = Shift::with('user:id,name')
             ->when($f['user_id'] ?? null, fn ($q, $v) => $q->where('user_id', $v))
-            ->when($f['from'] ?? null, fn ($q, $v) => $q->where('opened_at', '>=', $v))
-            ->when($f['to'] ?? null, fn ($q, $v) => $q->where('opened_at', '<=', $v))
+            ->when($f['from'] ?? null, fn ($q, $v) => $q->where('opened_at', '>=', Time::utc($v)))
+            ->when($f['to'] ?? null, fn ($q, $v) => $q->where('opened_at', '<=', Time::utc($v)))
             ->when($request->has('open'), fn ($q) => $request->boolean('open') ? $q->whereNull('closed_at') : $q->whereNotNull('closed_at'))
             ->orderByDesc('opened_at')
             ->paginate(50);

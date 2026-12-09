@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\Device;
 use App\Models\Sale;
+use App\Models\SaleLine;
 use App\Models\SalePayment;
 use App\Models\SaleReturn;
 use App\Models\Setting;
@@ -85,6 +86,7 @@ class ReturnIngestor
                 $return->lines()->createMany(array_map(fn (array $l) => [
                     'sale_line_id' => $lines[$l['line_index']]->id, 'qty' => $l['qty'], 'amount' => $l['amount'], 'condition' => $l['condition'],
                 ], $p['lines']));
+                $this->postStock($return, $lines->all(), $user, $device);
                 $return->refunds()->createMany(array_map(fn (array $r) => ['method' => $r['method'], 'amount' => $r['amount']], $p['refunds']));
 
                 return ['status' => 'acknowledged', 'return_no' => $return->return_no];
@@ -95,6 +97,24 @@ class ReturnIngestor
             return $winner
                 ? ['status' => 'duplicate', 'return_no' => $winner->return_no]
                 : $this->reject(['Nomor retur sudah dipakai retur lain.']);
+        }
+    }
+
+    /**
+     * Barang kembali ke toko: selalu masuk sebagai `return_in`. Yang rusak langsung keluar lagi sebagai `damaged_out`,
+     * sehingga stok bersih tidak bertambah tetapi jejak barang rusak tetap ada dan bisa dilaporkan.
+     *
+     * @param  list<SaleLine>  $saleLines
+     */
+    private function postStock(SaleReturn $return, array $saleLines, User $user, Device $device): void
+    {
+        foreach ($return->lines()->get() as $rl) {
+            $saleLine = collect($saleLines)->firstWhere('id', $rl->sale_line_id);
+            $base = intdiv($saleLine->base_qty, $saleLine->qty) * $rl->qty; // satuan dasar per satuan jual × jumlah
+            StockLedger::post($saleLine->item_id, $base, 'return_in', "return_line:{$rl->id}", $return->returned_at, $user->id, $device->id);
+            if ($rl->condition === 'damaged') {
+                StockLedger::post($saleLine->item_id, -$base, 'damaged_out', "return_line:{$rl->id}", $return->returned_at, $user->id, $device->id, 'retur barang rusak');
+            }
         }
     }
 

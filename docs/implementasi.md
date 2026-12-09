@@ -68,7 +68,7 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 
 ## Fase 3: Stok
 
-- [ ] 3.1 Mutasi stok (StockMovement) sebagai satu-satunya jalan mengubah stok; saldo dapat dijelaskan.
+- [x] 3.1 Mutasi stok (StockMovement) sebagai satu-satunya jalan mengubah stok; saldo dapat dijelaskan.
   Termasuk memasukkan retur (2.5) ke stok: barang `resellable` menambah stok, `damaged` menjadi barang rusak/pemusnahan.
 - [ ] 3.2 Batch dan kedaluwarsa, FEFO, blokir penjualan batch kedaluwarsa, daftar pemusnahan.
 - [ ] 3.3 Penerimaan barang terhadap faktur pemasok, biaya rata-rata bergerak, peringatan margin.
@@ -242,6 +242,29 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   berlaku token, batas shift penjualan (server), batas shift (klien).
   BELUM ADA: layar peninjauan void/penolakan untuk Owner (hanya log audit via API); pengembalian QRIS pada void hanya diingatkan
   ke kasir, tidak ada konfirmasi pengembaliannya; token disimpan di perangkat sampai tersinkron (sekali pakai dan kedaluwarsa).
+- 3.1: `cd backend && php artisan test` -> 214 lulus, 1404 asersi; `cd frontend && npm test && npm run build` -> 301 lulus (5 putaran
+  berturut-turut tanpa gagal), build hijau. `StockLedger` adalah satu-satunya penulis stok: tiap perubahan = satu baris mutasi
+  bertanda (satuan dasar, jenis, rujukan, waktu KEJADIAN, pengguna, perangkat); saldo = jumlah mutasi; `items.stock_qty` hanya
+  salinan cepat yang diubah dalam transaksi yang sama, dan `php artisan tokoin:stock-check` (dan `StockLedger::drift()`) membuktikan
+  keduanya sama (teruji mendeteksi penyimpangan). Mutasi tidak bisa diubah/dihapus (model menolak). Pasangan (jenis, rujukan) unik
+  sehingga operasi sinkron yang diulang (penjualan, void) tidak pernah mengurangi/menambah stok dua kali. Penjualan mengurangi
+  satuan DASAR (2 karton = 80 pcs); penjualan ditolak tidak menyentuh stok; stok BOLEH negatif (penjualan offline terlambat
+  diterima; penandaan di 3.6); void mengembalikan tepat sekali; retur layak jual menambah sesuai satuan jual; retur rusak =
+  `return_in` + `damaged_out` (stok bersih tetap, jejak ada). Koreksi manual (`POST /api/stock/adjustments`, Owner/Manager/
+  Stock clerk): alasan wajib dan arahnya harus cocok (rusak/hilang/kedaluwarsa hanya mengurangi, ditemukan hanya menambah,
+  koreksi bebas), idempoten lewat `client_id`, stok awal hanya Owner dan hanya untuk barang tanpa riwayat, tercatat di log audit
+  dengan sebelum/sesudah. `GET /api/stock/{barang}/movements` memberi saldo berjalan dan `explained` (jumlah mutasi = stok). Tes acak
+  25 langkah (penjualan/retur) menjaga saldo = jumlah mutasi. Klien: kartu barang menampilkan stok (stok server + operasi lokal
+  yang belum terkonfirmasi: penjualan mengurangi, retur layak jual menambah, void mengembalikan; yang `acknowledged`/`rejected`
+  tidak dihitung ulang); Habis/Minus diberi tanda tetapi tetap bisa dijual. Mutasi retur-rusak-tidak-ditiadakan dan
+  void-tidak-mengembalikan-stok membuat tes gagal (dibuktikan).
+  BUG SERIUS DARI 1.1 YANG DITEMUKAN DI SINI DAN SUDAH DIPERBAIKI: sinkron bertahap barang (`updated_since`) membandingkan kursor ISO
+  sebagai TEKS dengan kolom waktu (spasi < "T"), sehingga perubahan di hari yang SAMA dengan kursor tidak pernah dikirim ke
+  perangkat (harga dan stok yang berubah baru sampai saat hari berganti). Tes lama lolos karena memakai selisih dua hari.
+  Kini dibandingkan sebagai waktu UTC (juga zona `+07:00`); filter `from/to` pada log audit dan laporan shift yang sama rawannya ikut
+  diperbaiki. Tes regresi hari-yang-sama dan zona waktu ditambahkan; mengembalikan perbandingan teks membuat 3 tes gagal.
+  BELUM ADA: layar koreksi stok/riwayat mutasi (hanya API); impor stok awal massal; PIN untuk koreksi di atas nilai tertentu;
+  penerimaan barang (3.3), stok opname (3.4), stok minimum (3.5), batch/FEFO (3.2), penandaan stok negatif (3.6).
 
 ## Utang pengujian (BELUM TERBUKTI; harus dilunasi sebelum produksi)
 
@@ -299,6 +322,16 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 - U25. Layar void dan persetujuan belum dilihat di perangkat nyata (bagian U2); pengelola kata sandi/keyboard layar bisa
   menyimpan PIN penyetuju yang diketik di kolom (dipakai `autocomplete=off`, belum dicoba di peramban sungguhan).
 
+**Dari 3.1**
+- U26. Stok di perangkat adalah perkiraan: stok server saat sinkron terakhir + operasi lokal yang belum terkonfirmasi. Penjualan dari
+  perangkat LAIN baru terlihat setelah sinkron berikutnya, sehingga dua kasir offline bisa sama-sama melihat "Stok 1" dan menjualnya.
+- U27. Koreksi stok di atas nilai tertentu seharusnya butuh PIN (README, aksi sensitif); sekarang hanya dicatat di log audit.
+- U28. Transaksi bersarang (savepoint) di `StockLedger::post` hanya teruji di SQLite; perilakunya pada MySQL 8.4 belum dicoba
+  (terkait U7).
+- U29. Setiap mutasi menaikkan `items.updated_at`, sehingga perangkat mengunduh ulang data barang itu setelah tiap penjualan;
+  beban sinkron untuk toko dengan ribuan transaksi/hari belum diukur.
+- U30. Tampilan kartu stok (warna, label) belum dilihat di perangkat nyata (bagian U2).
+
 ## Pertanyaan terbuka
 
 1. Pencatatan "perangkat terdaftar": apakah kasir boleh masuk dari perangkat mana pun dengan PIN, atau hanya perangkat
@@ -323,3 +356,6 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 13. Retur barang `damaged` dicatat apa adanya di sini; apakah Owner ingin retur rusak otomatis menjadi pemusnahan/klaim pemasok di Fase 3?
 14. Owner/Manager yang berperan sebagai kasir boleh menyetujui void-nya sendiri (penyetuju = pemohon). Apakah perlu orang kedua?
 15. Void hanya untuk shift yang masih terbuka. Bagaimana pembatalan struk dari shift yang sudah ditutup? Default: hanya lewat retur.
+16. Void mengembalikan stok sebesar yang dikeluarkan penjualan (barangnya dianggap tidak jadi keluar). Benar untuk toko Anda, atau barang
+    yang sudah dibuka/dikemas tidak boleh kembali ke stok?
+17. Koreksi stok di atas berapa (jumlah unit atau nilai rupiah) yang harus butuh PIN Owner/Manager?

@@ -14,6 +14,7 @@ const apiItem = (over: Record<string, unknown> = {}) => ({
   price: 3500,
   is_favorite: false,
   is_active: true,
+  stock_qty: 12,
   barcodes: [
     { barcode: '8998866200318', unit_id: null },
     { barcode: '18998866200315', unit_id: 3 },
@@ -45,6 +46,7 @@ describe('pullItems', () => {
     expect(init.headers['X-Device-Key']).toBe('dev-key')
     const stored = await db.items.get(1)
     expect(stored?.price).toBe(3500)
+    expect(stored?.stockQty).toBe(12)
     expect(stored?.conversions[0]).toEqual({ unitId: 3, factor: 144, price: 480000 })
     expect(stored?.priceTiers[0].minQty).toBe(10)
   })

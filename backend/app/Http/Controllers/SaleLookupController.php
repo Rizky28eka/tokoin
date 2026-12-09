@@ -37,7 +37,7 @@ class SaleLookupController extends Controller
             'window_days' => (int) (Setting::current()['return_window_days'] ?? 7),
             'lines' => $lines->values()->map(fn ($l, $i) => [
                 'index' => $i, 'item_id' => $l->item_id, 'name' => $l->name, 'unit_id' => $l->unit_id,
-                'qty' => $l->qty, 'unit_price' => $l->unit_price, 'total' => $l->total, 'returned_qty' => (int) ($returned[$l->id] ?? 0),
+                'qty' => $l->qty, 'base_qty' => $l->base_qty, 'unit_price' => $l->unit_price, 'total' => $l->total, 'returned_qty' => (int) ($returned[$l->id] ?? 0),
             ])->all(),
             'paid' => ['cash' => (int) ($paid['cash'] ?? 0), 'qris' => (int) ($paid['qris'] ?? 0)],
             'refunded' => ['cash' => (int) ($refunded['cash'] ?? 0), 'qris' => (int) ($refunded['qris'] ?? 0)],

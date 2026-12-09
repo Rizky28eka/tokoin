@@ -16,6 +16,7 @@ const mk = (id: number, name: string, price: number, extra: Partial<LocalItem> =
   priceTiers: [{ unitId: null, customerGroupId: null, minQty: 10, price: price - 200 }],
   isFavorite: false,
   isActive: true,
+  stockQty: 0,
   barcodes: [],
   barcodeIndex: [],
   ...extra,

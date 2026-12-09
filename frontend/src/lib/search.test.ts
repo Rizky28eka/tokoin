@@ -15,6 +15,7 @@ const mk = (name: string, extra: Partial<LocalItem> = {}): LocalItem => ({
   priceTiers: [],
   isFavorite: false,
   isActive: true,
+  stockQty: 0,
   barcodes: [],
   barcodeIndex: [],
   ...extra,

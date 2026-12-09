@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Models\Item;
 use App\Support\Audit;
 use App\Support\ItemImporter;
+use App\Support\Time;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,7 +22,7 @@ class ItemController extends Controller
         $data = $request->validate(['updated_since' => ['sometimes', 'date']]);
 
         $items = Item::with(self::WITH)
-            ->when($data['updated_since'] ?? null, fn (Builder $q, $v) => $q->where('updated_at', '>', $v))
+            ->when($data['updated_since'] ?? null, fn (Builder $q, $v) => $q->where('updated_at', '>', Time::utc($v)))
             ->orderBy('id')
             ->get();
 

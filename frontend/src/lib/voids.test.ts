@@ -89,7 +89,7 @@ describe('voidSale', () => {
     await openShift({ userId: 5, deviceCode: 'K1', openingFloat: 0, now: T(2) })
     const sale = await sell(5, T(3), 'c1')
     const rec: ReturnRecord = { id: 'r1', returnNo: 'RTN-K1-20261209-0001', saleId: sale.id, shiftId: (await currentShift(5))!.id, cashierId: 5, cashierName: 'S', deviceCode: 'K1',
-      createdAt: T(4).toISOString(), lines: [{ lineIndex: 0, itemId: 1, name: 'Mie', unitId: 1, qty: 1, amount: 3500, condition: 'resellable' }], refunds: [{ method: 'cash', amount: 3500 }], total: 3500 }
+      createdAt: T(4).toISOString(), lines: [{ lineIndex: 0, itemId: 1, name: 'Mie', unitId: 1, qty: 1, baseQty: 1, amount: 3500, condition: 'resellable' }], refunds: [{ method: 'cash', amount: 3500 }], total: 3500 }
     await db.returns.put(rec)
     await db.outbox.put({ id: 'r1', type: 'return', status: 'queued', attempts: 0, lastError: null, createdAt: rec.createdAt, payload: rec })
 
@@ -136,7 +136,7 @@ describe('struk dan retur untuk penjualan void', () => {
 
   it('struk void tidak bisa diretur (perencanaan menolak)', () => {
     const v: SaleView = { id: 's', receiptNo: 'X', soldAt: T(3).toISOString(), total: 7000, windowDays: 7, status: 'void', source: 'local', localReturnIds: [],
-      lines: [{ index: 0, itemId: 1, name: 'Mie', unitId: 1, qty: 2, unitPrice: 3500, total: 7000, returnedQty: 0 }], paid: { cash: 7000, qris: 0 }, refunded: { cash: 0, qris: 0 } }
+      lines: [{ index: 0, itemId: 1, name: 'Mie', unitId: 1, qty: 2, baseQty: 2, unitPrice: 3500, total: 7000, returnedQty: 0 }], paid: { cash: 7000, qris: 0 }, refunded: { cash: 0, qris: 0 } }
     expect(planReturn(v, [{ index: 0, qty: 1, condition: 'resellable' }], T(4)).errors[0]).toContain('sudah di-void')
   })
 })

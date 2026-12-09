@@ -135,4 +135,37 @@ class ItemTest extends TestCase
         $this->assertSame(['Teh Botol'], collect($res->json('items'))->pluck('name')->all());
         $this->assertNotEmpty($res->json('server_time'));
     }
+
+    /** Regresi: kursor ISO dibandingkan sebagai teks dengan kolom waktu, sehingga perubahan di hari yang SAMA tak pernah ditemukan. */
+    public function test_updated_since_finds_changes_made_earlier_the_same_day_and_skips_older_ones(): void
+    {
+        [, $token] = $this->signIn(Role::Owner);
+        $this->travelTo(now()->startOfDay()->addHours(8));
+        $oldId = $this->withToken($token)->postJson('/api/items', $this->payload(['code' => 'LAMA', 'name' => 'Barang Lama', 'barcodes' => [['barcode' => '111']], 'conversions' => [], 'price_tiers' => []]))->json('id');
+
+        $this->travelTo(now()->startOfDay()->addHours(10));
+        $cursor = now()->toIso8601String(); // perangkat terakhir sinkron jam 10:00
+        $this->travelTo(now()->startOfDay()->addHours(11));
+        $newId = $this->withToken($token)->postJson('/api/items', $this->payload(['code' => 'BARU', 'name' => 'Barang Baru', 'barcodes' => [['barcode' => '222']], 'conversions' => [], 'price_tiers' => []]))->json('id');
+        $this->withToken($token)->patchJson("/api/items/{$oldId}", ['price' => 9900])->assertOk();
+
+        $ids = collect($this->withToken($token)->getJson('/api/items?updated_since='.urlencode($cursor))->assertOk()->json('items'))->pluck('id')->sort()->values()->all();
+
+        $this->assertSame([$oldId, $newId], $ids); // keduanya berubah setelah jam 10:00 pada hari yang sama
+        $before = collect($this->withToken($token)->getJson('/api/items?updated_since='.urlencode(now()->addMinute()->toIso8601String()))->json('items'));
+        $this->assertCount(0, $before);
+        $this->travelBack();
+    }
+
+    public function test_updated_since_understands_timezone_offsets(): void
+    {
+        [, $token] = $this->signIn(Role::Owner);
+        $this->travelTo(now()->startOfDay()->addHours(12)); // 12:00 UTC
+        $id = $this->withToken($token)->postJson('/api/items', $this->payload())->json('id');
+
+        // 18:00+07:00 = 11:00 UTC: sebelum barang dibuat -> ditemukan; 20:00+07:00 = 13:00 UTC: sesudah -> tidak
+        $this->assertSame([$id], collect($this->withToken($token)->getJson('/api/items?updated_since='.urlencode(now()->startOfDay()->addHours(18)->format('Y-m-d\TH:i:s').'+07:00'))->json('items'))->pluck('id')->all());
+        $this->assertCount(0, $this->withToken($token)->getJson('/api/items?updated_since='.urlencode(now()->startOfDay()->addHours(20)->format('Y-m-d\TH:i:s').'+07:00'))->json('items'));
+        $this->travelBack();
+    }
 }

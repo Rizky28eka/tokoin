@@ -9,7 +9,7 @@ import { useCartsStore } from '../stores/carts'
 
 const mie: LocalItem = {
   id: 1, code: 'M', name: 'Mie Goreng', nameLower: 'mie goreng', categoryId: null, baseUnitId: 1, price: 3500,
-  conversions: [{ unitId: 3, factor: 40, price: 130000 }], priceTiers: [], isFavorite: false, isActive: true,
+  conversions: [{ unitId: 3, factor: 40, price: 130000 }], priceTiers: [], isFavorite: false, isActive: true, stockQty: 0,
   barcodes: [], barcodeIndex: [],
 }
 

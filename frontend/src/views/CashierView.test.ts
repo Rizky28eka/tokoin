@@ -8,7 +8,7 @@ import CashierView from './CashierView.vue'
 
 const apiItem = (id: number, name: string, price: number, barcode: string, extra = {}) => ({
   id, code: `K-${id}`, name, category_id: null, base_unit_id: 1, price,
-  is_favorite: false, is_active: true,
+  is_favorite: false, is_active: true, stock_qty: 20,
   barcodes: [{ barcode, unit_id: null }], conversions: [], price_tiers: [], ...extra,
 })
 
@@ -99,6 +99,34 @@ describe('CashierView', () => {
     expect(w.text()).toContain('Toko Bu Tini')
     expect(w.text()).toContain('Mie Goreng Indomie')
     expect(w.text()).toContain('Rp 3.500')
+  })
+
+  it('kartu barang menampilkan stok; barang minus dan habis diberi tanda tetapi tetap bisa dijual', async () => {
+    const original = ITEMS.map((i) => i.stock_qty)
+    ITEMS[1].stock_qty = 0
+    ITEMS[2].stock_qty = -2
+    try {
+      const w = await open('offline')
+      const text = w.findAll('.product').map((p) => p.text()).join('|')
+      expect(text).toContain('Stok 20')
+      expect(text).toContain('Habis')
+      expect(text).toContain('Minus 2')
+
+      // barang habis tetap bisa dimasukkan ke keranjang
+      await w.findAll('.product')[1].trigger('click')
+      await settle()
+      expect(w.find('.cart').text()).toContain('Teh Botol Sosro')
+    } finally {
+      ITEMS.forEach((i, n) => (i.stock_qty = original[n]))
+    }
+  })
+
+  it('penjualan yang belum terkirim langsung mengurangi stok yang ditampilkan', async () => {
+    const w = await open('offline')
+    await payExact(w) // Mie Goreng Indomie x1; server offline -> antrean
+    await w.findAll('button').find((b) => b.text() === 'Selesai')!.trigger('click')
+    await settle()
+    expect(w.findAll('.product')[0].text()).toContain('Stok 19') // 20 dari server - 1 yang belum terkirim
   })
 
   it('mengetuk kartu barang memasukkannya ke keranjang dengan total benar', async () => {
