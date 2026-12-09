@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import OrderSheet from '../components/OrderSheet.vue'
 import { CatalogueError, fetchCatalogue, safeColor, safeImageUrl, type Catalogue, type CatalogueItem } from '../lib/catalogue'
 import { formatRupiah } from '../lib/money'
+import { addLine, cartCount, cartTotal, loadCart, saveCart, type CartLine } from '../lib/order-cart'
 
 const data = ref<Catalogue | null>(null)
 const items = ref<CatalogueItem[]>([])
@@ -10,12 +12,32 @@ const category = ref<number | null>(null)
 const page = ref(1)
 const loading = ref(false)
 const error = ref('')
+const cart = ref<CartLine[]>(loadCart())
+const showCart = ref(false)
+const unitChoice = ref<Record<string, string>>({}) // satuan yang dipilih per barang (public_id)
 let debounce: number | undefined
 let seq = 0 // jawaban yang datang terlambat dari permintaan lama diabaikan
 
 const shop = computed(() => data.value?.shop)
 const accent = computed(() => safeColor(shop.value?.primary_color ?? null))
 const hasMore = computed(() => !!data.value && data.value.page < data.value.last_page)
+const ordersOpen = computed(() => data.value?.shop.orders_open === true)
+
+/** Satuan dan harga untuk barang: satuan dasar, atau kemasan yang dipilih. */
+function priceFor(i: CatalogueItem, unit: string): number {
+  return unit === i.unit ? i.price : (i.packs.find((p) => p.unit === unit)?.price ?? i.price)
+}
+
+function add(i: CatalogueItem) {
+  const unit = unitChoice.value[i.public_id] ?? i.unit
+  cart.value = addLine(cart.value, i, unit, priceFor(i, unit))
+}
+
+function orderPlaced() {
+  cart.value = [] // nama dan nomor tidak pernah disimpan; keranjang dikosongkan setelah tercatat
+}
+
+watch(cart, (c) => saveCart(c), { deep: true })
 
 async function load(append = false) {
   const mine = ++seq
@@ -102,10 +124,22 @@ onBeforeUnmount(() => clearTimeout(debounce))
           <li v-for="p in i.packs" :key="`${p.unit}-${p.factor}`" class="muted small">{{ p.unit }} isi {{ p.factor }} · {{ formatRupiah(p.price) }}</li>
         </ul>
         <span class="status" :class="i.available ? 'ok' : 'out'">{{ i.available ? 'Tersedia' : 'Habis' }}</span>
+        <div v-if="ordersOpen && i.available" class="buy">
+          <select v-if="i.packs.length" v-model="unitChoice[i.public_id]" :aria-label="`Satuan ${i.name}`">
+            <option :value="undefined">{{ i.unit }}</option>
+            <option v-for="p in i.packs" :key="p.unit ?? p.factor" :value="p.unit ?? ''">{{ p.unit }} (isi {{ p.factor }})</option>
+          </select>
+          <button class="pill add" :aria-label="`Tambah ${i.name} ke keranjang`" @click="add(i)">Tambah</button>
+        </div>
       </li>
     </ul>
 
     <button v-if="hasMore" class="pill wide" :disabled="loading" @click="more">{{ loading ? 'Memuat…' : 'Muat lebih banyak' }}</button>
+
+    <button v-if="ordersOpen || cart.length" class="cart-bar pill wide" @click="showCart = true">
+      Keranjang · {{ cartCount(cart) }} · {{ formatRupiah(cartTotal(cart)) }}
+    </button>
+    <OrderSheet v-if="showCart" v-model:lines="cart" @placed="orderPlaced" @close="showCart = false" />
   </div>
 </template>
 
@@ -130,5 +164,9 @@ p { margin: 0; }
 .status.ok { background: #e8f6ee; color: var(--ok); }
 .status.out { background: var(--bg); color: var(--muted); }
 .error { color: var(--danger); }
+.buy { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.buy select { border: 1px solid var(--line); border-radius: 12px; min-height: 40px; padding: 0 8px; background: var(--bg); max-width: 100%; }
+.add { min-height: 40px; padding: 0 16px; }
+.cart-bar { position: sticky; bottom: 12px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); }
 @media (min-width: 640px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 </style>

@@ -104,7 +104,7 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 ## Fase 5: Katalog online dan pesanan
 
 - [x] 5.1 Halaman katalog publik (tanpa angka stok, biaya, data pelanggan), pembatasan laju.
-- [ ] 5.2 Keranjang pelanggan dan pesan `wa.me` yang sudah tersusun; pesanan masuk kotak masuk Owner.
+- [x] 5.2 Keranjang pelanggan dan pesan `wa.me` yang sudah tersusun; pesanan masuk kotak masuk Owner.
 - [ ] 5.3 Status pesanan, reservasi stok saat konfirmasi, lepas saat batal/kedaluwarsa.
 - [ ] 5.4 Slot ambil, zona antar dan ongkos; pesanan jadi penjualan dengan satu ketukan.
 
@@ -506,6 +506,27 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   lalu terbukti gagal.
   BELUM ADA: keranjang dan pesan WhatsApp (5.2), halaman detail produk, unggah foto (hanya URL https yang diketik Owner), layar Owner untuk memilih barang publik dan
   mengisi deskripsi/foto (hanya API), pencarian berperingkat, SEO/pratinjau tautan, penyajian `/katalog` oleh peladen produksi (docs/deploy.md).
+- 5.2: `cd backend && php artisan test` -> 532 lulus, 4584 asersi; `cd frontend && npm test && npm run build` -> 465 lulus (3 putaran berturut-turut), build hijau. Alur: pelanggan
+  menyusun keranjang di `/katalog`, menekan Kirim, pesanan TERCATAT di server (kotak masuk Owner), lalu halaman memberi tautan `wa.me` berisi kode pesanan; bukan sekadar membuka WhatsApp
+  tanpa catatan. SERVER: `POST /api/public/orders` (tanpa login) mati bawaan (`orders_enabled`, terpisah dari `catalogue_enabled`; keduanya harus hidup; mati = 404). Klien hanya
+  mengirim barang (public_id), satuan, dan jumlah; HARGA SELALU dihitung ulang server (satuan dasar atau kemasan; kemasan tanpa harga sendiri = faktor x harga satuan), disalin ke baris
+  pesanan (harga berubah kemudian tidak mengubah pesanan), baris kembar digabung. Hanya barang publik, aktif, dan tersedia; satu baris buruk menolak seluruh pesanan dan menyebut barangnya.
+  Jumlah 1-999 bulat, 1-30 baris, satuan harus dikenal. Kontak: nama (maks 100, karakter kontrol dibuang), nomor Indonesia dinormalkan ke 62..., catatan maks 200, persetujuan data
+  pribadi WAJIB (`consented_at` tercatat). Pengamanan permukaan tulis publik: batas 5 pesanan/jam per IP (429 + Retry-After; `CATALOGUE_ORDERS_PER_HOUR`), 3 pesanan/jam per nomor telepon
+  dari alamat mana pun, honeypot (`website` harus kosong), kotak masuk berhenti menerima (503) bila >= 100 pesanan `new` menunggu (`CATALOGUE_MAX_OPEN_ORDERS`), `client_id` idempoten
+  (kirim ulang = pesanan sama, 200). Kode pesanan `PSN-{yymmdd}-{4 huruf/angka tanpa yang membingungkan}`. Respons ke pelanggan hanya kode, total, baris, tautan wa.me, penanda duplikat
+  (tanpa biaya, stok, id internal, nama/nomor). Tautan wa.me disusun server dari nomor toko dan pesanan yang sudah tercatat (tanpa nomor toko: pesanan tetap tercatat, tanpa tautan).
+  Stok TIDAK berubah (reservasi di 5.3). Log audit `order.created` tanpa data pribadi. Katalog publik kini memberi `shop.orders_open`. Kotak masuk: `GET /api/orders` (+ `status`, ringkasan
+  per status) dan `GET /api/orders/{id}` (kontak, catatan, baris, tautan wa.me ke pelanggan) hanya Owner/Manager. KLIEN: keranjang di halaman katalog (hanya bila pemesanan dibuka; tombol
+  Tambah tak ada untuk barang habis; pilih satuan/kemasan), disimpan di perangkat TANPA nama dan nomor dan divalidasi ketat saat dibaca (16 bentuk rusak/berbahaya diuji), formulir
+  (nama, nomor, catatan, persetujuan, honeypot tersembunyi dan tak bisa difokuskan), `credentials: omit` dan tanpa harga pada kiriman, id percobaan dipakai ulang saat mengulang dan
+  diganti bila isi berubah, kode pesanan dan total dari server, tautan WhatsApp hanya bila wa.me; lembar "Pesanan" untuk Owner/Manager di aplikasi kasir (daftar, rincian, catatan,
+  tautan ke pelanggan tervalidasi, teks pelanggan ditampilkan sebagai teks). Uji mutasi server (19): pemesanan tak bisa dimatikan, katalog mati tetapi pesanan jalan, persetujuan tak wajib,
+  honeypot dibuang, batas per nomor/kotak masuk/IP dibuang, barang non-publik/habis bisa dipesan, harga paket hilang, baris tak digabung, nomor tak dinormalkan, data pribadi di log audit
+  atau respons, stok berkurang saat memesan, pesan tanpa kode, kotak masuk terbuka untuk kasir -> semua gagal kecuali dua yang setara (idempotensi ditopang indeks unik; mutasi kosong), dan
+  harga kemasan tanpa harga sendiri yang awalnya lolos lalu ditambah tesnya. Klien (19): 17 gagal; 1 skrip salah pola, 1 setara (v-if dan href sama-sama divalidasi).
+  BELUM ADA: status pesanan dan reservasi stok (5.3), pelanggan melihat status pesanannya, notifikasi ke Owner (hanya kotak masuk yang dibuka manual), pembatalan oleh pelanggan, pembayaran
+  online, CAPTCHA (sengaja tidak dipakai), unggah foto.
 
 ## Utang pengujian (BELUM TERBUKTI; harus dilunasi sebelum produksi)
 
@@ -707,6 +728,15 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
   bisa menyajikan cangkang aplikasi lama dari cache; belum dicoba di peramban/ponsel nyata (bagian U2).
 - U93. Tampilan kartu (dua kolom, chip, foto) belum dilihat di perangkat nyata dan belum diperiksa aksesibilitasnya (kontras chip Habis, pembaca layar).
 
+**Dari 5.2**
+- U94. Ini permukaan TULIS pertama yang terbuka ke internet: pesanan palsu/spam tetap bisa memenuhi kotak masuk sampai batas 100 (lalu toko berhenti menerima pesanan asli, 503). Honeypot dan
+  batas laju menahan robot sederhana, bukan penyerang yang memakai banyak IP dan nomor. Tidak ada CAPTCHA; belum ada cara Owner menghapus/menandai spam selain membatalkan (5.3).
+- U95. Nama dan nomor telepon pelanggan (data pribadi) disimpan di server tanpa kebijakan penyimpanan/penghapusan; tidak ada jalur menghapus pesanan lama (pertanyaan 39 dan 61).
+- U96. Owner tidak diberi tahu pesanan baru (tanpa notifikasi); ia harus membuka lembar Pesanan. Pesanan bisa terlewat berjam-jam.
+- U97. Tautan wa.me berisi nama pelanggan dan rincian pesanan; panjang URL dan karakter khusus pada ponsel/WhatsApp berbeda belum dicoba (bagian U2/U77).
+- U98. Total yang dilihat pelanggan di keranjang adalah perkiraan dari harga saat ditambahkan; bila harga berubah, total akhir dari server bisa berbeda (ditampilkan setelah dikirim, bukan sebelum).
+- U99. Batas per IP bergantung pada pembacaan IP yang benar di belakang proxy (U87) dan penyimpanan cache bersama (U88).
+
 ## Pertanyaan terbuka
 
 1. Pencatatan "perangkat terdaftar": apakah kasir boleh masuk dari perangkat mana pun dengan PIN, atau hanya perangkat
@@ -795,3 +825,7 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 58. Barang tampil di katalog hanya bila Owner memilihnya satu per satu. Perlu pilihan massal (mis. semua barang aktif per kategori)?
 59. Foto sekarang hanya URL https yang diketik Owner. Perlu unggah foto ke server (butuh batas ukuran/jenis dan tempat penyimpanan)?
 60. Pelanggan melihat harga eceran dan harga kemasan saja. Apakah harga bertingkat (grosir) sebaiknya tetap disembunyikan dari publik?
+61. Pesanan lama menyimpan nama dan nomor pelanggan. Berapa lama disimpan, dan apakah Owner perlu tombol hapus/anonimkan setelah pesanan selesai?
+62. Batas 5 pesanan per jam per IP dan 3 per jam per nomor, serta kotak masuk berhenti di 100 pesanan baru. Angka ini cukup untuk toko Anda, atau terlalu ketat/longgar?
+63. Pesanan hanya diterima untuk barang yang tampil "Tersedia". Apakah toko mau menerima pesanan untuk barang habis (pra-pesan)?
+64. Owner perlu notifikasi pesanan baru (mis. pesan WhatsApp ke nomor Owner, atau lencana di aplikasi)? Sekarang harus membuka lembar Pesanan.

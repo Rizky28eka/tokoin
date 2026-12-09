@@ -83,6 +83,8 @@ class PublicCatalogueController extends Controller
             'shop' => [
                 'name' => $settings['shop_name'] ?? 'Toko', 'logo_url' => $settings['logo_url'] ?? null,
                 'primary_color' => $settings['primary_color'] ?? null, 'whatsapp_number' => $settings['whatsapp_number'] ?? null,
+                // apakah pelanggan boleh memesan (kotak pesanan dibuka Owner terpisah dari katalog)
+                'orders_open' => (bool) ($settings['orders_enabled'] ?? false),
             ],
             'categories' => Category::whereIn('id', $visible()->whereNotNull('category_id')->select('category_id'))->orderBy('name')->get(['id', 'name'])
                 ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name])->all(),

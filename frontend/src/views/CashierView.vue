@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import CartPanel from '../components/CartPanel.vue'
 import DebtSheet from '../components/DebtSheet.vue'
 import HistorySheet from '../components/HistorySheet.vue'
+import OrdersSheet from '../components/OrdersSheet.vue'
 import PaymentSheet, { type PaymentContext } from '../components/PaymentSheet.vue'
 import ReceivablesSheet from '../components/ReceivablesSheet.vue'
 import ReceiptSheet from '../components/ReceiptSheet.vue'
@@ -56,6 +57,7 @@ const showShift = ref(false)
 const showReturn = ref(false)
 const showDebt = ref(false)
 const showReceivables = ref(false)
+const showOrders = ref(false)
 // piutang seluruh toko hanya untuk Owner/Manager (server juga menolak peran lain)
 const canSeeReceivables = computed(() => ['owner', 'manager'].includes(props.session.user.role))
 const voiding = ref<SaleRecord | null>(null)
@@ -251,6 +253,7 @@ onBeforeUnmount(() => {
           <button class="chip" @click="showReturn = true">Retur</button>
           <button v-if="customers.length" class="chip" @click="showDebt = true">Bayar utang</button>
           <button v-if="canSeeReceivables" class="chip" @click="showReceivables = true">Piutang</button>
+          <button v-if="canSeeReceivables" class="chip" @click="showOrders = true">Pesanan</button>
           <button class="chip" @click="showShift = true">{{ shift ? 'Shift' : 'Buka shift' }}</button>
           <button class="chip" @click="showHistory = true">Riwayat</button>
           <button v-if="cart.held.length" class="chip" @click="showHeld = !showHeld">Ditahan ({{ cart.held.length }})</button>
@@ -320,6 +323,7 @@ onBeforeUnmount(() => {
       @confirm="checkout"
       @close="paying = false"
     />
+    <OrdersSheet v-if="showOrders" :online="online" @close="showOrders = false" />
     <ReceivablesSheet v-if="showReceivables" :online="online" @close="showReceivables = false" />
     <DebtSheet v-if="showDebt" :customers="customers" :online="online" @paid="debtPaid" @close="showDebt = false" />
     <ShiftSheet

@@ -17,6 +17,7 @@ let calls: string[] = []
 let handler: (url: string) => Response | Promise<Response>
 
 beforeEach(() => {
+  localStorage.clear()
   calls = []
   document.body.innerHTML = ''
   vi.useFakeTimers()
@@ -193,5 +194,181 @@ describe('CatalogueView', () => {
     expect(w.find('.card strong').text()).toBe('<img src=x onerror=alert(1)>')
     expect(w.find('.card script').exists()).toBe(false)
     expect(w.findAll('.card img')).toHaveLength(0)
+  })
+})
+
+describe('CatalogueView: keranjang dan pesanan', () => {
+  const open = (items: ReturnType<typeof item>[], extra: Record<string, unknown> = {}) => ({
+    ...page(items, extra), shop: { name: 'Toko Bu Tini', logo_url: null, primary_color: '#1f2937', whatsapp_number: '628111222333', orders_open: true },
+  })
+  const fill = async (w: Awaited<ReturnType<typeof mountView>>, name = 'Bu Sari', phone = '081234567890') => {
+    await w.find('input[aria-label="Nama"]').setValue(name)
+    await w.find('input[aria-label="Nomor WhatsApp"]').setValue(phone)
+    await w.find('input[type="checkbox"]').setValue(true)
+  }
+  let orderCalls: Record<string, unknown>[] = []
+  let orderHandler: () => Response | Promise<Response>
+  beforeEach(() => {
+    orderCalls = []
+    orderHandler = () => json({ code: 'PSN-261209-K7QD', total: 7000, lines: [{ name: 'Barang 1', unit: 'pcs', qty: 2, unit_price: 3500, line_total: 7000 }], whatsapp_url: 'https://wa.me/628111222333?text=Halo', duplicate: false }, 201)
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === '/api/public/orders') {
+        orderCalls.push(JSON.parse(init!.body as string))
+        return orderHandler()
+      }
+      calls.push(url)
+      return handler(url)
+    }))
+  })
+
+  it('tombol tambah dan keranjang hanya ada bila pemesanan dibuka toko', async () => {
+    handler = () => json(page([item(1)]))
+    const closed = await mountView()
+    expect(closed.find('button[aria-label^="Tambah"]').exists()).toBe(false)
+    expect(closed.find('.cart-bar').exists()).toBe(false)
+
+    handler = () => json(open([item(1), item(2, { available: false })]))
+    const opened = await mountView()
+    expect(opened.findAll('button[aria-label^="Tambah"]')).toHaveLength(1) // barang habis tidak bisa dipesan
+    expect(opened.find('.cart-bar').exists()).toBe(true)
+  })
+
+  it('menambah barang memperbarui keranjang, perkiraan total, dan tersimpan di perangkat', async () => {
+    handler = () => json(open([item(1)]))
+    const w = await mountView()
+
+    await w.find('button[aria-label="Tambah Barang 1 ke keranjang"]').trigger('click')
+    await w.find('button[aria-label="Tambah Barang 1 ke keranjang"]').trigger('click')
+    await flushPromises()
+
+    expect(w.find('.cart-bar').text()).toContain('Keranjang · 2 · Rp 7.000')
+    expect(JSON.parse(localStorage.getItem('tokoin.catalogue.cart.v1')!)).toEqual([{ publicId: 'pub000000001', name: 'Barang 1', unit: 'pcs', unitPrice: 3500, qty: 2 }])
+  })
+
+  it('kemasan dipilih lewat satuan: harga dan satuan kemasan yang masuk keranjang', async () => {
+    handler = () => json(open([item(1, { packs: [{ unit: 'karton', factor: 40, price: 130000 }] })]))
+    const w = await mountView()
+
+    await w.find('select[aria-label="Satuan Barang 1"]').setValue('karton')
+    await w.find('button[aria-label="Tambah Barang 1 ke keranjang"]').trigger('click')
+    await flushPromises()
+
+    expect(w.find('.cart-bar').text()).toContain('Rp 130.000')
+    expect(JSON.parse(localStorage.getItem('tokoin.catalogue.cart.v1')!)[0]).toMatchObject({ unit: 'karton', unitPrice: 130000 })
+  })
+
+  it('keranjang yang tersimpan dipulihkan saat halaman dibuka lagi', async () => {
+    localStorage.setItem('tokoin.catalogue.cart.v1', JSON.stringify([{ publicId: 'pub000000001', name: 'Barang 1', unit: 'pcs', unitPrice: 3500, qty: 3 }]))
+    handler = () => json(open([item(1)]))
+    const w = await mountView()
+    expect(w.find('.cart-bar').text()).toContain('Keranjang · 3 · Rp 10.500')
+  })
+
+  it('mengirim pesanan: hanya barang/satuan/jumlah dan isian, lalu menampilkan kode, total server, dan tautan WhatsApp; keranjang kosong dan data pribadi tidak disimpan', async () => {
+    handler = () => json(open([item(1)]))
+    const w = await mountView()
+    await w.find('button[aria-label="Tambah Barang 1 ke keranjang"]').trigger('click')
+    await w.find('button[aria-label="Tambah Barang 1 ke keranjang"]').trigger('click')
+    await w.find('.cart-bar').trigger('click')
+    await fill(w)
+    await w.find('form.form').trigger('submit')
+    await flushPromises()
+
+    expect(orderCalls).toHaveLength(1)
+    expect(orderCalls[0]).toMatchObject({ name: 'Bu Sari', phone: '081234567890', consent: true, website: '', lines: [{ public_id: 'pub000000001', unit: 'pcs', qty: 2 }] })
+    expect(JSON.stringify(orderCalls[0])).not.toContain('price')
+    expect(w.find('[aria-label="Kode pesanan"]').text()).toBe('PSN-261209-K7QD')
+    expect(w.find('[aria-label="Isi pesanan"]').text()).toContain('Rp 7.000')
+    const link = w.find('a[href^="https://wa.me/628111222333"]')
+    expect(link.exists()).toBe(true)
+    expect(link.attributes('rel')).toContain('noopener')
+    expect(localStorage.getItem('tokoin.catalogue.cart.v1')).toBeNull()
+    expect(JSON.stringify(Object.entries(localStorage))).not.toContain('Bu Sari')
+    expect(JSON.stringify(Object.entries(localStorage))).not.toContain('0812345')
+  })
+
+  it('tautan WhatsApp yang bukan wa.me dari server tidak dijadikan link', async () => {
+    handler = () => json(open([item(1)]))
+    orderHandler = () => json({ code: 'PSN-X', total: 3500, lines: [], whatsapp_url: 'https://evil.example/628111222333', duplicate: false }, 201)
+    const w = await mountView()
+    await w.find('button[aria-label="Tambah Barang 1 ke keranjang"]').trigger('click')
+    await w.find('.cart-bar').trigger('click')
+    await fill(w)
+    await w.find('form.form').trigger('submit')
+    await flushPromises()
+
+    expect(w.find('[aria-label="Kode pesanan"]').exists()).toBe(true)
+    expect(w.findAll('a').some((a) => (a.attributes('href') ?? '').includes('evil'))).toBe(false)
+    expect(w.text()).toContain('Toko akan menghubungi Anda')
+  })
+
+  it('isian kurang: pesan jelas dan tidak ada permintaan ke server', async () => {
+    handler = () => json(open([item(1)]))
+    const w = await mountView()
+    await w.find('button[aria-label="Tambah Barang 1 ke keranjang"]').trigger('click')
+    await w.find('.cart-bar').trigger('click')
+
+    await w.find('form.form').trigger('submit')
+    await flushPromises()
+    expect(w.find('[role="alert"]').text()).toContain('nama')
+
+    await w.find('input[aria-label="Nama"]').setValue('Bu Sari')
+    await w.find('input[aria-label="Nomor WhatsApp"]').setValue('081234567890')
+    await w.find('form.form').trigger('submit')
+    await flushPromises()
+    expect(w.find('[role="alert"]').text()).toContain('persetujuan')
+    expect(orderCalls).toHaveLength(0)
+  })
+
+  it('kolom jebakan (honeypot) tidak terlihat dan tidak bisa difokuskan, tetapi ikut terkirim bila terisi', async () => {
+    handler = () => json(open([item(1)]))
+    const w = await mountView()
+    await w.find('button[aria-label="Tambah Barang 1 ke keranjang"]').trigger('click')
+    await w.find('.cart-bar').trigger('click')
+
+    const trap = w.find('input[name="website"]')
+    expect(trap.attributes('tabindex')).toBe('-1')
+    expect(trap.attributes('aria-hidden')).toBe('true')
+    await fill(w)
+    await trap.setValue('http://spam.example')
+    await w.find('form.form').trigger('submit')
+    await flushPromises()
+    expect(orderCalls[0].website).toBe('http://spam.example')
+  })
+
+  it('galat server ditampilkan, keranjang tetap utuh, dan percobaan ulang memakai id yang sama; mengubah isi memakai id baru', async () => {
+    handler = () => json(open([item(1)]))
+    orderHandler = () => json({ message: 'Barang 1: sedang habis.' }, 422)
+    const w = await mountView()
+    await w.find('button[aria-label="Tambah Barang 1 ke keranjang"]').trigger('click')
+    await w.find('.cart-bar').trigger('click')
+    await fill(w)
+    await w.find('form.form').trigger('submit')
+    await flushPromises()
+    expect(w.find('[role="alert"]').text()).toContain('sedang habis')
+    expect(localStorage.getItem('tokoin.catalogue.cart.v1')).not.toBeNull()
+
+    await w.find('form.form').trigger('submit')
+    await flushPromises()
+    expect(orderCalls[1].client_id).toBe(orderCalls[0].client_id)
+
+    await w.find('button[aria-label="Tambah Barang 1"]').trigger('click')
+    await flushPromises()
+    await w.find('form.form').trigger('submit')
+    await flushPromises()
+    expect(orderCalls[2].client_id).not.toBe(orderCalls[0].client_id)
+  })
+
+  it('mengurangi sampai nol menghapus baris dan mengosongkan keranjang', async () => {
+    handler = () => json(open([item(1)]))
+    const w = await mountView()
+    await w.find('button[aria-label="Tambah Barang 1 ke keranjang"]').trigger('click')
+    await w.find('.cart-bar').trigger('click')
+
+    await w.find('button[aria-label="Kurangi Barang 1"]').trigger('click')
+    await flushPromises()
+
+    expect(w.text()).toContain('Keranjang masih kosong')
+    expect(localStorage.getItem('tokoin.catalogue.cart.v1')).toBeNull()
   })
 })

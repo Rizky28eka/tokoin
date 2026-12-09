@@ -125,7 +125,7 @@ class PublicCatalogueTest extends TestCase
         $body = $r->getContent();
 
         $this->assertEqualsCanonicalizing(['shop', 'categories', 'items', 'page', 'per_page', 'total', 'last_page'], array_keys($r->json()));
-        $this->assertEqualsCanonicalizing(['name', 'logo_url', 'primary_color', 'whatsapp_number'], array_keys($r->json('shop')));
+        $this->assertEqualsCanonicalizing(['name', 'logo_url', 'primary_color', 'whatsapp_number', 'orders_open'], array_keys($r->json('shop')));
         $this->assertEqualsCanonicalizing(
             ['public_id', 'name', 'category', 'price', 'unit', 'packs', 'available', 'description', 'photo_url'],
             array_keys($r->json('items.0')),
@@ -136,6 +136,17 @@ class PublicCatalogueTest extends TestCase
             $this->assertStringNotContainsString($secret, $body, "bocor: $secret");
         }
         $this->assertSame('628123456789', $r->json('shop.whatsapp_number'));
+        $this->assertFalse($r->json('shop.orders_open'), 'pemesanan mati bawaan');
+    }
+
+    public function test_the_page_is_told_whether_ordering_is_open(): void
+    {
+        $this->item('Mie');
+        $this->assertFalse($this->catalogue()->json('shop.orders_open'));
+
+        Setting::updateOrCreate(['key' => 'orders_enabled'], ['value' => true]);
+
+        $this->assertTrue($this->catalogue()->json('shop.orders_open'));
     }
 
     public function test_availability_is_a_yes_or_no_and_never_a_number(): void

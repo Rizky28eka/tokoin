@@ -23,7 +23,7 @@ export interface CatalogueItem {
 }
 
 export interface Catalogue {
-  shop: { name: string; logo_url: string | null; primary_color: string | null; whatsapp_number: string | null }
+  shop: { name: string; logo_url: string | null; primary_color: string | null; whatsapp_number: string | null; orders_open?: boolean }
   categories: { id: number; name: string }[]
   items: CatalogueItem[]
   page: number

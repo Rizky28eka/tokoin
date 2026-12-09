@@ -36,6 +36,13 @@ const row = (id: number, name: string, over: Record<string, unknown> = {}) => ({
 let RECEIVABLES: ReturnType<typeof row>[] = []
 const remindCalls: string[] = []
 
+/** kotak masuk pesanan dari katalog publik */
+const INBOX = [
+  { id: 2, code: 'PSN-261209-K7QD', status: 'new', customer_name: 'Bu Sari', customer_phone: '6281234567890', total: 7000, lines: 1, created_at: '2026-12-09T03:05:00+00:00' },
+  { id: 1, code: 'PSN-261209-AAAA', status: 'done', customer_name: 'Pak Budi', customer_phone: '6281234567891', total: 5000, lines: 2, created_at: '2026-12-09T02:00:00+00:00' },
+]
+let orderWa = 'https://wa.me/6281234567890?text=Halo'
+
 /** perilaku server untuk pembayaran utang */
 let payMode: 'ok' | 'no-shift' | 'offline' = 'ok'
 const payCalls: { url: string; body: Record<string, unknown> }[] = []
@@ -60,6 +67,12 @@ function fakeServer(sync: 'ack' | 'offline' | 'reject' = 'offline', settingsExtr
       const ops = JSON.parse(init!.body as string).operations as { id: string }[]
       const results = ops.map((o) => (sync === 'ack' ? { id: o.id, status: 'acknowledged' } : { id: o.id, status: 'rejected', errors: ['Total tidak sama'] }))
       return new Response(JSON.stringify({ results }), { status: 200 })
+    }
+    if (url === '/api/orders') return new Response(JSON.stringify({ data: INBOX, summary: { new: 1, done: 1 } }), { status: 200 })
+    const orderDetail = url.match(/^\/api\/orders\/(\d+)$/)
+    if (orderDetail) {
+      const o = INBOX.find((x) => x.id === Number(orderDetail[1]))!
+      return new Response(JSON.stringify({ ...o, note: 'tolong sore ya', lines: [{ name: 'Mie Goreng', unit: 'pcs', qty: 2, unit_price: 3500, line_total: 7000 }], customer_whatsapp_url: orderWa }), { status: 200 })
     }
     if (url.startsWith('/api/receivables')) {
       return new Response(JSON.stringify({
@@ -154,6 +167,7 @@ const cartText = (w: Awaited<ReturnType<typeof open>>) => w.find('.cart').text()
 beforeEach(() => {
   CUSTOMERS = []
   roleForTest = 'cashier'
+  orderWa = 'https://wa.me/6281234567890?text=Halo'
   RECEIVABLES = []
   remindCalls.length = 0
   payMode = 'ok'
@@ -1315,6 +1329,86 @@ describe('CashierView: piutang', () => {
       await click(gone, 'Piutang')
       expect(gone.find('[aria-label="Piutang"]').text()).toContain('Butuh sinyal')
       expect(gone.find('[aria-label="Umur piutang"]').exists()).toBe(false)
+      w.unmount()
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+})
+
+describe('CashierView: pesanan masuk', () => {
+  type Wrapper = Awaited<ReturnType<typeof open>>
+  const click = async (w: Wrapper, label: string) => {
+    await w.findAll('button').find((b) => b.text() === label)!.trigger('click')
+    await settle()
+  }
+
+  it('hanya Owner dan Manager melihat tombol Pesanan', async () => {
+    expect((await open()).findAll('button').some((b) => b.text() === 'Pesanan')).toBe(false)
+    roleForTest = 'owner'
+    expect((await open()).findAll('button').some((b) => b.text() === 'Pesanan')).toBe(true)
+    roleForTest = 'manager'
+    expect((await open()).findAll('button').some((b) => b.text() === 'Pesanan')).toBe(true)
+  })
+
+  it('menampilkan daftar pesanan dengan jumlah yang baru, lalu rincian, catatan, dan tautan WhatsApp ke pelanggan', async () => {
+    roleForTest = 'owner'
+    const w = await open()
+    await click(w, 'Pesanan')
+    await vi.waitFor(() => expect(w.find('[aria-label="Daftar pesanan"]').exists()).toBe(true))
+
+    expect(w.find('[aria-label="Pesanan masuk"]').text()).toContain('1 pesanan baru')
+    const rows = w.findAll('[aria-label="Daftar pesanan"] .row')
+    expect(rows[0].text()).toContain('PSN-261209-K7QD')
+    expect(rows[0].text()).toContain('Bu Sari')
+    expect(rows[0].text()).toContain('Baru')
+    expect(rows[1].text()).toContain('Selesai')
+
+    await rows[0].trigger('click')
+    await vi.waitFor(() => expect(w.find('[aria-label="Isi pesanan"]').exists()).toBe(true))
+    expect(w.find('[aria-label="Isi pesanan"]').text()).toContain('2 x Mie Goreng')
+    expect(w.find('[aria-label="Pesanan masuk"]').text()).toContain('tolong sore ya')
+    expect(w.find('[aria-label="Pesanan masuk"]').text()).toContain('6281234567890')
+    const link = w.find('a[href^="https://wa.me/6281234567890"]')
+    expect(link.exists()).toBe(true)
+    expect(link.attributes('rel')).toContain('noopener')
+  })
+
+  it('tautan pelanggan yang bukan wa.me tidak pernah dijadikan link', async () => {
+    roleForTest = 'owner'
+    orderWa = 'javascript:alert(1)'
+    const w = await open()
+    await click(w, 'Pesanan')
+    await vi.waitFor(() => expect(w.find('[aria-label="Daftar pesanan"]').exists()).toBe(true))
+    await w.findAll('[aria-label="Daftar pesanan"] .row')[0].trigger('click')
+    await vi.waitFor(() => expect(w.find('[aria-label="Isi pesanan"]').exists()).toBe(true))
+
+    expect(w.findAll('a').some((a) => (a.attributes('href') ?? '').startsWith('javascript'))).toBe(false)
+    expect(w.find('[aria-label="Pesanan masuk"] a').exists()).toBe(false)
+  })
+
+  it('teks pesanan dari pelanggan (nama, catatan) ditampilkan sebagai teks, bukan HTML', async () => {
+    roleForTest = 'owner'
+    INBOX[0].customer_name = '<img src=x onerror=alert(1)>'
+    try {
+      const w = await open()
+      await click(w, 'Pesanan')
+      await vi.waitFor(() => expect(w.find('[aria-label="Daftar pesanan"]').exists()).toBe(true))
+      expect(w.find('[aria-label="Daftar pesanan"]').text()).toContain('<img src=x onerror=alert(1)>')
+      expect(w.find('[aria-label="Daftar pesanan"] img').exists()).toBe(false)
+    } finally {
+      INBOX[0].customer_name = 'Bu Sari'
+    }
+  })
+
+  it('tanpa sinyal: tidak dimuat dan alasannya jelas', async () => {
+    roleForTest = 'owner'
+    const w = await open()
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    try {
+      const gone = await open()
+      await click(gone, 'Pesanan')
+      expect(gone.find('[aria-label="Pesanan masuk"]').text()).toContain('Butuh sinyal')
       w.unmount()
     } finally {
       vi.restoreAllMocks()
