@@ -29,7 +29,9 @@ class Ledger
 
     public const OPENING = 'opening';       // lawan piutang untuk saldo awal dari catatan lama
 
-    private const ACCOUNTS = [self::RECEIVABLE, self::SALES, self::CASH, self::WRITE_OFF, self::OPENING];
+    public const QRIS = 'qris';             // lawan piutang saat pembayaran diterima lewat QRIS (tidak masuk laci)
+
+    private const ACCOUNTS = [self::RECEIVABLE, self::SALES, self::CASH, self::WRITE_OFF, self::OPENING, self::QRIS];
 
     /**
      * @param  list<array{account: string, customer_id?: int|null, debit?: int, credit?: int}>  $lines
@@ -37,14 +39,14 @@ class Ledger
      *
      * @throws InvalidArgumentException transaksi tidak seimbang atau bentuknya salah (tidak ada yang ditulis)
      */
-    public static function post(string $type, string $ref, array $lines, CarbonInterface $at, ?int $userId = null, ?string $note = null, ?string $dueDate = null): bool
+    public static function post(string $type, string $ref, array $lines, CarbonInterface $at, ?int $userId = null, ?string $note = null, ?string $dueDate = null, ?int $shiftId = null, ?string $method = null): bool
     {
         self::validate($lines);
 
-        return DB::transaction(function () use ($type, $ref, $lines, $at, $userId, $note, $dueDate) {
+        return DB::transaction(function () use ($type, $ref, $lines, $at, $userId, $note, $dueDate, $shiftId, $method) {
             try {
                 $tx = DB::transaction(fn () => LedgerTransaction::create([
-                    'type' => $type, 'ref' => $ref, 'occurred_at' => $at, 'due_date' => $dueDate, 'user_id' => $userId, 'note' => $note,
+                    'type' => $type, 'ref' => $ref, 'occurred_at' => $at, 'due_date' => $dueDate, 'user_id' => $userId, 'shift_id' => $shiftId, 'method' => $method, 'note' => $note,
                 ])); // savepoint: pelanggaran unik tidak boleh membatalkan transaksi pemanggil
             } catch (UniqueConstraintViolationException) {
                 return false;
@@ -91,6 +93,41 @@ class Ledger
         return self::pair('payment', $ref, $customerId, $amount, self::CASH, false, $at, $userId, $note);
     }
 
+    /**
+     * Pembayaran utang dari pelanggan lewat tunai (masuk laci shift penerima) atau QRIS. Bila melebihi utang, saldo menjadi negatif
+     * (kredit toko); pemanggil yang memutuskan apakah itu boleh.
+     */
+    public static function receivePayment(int $customerId, int $amount, string $ref, CarbonInterface $at, string $method, ?int $shiftId, ?int $userId = null, ?string $note = null): bool
+    {
+        if (! in_array($method, ['cash', 'qris'], true)) {
+            throw new InvalidArgumentException('Metode pembayaran harus cash atau qris.');
+        }
+        if ($method === 'cash' && $shiftId === null) {
+            throw new InvalidArgumentException('Pembayaran tunai harus masuk ke sebuah shift.');
+        }
+
+        return self::pair('payment', $ref, $customerId, $amount, $method === 'cash' ? self::CASH : self::QRIS, false, $at, $userId, $note, null, $shiftId, $method);
+    }
+
+    /**
+     * Mengembalikan kredit toko ke pelanggan secara tunai (uang keluar dari laci shift). Hanya sebesar kredit yang ada:
+     * saldo pelanggan tidak boleh berbalik menjadi utang karena pengembalian.
+     */
+    public static function refundCredit(int $customerId, int $amount, string $ref, CarbonInterface $at, ?int $shiftId = null, ?int $userId = null, ?string $note = null): bool
+    {
+        return DB::transaction(function () use ($customerId, $amount, $ref, $at, $shiftId, $userId, $note) {
+            $credit = max(0, -(int) Customer::whereKey($customerId)->lockForUpdate()->value('balance'));
+            if (LedgerTransaction::where('type', 'credit_refund')->where('ref', $ref)->exists()) {
+                return false;
+            }
+            if ($amount > $credit) {
+                throw new InvalidArgumentException("Kredit toko hanya Rp {$credit}; tidak bisa dikembalikan Rp {$amount}.");
+            }
+
+            return self::pair('credit_refund', $ref, $customerId, $amount, self::CASH, true, $at, $userId, $note, null, $shiftId, 'cash');
+        });
+    }
+
     /** Penghapusan piutang: utang berkurang tanpa uang masuk. */
     public static function writeOff(int $customerId, int $amount, string $ref, CarbonInterface $at, ?int $userId = null, ?string $note = null): bool
     {
@@ -106,7 +143,8 @@ class Ledger
     /**
      * Utang yang masih terbuka, per transaksi penyebabnya, setelah SEMUA kredit (pembayaran, penghapusan, retur) dialokasikan ke utang
      * tertua lebih dulu (menurut jatuh tempo, lalu urutan). Utang yang dibatalkan (void) tidak dihitung dan kreditnya tidak ikut dialokasikan.
-     * Dihitung, bukan disimpan; penyimpanan alokasi per pembayaran ada di tugas 4.3.
+     * Dihitung dari buku besar, TIDAK disimpan: satu sumber kebenaran, sehingga utang bertanggal lebih awal yang tiba terlambat tidak membuat
+     * alokasi tersimpan menyimpang. Kredit toko (pembayaran berlebih, retur) ikut menjadi kredit yang dialokasikan ke utang berikutnya.
      *
      * @return list<array{ref: string, type: string, due_date: string, open: int}>
      */
@@ -124,6 +162,11 @@ class Ledger
         foreach ($rows as $r) {
             if ($r->type === 'charge_void') {
                 continue; // membatalkan utangnya sendiri; tidak mengurangi utang lain
+            }
+            if ($r->type === 'credit_refund') {
+                $credits -= (int) $r->debit; // kredit toko yang dikembalikan tunai bukan utang baru: ia mengurangi kredit yang tersedia
+
+                continue;
             }
             if ((int) $r->debit > 0) {
                 if ($r->type === 'charge' && $voided->has($r->ref)) {
@@ -228,7 +271,7 @@ class Ledger
         return ['debit' => (int) $r->d, 'credit' => (int) $r->c];
     }
 
-    private static function pair(string $type, string $ref, int $customerId, int $amount, string $counter, bool $debitReceivable, CarbonInterface $at, ?int $userId, ?string $note, ?string $dueDate = null): bool
+    private static function pair(string $type, string $ref, int $customerId, int $amount, string $counter, bool $debitReceivable, CarbonInterface $at, ?int $userId, ?string $note, ?string $dueDate = null, ?int $shiftId = null, ?string $method = null): bool
     {
         if ($amount <= 0) {
             throw new InvalidArgumentException('Jumlah harus bilangan bulat positif.');
@@ -236,7 +279,7 @@ class Ledger
         $receivable = ['account' => self::RECEIVABLE, 'customer_id' => $customerId] + ($debitReceivable ? ['debit' => $amount] : ['credit' => $amount]);
         $other = ['account' => $counter] + ($debitReceivable ? ['credit' => $amount] : ['debit' => $amount]);
 
-        return self::post($type, $ref, [$receivable, $other], $at, $userId, $note, $dueDate);
+        return self::post($type, $ref, [$receivable, $other], $at, $userId, $note, $dueDate, $shiftId, $method);
     }
 
     /** @param list<array<string, mixed>> $lines */

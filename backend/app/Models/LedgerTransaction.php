@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use LogicException;
 
-#[Fillable(['type', 'ref', 'occurred_at', 'due_date', 'user_id', 'note'])]
+#[Fillable(['type', 'ref', 'occurred_at', 'due_date', 'user_id', 'shift_id', 'method', 'note'])]
 class LedgerTransaction extends Model
 {
     public const UPDATED_AT = null;

@@ -23,7 +23,7 @@ class CustomerController extends Controller
             ->when($data['updated_since'] ?? null, fn ($q, $v) => $q->where('updated_at', '>', Time::utc($v)))
             ->orderBy('name')->get();
 
-        return response()->json(['server_time' => now()->toIso8601String(), 'data' => $rows->map(fn (Customer $c) => $this->present($c))]);
+        return response()->json(['server_time' => now()->toIso8601String(), 'data' => $rows->map(fn (Customer $c) => self::present($c))]);
     }
 
     public function store(Request $request): JsonResponse
@@ -37,7 +37,7 @@ class CustomerController extends Controller
         $c = Customer::create($data);
         Audit::record('customer.created', $request, $c);
 
-        return response()->json($this->present($c->fresh()), 201);
+        return response()->json(self::present($c->fresh()), 201);
     }
 
     public function update(Request $request, Customer $customer): JsonResponse
@@ -68,7 +68,7 @@ class CustomerController extends Controller
             Audit::record('customer.credit_terms_changed', $request, $customer, meta: ['before' => $before, 'after' => $customer->only(['credit_limit', 'due_days'])]);
         }
 
-        return response()->json($this->present($customer->fresh()));
+        return response()->json(self::present($customer->fresh()));
     }
 
     /** Saldo awal dari catatan lama (kertas/buku): hanya Owner, hanya sekali per pelanggan. */
@@ -85,7 +85,7 @@ class CustomerController extends Controller
         }
         Audit::record('customer.opening_balance', $request, $customer, $data['note'] ?? null, ['amount' => $data['amount']]);
 
-        return response()->json($this->present($customer->fresh()), 201);
+        return response()->json(self::present($customer->fresh()), 201);
     }
 
     public function ledger(Customer $customer): JsonResponse
@@ -94,7 +94,7 @@ class CustomerController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function present(Customer $c): array
+    public static function present(Customer $c): array
     {
         $overdue = Ledger::overdue($c->id, now());
 
@@ -102,6 +102,7 @@ class CustomerController extends Controller
             'id' => $c->id, 'name' => $c->name, 'phone' => $c->phone, 'notes' => $c->notes, 'is_active' => $c->is_active,
             'balance' => (int) $c->balance, 'credit_limit' => (int) $c->credit_limit, 'due_days' => $c->due_days,
             // sisa kasbon yang masih boleh diambil tanpa persetujuan, utang lewat jatuh tempo, dan apakah kasbon baru butuh persetujuan karena menunggak
+            'store_credit' => max(0, -(int) $c->balance),
             'available' => max(0, (int) $c->credit_limit - (int) $c->balance), 'overdue' => $overdue, 'blocked' => $overdue > 0,
             // jatuh tempo terdekat: waktu berjalan tanpa mengubah baris pelanggan, jadi perangkat menilai menunggak dengan jamnya sendiri
             'oldest_due' => Ledger::oldestDue($c->id),

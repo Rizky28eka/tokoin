@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Ledger;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -59,10 +60,24 @@ class Shift extends Model
             ->where('method', 'cash')->sum('amount');
     }
 
+    /**
+     * Uang tunai dari pembayaran utang pelanggan yang diterima di shift ini, dikurangi kredit toko yang dikembalikan tunai.
+     * Dibaca dari entri akun kas buku besar; bukan `cash_movements`, sehingga hitungan rekonsiliasi shift dari perangkat tidak terpengaruh.
+     */
+    public function debtCash(): int
+    {
+        $r = LedgerEntry::query()
+            ->join('ledger_transactions as t', 't.id', '=', 'ledger_entries.ledger_transaction_id')
+            ->where('t.shift_id', $this->id)->where('ledger_entries.account', Ledger::CASH)
+            ->selectRaw('COALESCE(SUM(ledger_entries.debit), 0) AS d, COALESCE(SUM(ledger_entries.credit), 0) AS c')->first();
+
+        return (int) $r->d - (int) $r->c;
+    }
+
     /** Dihitung ulang dari data yang sudah diterima, sehingga selalu konsisten walau data tiba terlambat. */
     public function expectedCash(): int
     {
-        return $this->opening_float + $this->cashSales() + $this->cashIn() - $this->cashOut() - $this->cashRefunds();
+        return $this->opening_float + $this->cashSales() + $this->cashIn() - $this->cashOut() - $this->cashRefunds() + $this->debtCash();
     }
 
     public function variance(): ?int
