@@ -20,15 +20,31 @@ export interface MetaRow {
   value: string
 }
 
+/** Keranjang yang disimpan di perangkat (aktif atau ditahan). Baris menyimpan id barang, bukan salinan barang. */
+export interface StoredCart {
+  id: string
+  status: 'active' | 'held'
+  label: string
+  customerGroupId: number | null
+  lines: { itemId: number; unitId: number; qty: number; discount?: { type: 'percent' | 'amount'; value: number } }[]
+  updatedAt: number
+}
+
 export class TokoinDB extends Dexie {
   items!: EntityTable<LocalItem, 'id'>
   meta!: EntityTable<MetaRow, 'key'>
+  carts!: EntityTable<StoredCart, 'id'>
 
   constructor(name = 'tokoin') {
     super(name)
     this.version(1).stores({
       items: 'id, code, *barcodeIndex, nameLower, isFavorite, isActive',
       meta: 'key',
+    })
+    this.version(2).stores({
+      items: 'id, code, *barcodeIndex, nameLower, isFavorite, isActive',
+      meta: 'key',
+      carts: 'id, status, updatedAt',
     })
   }
 }
