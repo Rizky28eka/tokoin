@@ -49,7 +49,9 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 
 ## Fase 2: Pembayaran, struk, shift, retur
 
-- [ ] 2.1 `POST /api/sync` idempoten untuk penjualan (duplikat diabaikan, konflik stok ditandai, tidak ditimpa diam-diam).
+- [ ] 2.1 `POST /api/sync` idempoten untuk penjualan: duplikat diabaikan, hasil per operasi (acknowledged/duplicate/rejected),
+  server memeriksa konsistensi angka dan identitas (kasir, perangkat), penjualan di atas batas diskon ditandai untuk
+  ditinjau; klien mengirim antrean dan menandai hasilnya. (Penandaan konflik stok dipindah ke 3.6: stok belum ada di server.)
 - [ ] 2.2 Pembayaran tunai, QRIS statis (adaptor), pembayaran terpisah, uang kembalian, kelebihan bayar jadi saldo.
 - [ ] 2.3 Struk: tampilan, PDF, pesan WhatsApp; cetak ulang bertanda salinan; adaptor printer ESC/POS.
 - [ ] 2.4 Shift: modal awal, kas masuk/keluar dengan alasan, hitung tutup buta, selisih tercatat, terkunci setelah tutup.
@@ -64,7 +66,8 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 - [ ] 3.3 Penerimaan barang terhadap faktur pemasok, biaya rata-rata bergerak, peringatan margin.
 - [ ] 3.4 Stok opname (hitung buta per rak), selisih diposting setelah ditinjau Owner, alasan wajib.
 - [ ] 3.5 Stok minimum dan daftar belanja saran per pemasok (penjualan 28 hari, lead time).
-- [ ] 3.6 Stok negatif hanya dari penjualan offline terlambat, ditandai sampai direkonsiliasi.
+- [ ] 3.6 Stok negatif hanya dari penjualan offline terlambat, ditandai sampai direkonsiliasi. Termasuk konflik stok pada
+  sinkron penjualan (dipindah dari 2.1): penjualan yang membuat stok negatif tetap diterima, ditandai, dan tidak ditimpa diam-diam.
 
 ## Fase 4: Kasbon dan utang pemasok
 
