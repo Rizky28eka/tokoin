@@ -4,6 +4,7 @@ import CartPanel from '../components/CartPanel.vue'
 import DebtSheet from '../components/DebtSheet.vue'
 import HistorySheet from '../components/HistorySheet.vue'
 import PaymentSheet, { type PaymentContext } from '../components/PaymentSheet.vue'
+import ReceivablesSheet from '../components/ReceivablesSheet.vue'
 import ReceiptSheet from '../components/ReceiptSheet.vue'
 import ReturnSheet from '../components/ReturnSheet.vue'
 import ScanModal from '../components/ScanModal.vue'
@@ -54,6 +55,9 @@ const showHistory = ref(false)
 const showShift = ref(false)
 const showReturn = ref(false)
 const showDebt = ref(false)
+const showReceivables = ref(false)
+// piutang seluruh toko hanya untuk Owner/Manager (server juga menolak peran lain)
+const canSeeReceivables = computed(() => ['owner', 'manager'].includes(props.session.user.role))
 const voiding = ref<SaleRecord | null>(null)
 const shift = ref<ShiftRow | undefined>(undefined)
 let toastTimer: number | undefined
@@ -246,6 +250,7 @@ onBeforeUnmount(() => {
         <div class="bar-actions">
           <button class="chip" @click="showReturn = true">Retur</button>
           <button v-if="customers.length" class="chip" @click="showDebt = true">Bayar utang</button>
+          <button v-if="canSeeReceivables" class="chip" @click="showReceivables = true">Piutang</button>
           <button class="chip" @click="showShift = true">{{ shift ? 'Shift' : 'Buka shift' }}</button>
           <button class="chip" @click="showHistory = true">Riwayat</button>
           <button v-if="cart.held.length" class="chip" @click="showHeld = !showHeld">Ditahan ({{ cart.held.length }})</button>
@@ -315,6 +320,7 @@ onBeforeUnmount(() => {
       @confirm="checkout"
       @close="paying = false"
     />
+    <ReceivablesSheet v-if="showReceivables" :online="online" @close="showReceivables = false" />
     <DebtSheet v-if="showDebt" :customers="customers" :online="online" @paid="debtPaid" @close="showDebt = false" />
     <ShiftSheet
       v-if="showShift"

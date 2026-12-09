@@ -97,7 +97,7 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   ke utang tertua (dihitung, belum disimpan; penyimpanan alokasi di 4.3).
 - [x] 4.3 Pembayaran dialokasikan ke penjualan tertua; sebagian, uang muka, penghapusan (Owner, alasan). Termasuk
   kelebihan bayar tunai yang disimpan sebagai saldo pelanggan (dipindah dari 2.2); metode bayar `kasbon` sudah di 4.2. Juga pengembalian retur sebagai kredit toko (dipindah dari 2.5).
-- [ ] 4.4 Umur piutang (lancar, 1-7, 8-30, >30), laporan dan pengingat WhatsApp manual.
+- [x] 4.4 Umur piutang (lancar, 1-7, 8-30, >30), laporan dan pengingat WhatsApp manual.
 - [ ] 4.5 Utang pemasok: faktur jatuh tempo, bayar sebagian, retur ke pemasok, umur utang.
 
 ## Fase 5: Katalog online dan pesanan
@@ -443,6 +443,26 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   karena pencatat panggilan tes salah letak (diperbaiki lalu terbukti gagal); tombol nonaktif tanpa sinyal setara (juga dijaga `!open`).
   BELUM ADA: layar Owner untuk penghapusan piutang dan pengembalian kredit (hanya API), layar pelanggan, pembayaran utang offline, pemakaian kredit toko
   sebagai alat bayar penjualan non-kasbon, struk pembayaran utang.
+- 4.4: `cd backend && php artisan test` -> 449 lulus, 3521 asersi; `cd frontend && npm test && npm run build` -> 378 lulus (5 putaran berturut-turut, termasuk
+  tiga suite berjalan bersamaan), build hijau. SERVER: `GET /api/receivables` (Owner/Manager; `as_of` opsional, format tanggal dicek): utang terbuka tiap
+  pelanggan (`Ledger::openItems`, pembayaran sudah dialokasikan ke yang tertua; utang di-void tidak ikut) dikelompokkan menurut hari keterlambatan terhadap
+  JATUH TEMPO, bukan tanggal penjualan: `current` (belum jatuh tempo atau jatuh tempo hari itu), `d1_7`, `d8_30`, `d31_plus`; batas 0/1/7/8/30/31 hari diuji
+  tepat. Ringkasan: bucket, total piutang, total menunggak, jumlah pelanggan, pelanggan menunggak tanpa telepon, dan kredit toko (kewajiban, dilaporkan
+  terpisah, tidak mengurangi piutang). Baris per pelanggan (urut paling banyak menunggak; pelanggan nonaktif yang masih berutang tetap tampil) memuat bucket,
+  hari telat terlama, `last_reminded_at`, dan untuk yang menunggak: pesan siap kirim dari templat (`reminder_template` di pengaturan, Owner; penanda {nama},
+  {toko}, {jumlah}, {jatuh_tempo}; bawaan ada; maks 500 huruf) dan tautan `https://wa.me/{62...}?text=` ter-URL-encode. Tanpa telepon: `phone_missing` dan
+  `whatsapp_url` null (ditandai, tidak diam-diam dilewati; pesannya tetap tersedia untuk disalin); pelanggan yang belum menunggak tidak diberi pesan.
+  `POST /api/customers/{id}/reminders` (Owner/Manager) menandai pengingat terkirim (hanya bila ada utang lewat jatuh tempo; log audit); server tidak bisa
+  melihat WhatsApp, jadi ini hanya penanda agar tidak menagih dua kali. Tes properti: 300 operasi acak atas 5 pelanggan: jumlah bucket = piutang = jumlah saldo
+  positif, tiap baris bucket = saldonya, kredit toko = jumlah saldo negatif. KASIR (Owner/Manager saja; server juga menolak peran lain): lembar "Piutang":
+  ringkasan per bucket + total + kredit toko, daftar pelanggan dengan tunggakan dan hari telat, "Ingatkan lewat WhatsApp" (tautan baru, `noopener noreferrer`),
+  "Salin pesan", "Tandai terkirim", pesan jelas untuk yang tanpa telepon, tanpa sinyal tidak dimuat. Tautan dari server divalidasi (`safeWhatsappUrl`: hanya
+  https + wa.me + nomor 62...), apa pun yang lain tidak pernah dijadikan link. Uji mutasi server (11): 10 digagalkan; yang lolos (telepon kosong ditandai bagi
+  yang belum menunggak) karena tes memakai pelanggan bertelepon, tes ditambah lalu terbukti gagal. Klien (8): 6 digagalkan; 2 setara karena dijaga berlapis
+  (`v-if` dan `href` sama-sama memakai validasi, tak ada tautan berbahaya yang bisa muncul). Juga: `settle()` tes `CashierView` kini menunggu tampilan stabil,
+  bukan waktu tetap; pada beban tiga suite bersamaan 1-3 tes lama gagal sebelum perubahan ini dan 0 sesudahnya.
+  BELUM ADA: ekspor laporan (CSV/PDF) dan pengingat otomatis terjadwal (6.1; sengaja manual), riwayat pengingat per pelanggan (hanya terakhir), batas pengingat
+  per hari, layar pelanggan.
 
 ## Utang pengujian (BELUM TERBUKTI; harus dilunasi sebelum produksi)
 
@@ -607,6 +627,16 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 - U74. Penghapusan piutang tidak bisa dibatalkan (hanya ditambah): salah hapus dikoreksi dengan menagih ulang lewat saldo awal atau kasbon, belum ada jalur
   resmi "batalkan penghapusan".
 
+**Dari 4.4**
+- U75. Data pribadi (nama, telepon, nominal utang) masuk ke pesan WhatsApp yang dikirim Owner/Manager dari ponselnya sendiri. Tidak ada persetujuan pelanggan
+  yang tercatat dan tidak ada pembatasan frekuensi (pertanyaan 39 dan 52).
+- U76. Umur piutang dihitung dengan `Ledger::openItems` untuk tiap pelanggan berutang pada setiap permintaan (terkait U63); belum diukur pada ratusan pelanggan.
+- U77. Tautan wa.me dibuka di peramban ponsel; perilaku di WhatsApp Business, WhatsApp Web, atau tanpa WhatsApp terpasang belum dicoba, termasuk panjang pesan
+  dan karakter khusus pada URL (bagian U2).
+- U78. Pesan menyebut nominal menunggak dan jatuh tempo tertua; bila pelanggan baru membayar sebagian di perangkat lain, nominalnya bisa sudah usang saat dikirim.
+- U79. Tes `CashierView` masih memakai pola menunggu-tampilan-stabil; pada mesin yang jauh lebih lambat dari 3 suite bersamaan masih mungkin goyah (batas 3 detik per
+  tunggu). Pola ini belum diganti menjadi penantian kondisi pada semua tes lama.
+
 ## Pertanyaan terbuka
 
 1. Pencatatan "perangkat terdaftar": apakah kasir boleh masuk dari perangkat mana pun dengan PIN, atau hanya perangkat
@@ -679,3 +709,8 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 46. Kelebihan bayar sekarang ditolak kecuali dicentang "simpan sebagai kredit toko". Apakah itu cukup aman, atau kelebihan sebaiknya otomatis dikembalikan?
 47. Siapa yang boleh menerima pelunasan utang: semua kasir seperti sekarang, atau hanya Owner/Manager?
 48. Penghapusan piutang hanya Owner dengan alasan. Perlu batas nilai (mis. di atas Rp X butuh dua persetujuan), atau cukup tercatat?
+49. Isi pesan pengingat bawaan: "Halo {nama}, ini pengingat dari {toko}. Utang Anda sebesar {jumlah} sudah lewat jatuh tempo sejak {jatuh_tempo}. Mohon segera dibayar ya."
+    Nada dan isinya sudah sesuai toko Anda? (Owner bisa mengganti lewat pengaturan `reminder_template`.)
+50. Pengingat dikirim manual oleh Owner/Manager dari ponselnya sendiri. Apakah perlu batas (mis. tidak lebih dari satu kali per 3 hari per pelanggan) atau cukup penanda "terakhir diingatkan"?
+51. Pelanggan menunggak tetapi tanpa telepon hanya ditandai. Apakah nomor telepon sebaiknya diwajibkan saat memberi batas kasbon?
+52. Apakah pelanggan perlu memberi persetujuan menerima pesan penagihan (dan di mana dicatat)?

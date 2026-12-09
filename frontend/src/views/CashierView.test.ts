@@ -26,6 +26,16 @@ const apiCustomer = (id: number, name: string, extra: Record<string, unknown> = 
 })
 let CUSTOMERS: ReturnType<typeof apiCustomer>[] = []
 
+/** peran pengguna pada tes (bawaan kasir) dan jawaban laporan piutang */
+let roleForTest: 'cashier' | 'owner' | 'manager' = 'cashier'
+const row = (id: number, name: string, over: Record<string, unknown> = {}) => ({
+  customer_id: id, name, phone: '628123456789', balance: 35000, buckets: { current: 10000, d1_7: 0, d8_30: 25000, d31_plus: 0 },
+  overdue: 25000, days_overdue: 12, last_reminded_at: null, message: `Halo ${name}, utang Rp 25.000`, phone_missing: false,
+  whatsapp_url: 'https://wa.me/628123456789?text=Halo', ...over,
+})
+let RECEIVABLES: ReturnType<typeof row>[] = []
+const remindCalls: string[] = []
+
 /** perilaku server untuk pembayaran utang */
 let payMode: 'ok' | 'no-shift' | 'offline' = 'ok'
 const payCalls: { url: string; body: Record<string, unknown> }[] = []
@@ -50,6 +60,18 @@ function fakeServer(sync: 'ack' | 'offline' | 'reject' = 'offline', settingsExtr
       const ops = JSON.parse(init!.body as string).operations as { id: string }[]
       const results = ops.map((o) => (sync === 'ack' ? { id: o.id, status: 'acknowledged' } : { id: o.id, status: 'rejected', errors: ['Total tidak sama'] }))
       return new Response(JSON.stringify({ results }), { status: 200 })
+    }
+    if (url.startsWith('/api/receivables')) {
+      return new Response(JSON.stringify({
+        as_of: '2026-12-31',
+        totals: { buckets: { current: 10000, d1_7: 0, d8_30: 25000, d31_plus: 0 }, receivable: 35000, overdue: 25000, customers: RECEIVABLES.length,
+          overdue_without_phone: RECEIVABLES.filter((r) => r.phone_missing).length, store_credit: 4000 },
+        customers: RECEIVABLES,
+      }), { status: 200 })
+    }
+    if (/^\/api\/customers\/\d+\/reminders/.test(url)) {
+      remindCalls.push(url)
+      return new Response(JSON.stringify({ customer_id: 1 }), { status: 200 })
     }
     const openItems = url.match(/^\/api\/customers\/(\d+)\/open-items/)
     if (openItems) {
@@ -78,10 +100,21 @@ function fakeServer(sync: 'ack' | 'offline' | 'reject' = 'offline', settingsExtr
 
 const session = { token: 't', user: { id: 1, name: 'Sari', username: 'sari', role: 'cashier' as const }, device: { id: 1, code: 'K1' } }
 
-/** Tunggu penulisan IndexedDB palsu dan render ulang sampai tuntas. */
+/**
+ * Tunggu penulisan IndexedDB palsu dan render ulang sampai tuntas: sedikitnya 60 ms, lalu terus selama tampilan masih berubah
+ * (dua pengamatan berturut-turut sama), dengan batas 3 detik. Waktu tetap saja goyah saat mesin sibuk.
+ */
 const settle = async () => {
   await flushPromises()
   await new Promise((r) => setTimeout(r, 60))
+  let prev = document.body.innerHTML
+  for (let i = 0; i < 60; i++) {
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 50))
+    const now = document.body.innerHTML
+    if (now === prev) break
+    prev = now
+  }
   await flushPromises()
 }
 
@@ -93,7 +126,7 @@ async function open(sync: 'ack' | 'offline' | 'reject' = 'offline', settingsExtr
   vi.stubGlobal('fetch', fakeServer(sync, settingsExtra))
   setSession({ token: 't', deviceKey: 'k' })
   setActivePinia(createPinia())
-  const w = mount(CashierView, { props: { session }, attachTo: document.body })
+  const w = mount(CashierView, { props: { session: { ...session, user: { ...session.user, role: roleForTest } } }, attachTo: document.body })
   // siap = barang sudah tampil dan status shift sudah dimuat (bukan menunggu waktu tetap)
   await vi.waitFor(() => {
     expect(w.findAll('.product').length).toBeGreaterThan(0)
@@ -112,6 +145,7 @@ async function payExact(w: Awaited<ReturnType<typeof open>>) {
   await w.findAll('.quick .chip')[0].trigger('click')
   await settle()
   await w.findAll('button').find((b) => b.text() === 'Simpan penjualan')!.trigger('click')
+  await vi.waitFor(async () => expect(await db.sales.count()).toBeGreaterThan(0))
   await settle()
 }
 
@@ -119,6 +153,9 @@ const cartText = (w: Awaited<ReturnType<typeof open>>) => w.find('.cart').text()
 
 beforeEach(() => {
   CUSTOMERS = []
+  roleForTest = 'cashier'
+  RECEIVABLES = []
+  remindCalls.length = 0
   payMode = 'ok'
   payCalls.length = 0
   callLog.length = 0
@@ -273,10 +310,9 @@ describe('CashierView', () => {
     await w.findAll('.quick .chip')[0].trigger('click') // Uang pas
     await settle()
     await w.findAll('button').find((b) => b.text() === 'Simpan penjualan')!.trigger('click')
-    await settle()
-
-    expect(w.find('.toast').text()).toMatch(/Tersimpan TKN-K1-\d{8}-0001 · Rp 3\.500/)
-    expect(w.find('.pending').text()).toContain('1 penjualan belum terkirim')
+    // menunggu kondisi, bukan waktu: tulisan IndexedDB dan render ulang bisa lambat saat mesin sibuk
+    await vi.waitFor(() => expect(w.find('.toast').text()).toMatch(/Tersimpan TKN-K1-\d{8}-0001 · Rp 3\.500/))
+    await vi.waitFor(() => expect(w.find('.pending').text()).toContain('1 penjualan belum terkirim'))
     expect(cartText(w)).toContain('Pindai barcode atau pilih barang')
     expect(await db.sales.count()).toBe(1)
     expect(await db.outbox.count()).toBe(1)
@@ -1193,6 +1229,92 @@ describe('CashierView: bayar utang', () => {
       await click(gone, 'Bayar utang')
       expect(gone.find('[aria-label="Bayar utang"]').text()).toContain('Butuh sinyal')
       expect(gone.findAll('button').find((b) => b.text() === 'Catat pembayaran')!.attributes('disabled')).toBeDefined()
+      w.unmount()
+    } finally {
+      vi.restoreAllMocks()
+    }
+  })
+})
+
+describe('CashierView: piutang', () => {
+  type Wrapper = Awaited<ReturnType<typeof open>>
+  const click = async (w: Wrapper, label: string) => {
+    await w.findAll('button').find((b) => b.text() === label)!.trigger('click')
+    await settle()
+  }
+  const openReport = async (w: Wrapper) => {
+    await click(w, 'Piutang')
+    await vi.waitFor(() => expect(w.find('[aria-label="Umur piutang"]').exists()).toBe(true))
+  }
+
+  it('hanya Owner dan Manager melihat tombol Piutang; kasir tidak', async () => {
+    RECEIVABLES = [row(1, 'Bu Sari')]
+    expect((await open()).findAll('button').some((b) => b.text() === 'Piutang')).toBe(false)
+    roleForTest = 'owner'
+    expect((await open()).findAll('button').some((b) => b.text() === 'Piutang')).toBe(true)
+    roleForTest = 'manager'
+    expect((await open()).findAll('button').some((b) => b.text() === 'Piutang')).toBe(true)
+  })
+
+  it('menampilkan umur piutang per bucket, total, kredit toko, dan pelanggan yang menunggak', async () => {
+    roleForTest = 'owner'
+    RECEIVABLES = [row(1, 'Bu Sari'), row(2, 'Pak Budi', { overdue: 0, days_overdue: 0, message: null, whatsapp_url: null, balance: 5000 })]
+    const w = await open()
+    await openReport(w)
+
+    const buckets = w.find('[aria-label="Umur piutang"]').text()
+    expect(buckets).toContain('Lancar')
+    expect(buckets).toContain('Telat 8-30 hari')
+    expect(buckets).toContain('Telat lebih dari 30 hari')
+    expect(buckets).toContain('Rp 35.000')
+    expect(w.find('[aria-label="Piutang"]').text()).toContain('Kredit toko')
+    const people = w.find('[aria-label="Pelanggan berutang"]').text()
+    expect(people).toContain('Menunggak Rp 25.000 · telat 12 hari')
+    expect(people).toContain('Belum jatuh tempo')
+  })
+
+  it('tombol WhatsApp memakai tautan wa.me dari server; tandai terkirim memanggil server dan menampilkan tanggalnya', async () => {
+    roleForTest = 'owner'
+    RECEIVABLES = [row(1, 'Bu Sari')]
+    const w = await open()
+    await openReport(w)
+
+    const link = w.find('a[href^="https://wa.me/"]')
+    expect(link.exists()).toBe(true)
+    expect(link.attributes('target')).toBe('_blank')
+    expect(link.attributes('rel')).toContain('noopener')
+
+    await click(w, 'Tandai terkirim')
+    expect(remindCalls).toHaveLength(1)
+    expect(w.find('[role="status"]').text()).toContain('ditandai terkirim')
+    expect(w.find('[aria-label="Pelanggan berutang"]').text()).toContain('diingatkan')
+  })
+
+  it('tautan yang bukan wa.me tidak pernah dijadikan link; pelanggan tanpa telepon ditandai dan pesannya bisa disalin', async () => {
+    roleForTest = 'owner'
+    RECEIVABLES = [
+      row(1, 'Aneh', { whatsapp_url: 'https://evil.example/628123456789' }),
+      row(2, 'Tanpa Telepon', { phone: null, phone_missing: true, whatsapp_url: null }),
+    ]
+    const w = await open()
+    await openReport(w)
+
+    expect(w.findAll('a').some((a) => (a.attributes('href') ?? '').includes('evil.example'))).toBe(false)
+    expect(w.findAll('a[href^="https://wa.me/"]')).toHaveLength(0)
+    expect(w.text()).toContain('Belum ada nomor telepon')
+    expect(w.text()).toContain('1 pelanggan menunggak tetapi belum punya nomor telepon')
+    expect(w.findAll('button').filter((b) => b.text() === 'Salin pesan')).toHaveLength(2)
+  })
+
+  it('tanpa sinyal: laporan tidak dimuat dan alasannya jelas', async () => {
+    roleForTest = 'owner'
+    const w = await open()
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    try {
+      const gone = await open()
+      await click(gone, 'Piutang')
+      expect(gone.find('[aria-label="Piutang"]').text()).toContain('Butuh sinyal')
+      expect(gone.find('[aria-label="Umur piutang"]').exists()).toBe(false)
       w.unmount()
     } finally {
       vi.restoreAllMocks()
