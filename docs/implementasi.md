@@ -37,7 +37,7 @@ Cara membaca: ambil tugas pertama yang belum dicentang dan prasyaratnya selesai.
 ## Fase 1: Kasir offline dengan barang, satuan, harga
 
 - [x] 1.1 Model dan API barang: Category, Unit, UnitConversion, Item, ItemBarcode, PriceTier, CustomerGroup.
-- [ ] 1.2 Impor CSV barang dengan pratinjau, validasi per baris, laporan baris gagal; impor ulang tidak menggandakan.
+- [x] 1.2 Impor CSV barang dengan pratinjau, validasi per baris, laporan baris gagal; impor ulang tidak menggandakan.
 - [ ] 1.3 Pustaka hitung keranjang (klien, fungsi murni): jumlah, satuan dan konversi, harga bertingkat, harga grup,
   diskon baris/keranjang, pembulatan dengan baris selisih sendiri. Tes unit lengkap.
 - [ ] 1.4 Penyimpanan lokal Dexie: barang, barcode, harga; sinkron unduh barang dari server.
@@ -107,6 +107,9 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 - 1.1: `cd backend && php artisan test` -> 67 lulus, 303 asersi (barang dengan barcode/konversi/harga bertingkat, uang harus
   rupiah bulat, barcode unik, harga beli tidak tampil untuk Cashier/Stock clerk, hanya Owner menulis, perubahan harga
   masuk log audit dengan sebelum/sesudah, `updated_since` untuk sinkron unduh).
+- 1.2: `cd backend && php artisan test` -> 75 lulus, 346 asersi (pratinjau tidak menulis apa pun, impor ulang tidak menggandakan,
+  baris gagal dilaporkan dengan nomor baris, barang valid tetap diterapkan, barcode milik barang lain ditolak,
+  kolom wajib hilang dilaporkan, hanya Owner). Belum diuji: berkas CSV dengan pemisah titik koma atau pengodean selain UTF-8.
 
 ## Pertanyaan terbuka
 

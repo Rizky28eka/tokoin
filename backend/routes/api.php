@@ -24,6 +24,7 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
     Route::middleware('role:'.Role::Owner->value)->group(function () {
         Route::put('/settings', [SettingController::class, 'update']);
 
+        Route::post('/items/import', [ItemController::class, 'import']);
         Route::post('/items', [ItemController::class, 'store']);
         Route::patch('/items/{item}', [ItemController::class, 'update']);
         Route::post('/{kind}', [LookupController::class, 'store'])->whereIn('kind', ['categories', 'units', 'customer-groups']);

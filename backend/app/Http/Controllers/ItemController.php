@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\Role;
 use App\Models\Item;
 use App\Support\Audit;
+use App\Support\ItemImporter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -69,6 +70,26 @@ class ItemController extends Controller
         }
 
         return response()->json($this->present($item->fresh(self::WITH), $request));
+    }
+
+    /** Pratinjau (`apply=0`, bawaan) atau terapkan (`apply=1`) impor CSV. */
+    public function import(Request $request, ItemImporter $importer): JsonResponse
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'max:2048', 'mimes:csv,txt'],
+            'apply' => ['sometimes', 'boolean'],
+        ]);
+
+        $apply = $request->boolean('apply');
+        $result = $importer->run($request->file('file')->getRealPath(), $apply);
+
+        if ($apply) {
+            Audit::record('items.imported', $request, meta: [
+                'created' => $result['created'], 'updated' => $result['updated'], 'failed' => count($result['failed']),
+            ]);
+        }
+
+        return response()->json($result + ['applied' => $apply]);
     }
 
     /** @return array<string, mixed> */

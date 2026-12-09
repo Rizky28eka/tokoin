@@ -36,6 +36,7 @@ class RoleMatrixTest extends TestCase
             'GET items' => ['GET', '/api/items', [], self::ALL],
             'GET units' => ['GET', '/api/units', [], self::ALL],
             'POST items' => ['POST', '/api/items', [], self::OWNER_ONLY],
+            'POST items import' => ['POST', '/api/items/import', [], self::OWNER_ONLY],
             'PATCH items' => ['PATCH', '/api/items/999', [], self::OWNER_ONLY],
             'POST categories' => ['POST', '/api/categories', ['name' => 'Minuman'], self::OWNER_ONLY],
             'GET audit-logs' => ['GET', '/api/audit-logs', [], self::OWNER_ONLY],
