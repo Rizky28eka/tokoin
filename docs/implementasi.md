@@ -57,7 +57,7 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   menjadi saldo pelanggan dipindah ke 4.2/4.3: butuh pelanggan dan buku besar yang baru ada di Fase 4.)
 - [x] 2.3 Struk: tampilan, PDF, pesan WhatsApp; cetak ulang bertanda salinan; adaptor printer ESC/POS.
 - [x] 2.4 Shift: modal awal, kas masuk/keluar dengan alasan, hitung tutup buta, selisih tercatat, terkunci setelah tutup.
-- [ ] 2.5 Retur terhadap struk asli dalam batas hari (`return_window_days`, bawaan 7), sebagian atau penuh; dana kembali lewat
+- [x] 2.5 Retur terhadap struk asli dalam batas hari (`return_window_days`, bawaan 7), sebagian atau penuh; dana kembali lewat
   metode bayar asli (tunai/QRIS, tidak melebihi yang dibayarkan per metode); kondisi barang dicatat (bisa dijual/rusak);
   jumlah per baris tidak boleh melebihi yang dibeli dikurangi yang sudah diretur; nilai refund dihitung dan diperiksa server
   (pembulatan kumulatif sehingga retur penuh = total struk persis); retur tunai mengurangi laci shift. Tukar = retur lalu
@@ -201,6 +201,25 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   "coba lagi"; (d) tes komponen flaky karena menunggu waktu tetap, kini menunggu kondisi siap.
   BELUM ADA: laporan shift untuk Owner di layar (hanya API; masuk 6.3); Owner/Manager belum bisa menutup paksa shift yang
   lupa ditutup atau perangkat yang hilang (lihat utang U13); retur tunai dan void (2.5, 2.6) belum mengurangi laci.
+- 2.5: `cd backend && php artisan test` -> 156 lulus, 1062 asersi; `cd frontend && npm test && npm run build` -> 269 lulus (6 putaran
+  berturut-turut tanpa gagal), build hijau. Hitungan nilai refund (`allocate` + pembulatan kumulatif) ditulis di TypeScript dan PHP
+  dan diuji dengan berkas vektor bersama `docs/contract/refund-vectors.json` yang dibuat dengan python sebagai referensi ketiga
+  yang independen; ditambah tes sifat acak (alokasi selalu berjumlah tepat total struk; retur sampai habis dalam pecahan apa pun
+  berjumlah tepat alokasi baris; bertahap = sekaligus). Server: refund dihitung ulang dan nilai dari perangkat ditolak bila beda;
+  jumlah retur tidak boleh melebihi dibeli dikurangi yang sudah diretur (berurutan, dikunci per struk); batas hari dari
+  pengaturan (tepat batas boleh, lewat sedikit ditolak, 0 = retur dimatikan, sebelum penjualan ditolak); pengembalian dana harus
+  lunas persis dan per metode tidak melebihi yang dibayarkan lewat metode itu (dibagi lintas beberapa retur pada struk yang
+  sama); metode yang tidak dipakai struk ditolak; operasi yang merujuk struk/shift belum tiba dijawab `retry`; identitas
+  kasir/perangkat/nomor retur diperiksa; retur di shift yang sudah tutup pada waktu itu ditolak; retur tunai mengurangi laci
+  shift PEMROSES (QRIS tidak), dan selisih shift ikut benar (kontrak gabungan buka-kas-penjualan-retur-tutup berselisih 0).
+  Klien: pencarian struk dari server (lintas perangkat) dengan cadangan lokal, retur lokal belum terkirim ikut dihitung dan yang
+  sudah acknowledged/rejected tidak dihitung dua kali, ketukan ganda/serentak hanya menyimpan satu retur, tanpa shift ditolak
+  sebelum menyentuh basis data, nomor `RTN-{perangkat}-{tanggal}-{urut}`. Mutasi batas jumlah (klien) dan batas per metode
+  (server) membuat tes gagal (dibuktikan).
+  PERBAIKAN yang ditemukan saat merancang: penutupan shift belum mengklaim jumlah retur yang dibuatnya, sehingga `reconciled`
+  bisa benar padahal ada retur yang belum tiba; kini `returns_count` ikut diklaim dan diperiksa (teruji).
+  BELUM ADA: dampak retur ke stok (3.1/3.6), kredit toko (4.3), tukar dengan saling-hitung otomatis (tukar = retur lalu
+  penjualan baru), struk/bukti retur, laporan retur (6.1).
 
 ## Utang pengujian (BELUM TERBUKTI; harus dilunasi sebelum produksi)
 
@@ -240,6 +259,15 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 - U15. Jam perangkat menentukan jendela shift; jam yang salah jauh dari server tidak dideteksi (terkait U9).
 - U16. Tata letak jendela shift (hitungan buta, konfirmasi tutup, daftar kas) belum dilihat di perangkat nyata (bagian U2).
 
+**Dari 2.5**
+- U17. Tidak ada struk/bukti retur untuk pelanggan; hanya pemberitahuan di layar kasir. Pengembalian uang tidak punya kertas bukti.
+- U18. Dua perangkat OFFLINE bisa sama-sama meretur baris yang sama; server menolak yang kedua saat tiba, padahal uang sudah
+  dikembalikan di konter. Hanya muncul sebagai penjualan/operasi `rejected` (lencana merah); belum ada layar peninjauan (U11).
+  Mitigasi yang ada hanya pencarian server saat online dan pemeriksaan lokal per perangkat.
+- U19. Retur di luar batas hari ditolak mutlak; tidak ada jalur persetujuan Owner/Manager (lihat pertanyaan terbuka 12).
+- U20. Batas hari memakai jam perangkat untuk saat retur (terkait U9/U15); struk dari server memakai waktu penjualan tersimpan.
+- U21. Tampilan lembar retur belum dilihat di perangkat nyata (bagian U2). Pengembalian QRIS dikonfirmasi manual tanpa nomor referensi.
+
 ## Pertanyaan terbuka
 
 1. Pencatatan "perangkat terdaftar": apakah kasir boleh masuk dari perangkat mana pun dengan PIN, atau hanya perangkat
@@ -260,3 +288,5 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 10. Satu shift terbuka per KASIR (bukan per perangkat atau per laci). Bila dua kasir bergantian memakai satu ponsel dan satu laci,
     keduanya bisa membuka shift bersamaan dan menghitung laci yang sama. Apakah aturannya harus per perangkat/laci?
 11. Berapa selisih kas yang dianggap wajar sebelum Owner diberi peringatan? Saat ini selisih hanya dicatat dan dilihat di laporan.
+12. Retur melewati batas hari ditolak mutlak. Apakah Owner/Manager boleh menyetujui pengecualian (dengan alasan dan log audit)?
+13. Retur barang `damaged` dicatat apa adanya di sini; apakah Owner ingin retur rusak otomatis menjadi pemusnahan/klaim pemasok di Fase 3?

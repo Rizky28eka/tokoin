@@ -175,7 +175,7 @@ describe('operasi shift dalam antrean', () => {
   const movement = (id: string, shiftId: string, at: string) => db.outbox.put({ ...baseRow, id, type: 'cash_movement', createdAt: at,
     payload: { id, shiftId, userId: 5, type: 'out', amount: 100, reason: 'kurir', createdAt: at } })
   const shiftClose = (shiftId: string, at: string) => db.outbox.put({ ...baseRow, id: `close-${shiftId}`, type: 'shift_close', createdAt: at,
-    payload: { shiftId, closedAt: at, countedCash: 900, salesCount: 0, movementsCount: 1, cashierId: 5 } })
+    payload: { shiftId, closedAt: at, countedCash: 900, salesCount: 0, movementsCount: 1, returnsCount: 0, cashierId: 5 } })
   const sentOrder = (f: ReturnType<typeof server>) => (JSON.parse((f.mock.calls[0][1] as RequestInit).body as string).operations as { id: string; type: string }[]).map((o) => o.id)
 
   it('dikirim menurut waktu kejadian walau disimpan acak, buka shift lebih dulu dan tutup shift paling akhir', async () => {
@@ -203,7 +203,7 @@ describe('operasi shift dalam antrean', () => {
     const by = Object.fromEntries(ops.map((o) => [o.id, o.payload]))
     expect(by['sh']).toEqual({ opened_at: '2026-12-09T02:00:00.000Z', opening_float: 1000, cashier_id: 5, device_code: 'A1' })
     expect(by['mv']).toEqual({ shift_id: 'sh', type: 'out', amount: 100, reason: 'kurir', created_at: '2026-12-09T03:00:00.000Z', cashier_id: 5 })
-    expect(by['close-sh']).toEqual({ shift_id: 'sh', closed_at: '2026-12-09T10:00:00.000Z', counted_cash: 900, sales_count: 0, movements_count: 1, cashier_id: 5 })
+    expect(by['close-sh']).toEqual({ shift_id: 'sh', closed_at: '2026-12-09T10:00:00.000Z', counted_cash: 900, sales_count: 0, movements_count: 1, returns_count: 0, cashier_id: 5 })
   })
 
   it('jawaban retry (shift belum tiba): tetap antre, bukan ditolak, dan berhasil di percobaan berikutnya', async () => {

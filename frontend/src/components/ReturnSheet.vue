@@ -1,0 +1,179 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import type { ReturnRecord } from '../lib/db'
+import { formatRupiah } from '../lib/money'
+import {
+  defaultRefunds, findSale, planReturn, refundErrors, saveReturn,
+  type Condition, type SaleView,
+} from '../lib/returns'
+
+const props = defineProps<{ userId: number; userName: string; deviceCode: string; windowDays: number }>()
+const emit = defineEmits<{ saved: [ReturnRecord]; close: [] }>()
+
+const receiptNo = ref('')
+const view = ref<SaleView | null>(null)
+const picks = ref<{ qty: number; condition: Condition }[]>([])
+const cashText = ref<string | null>(null)
+const error = ref('')
+const busy = ref(false)
+
+const digits = (s: string) => Number(s.replace(/\D/g, ''))
+
+async function search() {
+  error.value = ''
+  view.value = null
+  busy.value = true
+  try {
+    const found = await findSale(receiptNo.value, props.windowDays)
+    if (!found) {
+      error.value = 'Struk tidak ditemukan. Periksa nomornya, atau sinkronkan dulu bila struk dibuat di perangkat lain.'
+      return
+    }
+    view.value = found
+    picks.value = found.lines.map(() => ({ qty: 0, condition: 'resellable' as Condition }))
+    cashText.value = null
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    busy.value = false
+  }
+}
+
+const plan = computed(() => (view.value ? planReturn(view.value, picks.value.map((p, index) => ({ index, ...p })), new Date()) : null))
+
+const defaultCash = computed(() => (plan.value ? Math.min(plan.value.total, plan.value.caps.cash) : 0))
+const cash = computed(() => (cashText.value === null ? defaultCash.value : digits(cashText.value)))
+const refunds = computed(() => {
+  const total = plan.value?.total ?? 0
+  if (cashText.value === null) return defaultRefunds(total, plan.value?.caps ?? { cash: 0, qris: 0 })
+  const c = Math.min(cash.value, total)
+  return [
+    ...(c > 0 ? [{ method: 'cash' as const, amount: c }] : []),
+    ...(total - c > 0 ? [{ method: 'qris' as const, amount: total - c }] : []),
+  ]
+})
+const canSplit = computed(() => !!plan.value && plan.value.caps.cash > 0 && plan.value.caps.qris > 0)
+const problems = computed(() => {
+  if (!plan.value) return []
+  const nothingPicked = picks.value.every((p) => p.qty === 0)
+  const base = nothingPicked ? plan.value.errors.filter((e) => !e.startsWith('Pilih barang')) : plan.value.errors
+  return [...base, ...(base.length || nothingPicked ? [] : refundErrors(plan.value.total, refunds.value, plan.value.caps))]
+})
+const ready = computed(() => !!plan.value && plan.value.total >= 0 && picks.value.some((p) => p.qty > 0) && problems.value.length === 0)
+
+function step(i: number, d: number) {
+  const line = view.value!.lines[i]
+  const max = line.qty - line.returnedQty
+  picks.value[i].qty = Math.max(0, Math.min(max, picks.value[i].qty + d))
+  cashText.value = null
+}
+
+async function submit() {
+  error.value = ''
+  busy.value = true
+  try {
+    const rec = await saveReturn({
+      view: view.value!,
+      picks: picks.value.map((p, index) => ({ index, ...p })),
+      refunds: refunds.value,
+      cashierId: props.userId,
+      cashierName: props.userName,
+      deviceCode: props.deviceCode,
+    })
+    emit('saved', rec)
+    emit('close')
+  } catch (e) {
+    error.value = (e as Error).message
+  } finally {
+    busy.value = false
+  }
+}
+
+const label = (m: string) => (m === 'cash' ? 'Tunai' : 'QRIS')
+</script>
+
+<template>
+  <div class="scrim" role="dialog" aria-modal="true" aria-label="Retur">
+    <div class="sheet">
+      <header>
+        <h2>Retur barang</h2>
+        <button class="link" @click="emit('close')">Tutup</button>
+      </header>
+
+      <form class="find" @submit.prevent="search">
+        <input v-model="receiptNo" placeholder="Nomor struk, mis. TKN-K1-20261209-0001" aria-label="Nomor struk" autocapitalize="characters" />
+        <button class="pill ghost" :disabled="busy">Cari</button>
+      </form>
+
+      <template v-if="view">
+        <p class="muted note">
+          {{ view.receiptNo }} · {{ formatRupiah(view.total) }} · batas retur {{ view.windowDays }} hari
+          <span v-if="view.source === 'local'"> · data dari perangkat ini (retur di perangkat lain belum tentu terhitung)</span>
+        </p>
+
+        <ul class="lines">
+          <li v-for="(l, i) in view.lines" :key="l.index">
+            <div class="top">
+              <strong>{{ l.name || `Barang ${l.itemId}` }}</strong>
+              <span class="muted">dibeli {{ l.qty }}<span v-if="l.returnedQty"> · sudah diretur {{ l.returnedQty }}</span></span>
+            </div>
+            <div class="stepper">
+              <button class="icon-btn" :aria-label="`Kurangi retur ${l.name}`" :disabled="picks[i].qty === 0" @click="step(i, -1)">−</button>
+              <span class="qty" :aria-label="`Jumlah retur ${l.name}`">{{ picks[i].qty }}</span>
+              <button class="icon-btn" :aria-label="`Tambah retur ${l.name}`" :disabled="picks[i].qty >= l.qty - l.returnedQty" @click="step(i, 1)">+</button>
+              <select v-if="picks[i].qty > 0" v-model="picks[i].condition" :aria-label="`Kondisi ${l.name}`">
+                <option value="resellable">Bisa dijual lagi</option>
+                <option value="damaged">Rusak</option>
+              </select>
+              <span v-if="l.qty - l.returnedQty === 0" class="muted">sudah habis diretur</span>
+            </div>
+          </li>
+        </ul>
+
+        <dl v-if="plan && plan.total > 0" class="sum">
+          <div class="due"><dt>Kembalikan ke pelanggan</dt><dd class="money">{{ formatRupiah(plan.total) }}</dd></div>
+          <div v-for="r in refunds" :key="r.method"><dt>{{ label(r.method) }}</dt><dd class="money">{{ formatRupiah(r.amount) }}</dd></div>
+        </dl>
+
+        <label v-if="canSplit && plan && plan.total > 0" class="split">
+          <span class="muted">Bagian tunai (sisanya QRIS)</span>
+          <input :value="cashText ?? String(defaultCash)" inputmode="numeric" aria-label="Bagian tunai" @input="cashText = ($event.target as HTMLInputElement).value" />
+        </label>
+
+        <ul v-if="problems.length" class="errors" role="alert">
+          <li v-for="p in problems" :key="p">{{ p }}</li>
+        </ul>
+      </template>
+
+      <p v-if="error" role="alert" class="error">{{ error }}</p>
+
+      <button v-if="view" class="pill wide" :disabled="!ready || busy" @click="submit">Proses retur</button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.scrim { position: fixed; inset: 0; background: rgb(0 0 0 / 0.5); display: grid; align-items: end; z-index: 27; }
+.sheet { background: var(--card); border-radius: 28px 28px 0 0; padding: 20px; display: grid; gap: 12px; max-width: 560px; width: 100%; margin: 0 auto; max-height: 94dvh; overflow: auto; }
+header { display: flex; justify-content: space-between; align-items: center; }
+h2 { margin: 0; font-size: 20px; }
+p { margin: 0; }
+.link { color: var(--muted); text-decoration: underline; min-height: 44px; padding: 0 8px; }
+.find { display: flex; gap: 8px; }
+.find input, .split input { flex: 1; min-height: 52px; border-radius: 16px; border: 1px solid var(--line); padding: 0 16px; background: var(--bg); min-width: 0; width: 100%; }
+.note { font-size: 13px; }
+.lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.lines li { display: grid; gap: 6px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+.top { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.stepper { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.stepper .icon-btn { background: var(--bg); font-size: 22px; }
+.qty { min-width: 32px; text-align: center; font-weight: 600; }
+select { border: 1px solid var(--line); border-radius: 12px; min-height: 40px; padding: 0 8px; background: var(--bg); }
+.sum { margin: 0; display: grid; gap: 4px; }
+.sum div { display: flex; justify-content: space-between; }
+dt, dd { margin: 0; }
+.due { font-size: 20px; font-weight: 700; }
+.split { display: grid; gap: 4px; }
+.errors { margin: 0; padding-left: 18px; color: var(--danger); font-size: 14px; }
+.error { color: var(--danger); font-size: 14px; }
+</style>

@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['client_id', 'close_client_id', 'user_id', 'device_id', 'opened_at', 'opening_float', 'closed_at',
-    'counted_cash', 'claimed_sales', 'claimed_movements', 'flags'])]
+    'counted_cash', 'claimed_sales', 'claimed_movements', 'claimed_returns', 'flags'])]
 class Shift extends Model
 {
     protected function casts(): array
@@ -52,10 +52,17 @@ class Shift extends Model
         return (int) $this->movements()->where('type', 'out')->sum('amount');
     }
 
+    /** Uang tunai yang dikembalikan lewat retur yang DIPROSES di shift ini. */
+    public function cashRefunds(): int
+    {
+        return (int) ReturnRefund::whereIn('return_id', SaleReturn::where('shift_id', $this->id)->select('id'))
+            ->where('method', 'cash')->sum('amount');
+    }
+
     /** Dihitung ulang dari data yang sudah diterima, sehingga selalu konsisten walau data tiba terlambat. */
     public function expectedCash(): int
     {
-        return $this->opening_float + $this->cashSales() + $this->cashIn() - $this->cashOut();
+        return $this->opening_float + $this->cashSales() + $this->cashIn() - $this->cashOut() - $this->cashRefunds();
     }
 
     public function variance(): ?int
@@ -68,6 +75,7 @@ class Shift extends Model
     {
         return $this->isClosed()
             && $this->sales()->count() === $this->claimed_sales
-            && $this->movements()->count() === $this->claimed_movements;
+            && $this->movements()->count() === $this->claimed_movements
+            && SaleReturn::where('shift_id', $this->id)->count() === $this->claimed_returns;
     }
 }

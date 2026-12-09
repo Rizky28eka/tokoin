@@ -7,6 +7,7 @@ export interface Settings {
   rounding: 0 | 100 | 500
   receipt_width: 58 | 80
   discount_limit_percent: { cashier: number; manager: number }
+  return_window_days: number
   receipt_header: string
   receipt_footer: string
   printer_enabled: boolean
@@ -21,6 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
   rounding: 0,
   receipt_width: 58,
   discount_limit_percent: { cashier: 5, manager: 20 },
+  return_window_days: 7,
   receipt_header: '',
   receipt_footer: 'Terima kasih',
   printer_enabled: false,

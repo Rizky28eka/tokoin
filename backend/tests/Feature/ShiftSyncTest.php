@@ -60,7 +60,7 @@ class ShiftSyncTest extends TestCase
     {
         return $this->resultOf($this->push('shift_close', $id, $o + [
             'shift_id' => $shift, 'closed_at' => '2026-12-09T10:00:00.000Z', 'counted_cash' => $counted,
-            'sales_count' => 0, 'movements_count' => 0, 'cashier_id' => $this->cashier->id,
+            'sales_count' => 0, 'movements_count' => 0, 'returns_count' => 0, 'cashier_id' => $this->cashier->id,
         ]));
     }
 
@@ -203,7 +203,7 @@ class ShiftSyncTest extends TestCase
         $this->assertSame('rejected', $this->resultOf($r));
 
         $r = $this->push('shift_close', 'x1', [
-            'shift_id' => 's1', 'closed_at' => '2026-12-09T10:00:00.000Z', 'counted_cash' => 0, 'sales_count' => 0, 'movements_count' => 0, 'cashier_id' => $other->id,
+            'shift_id' => 's1', 'closed_at' => '2026-12-09T10:00:00.000Z', 'counted_cash' => 0, 'sales_count' => 0, 'movements_count' => 0, 'returns_count' => 0, 'cashier_id' => $other->id,
         ], $otherToken);
         $this->assertSame('rejected', $this->resultOf($r));
         $this->assertFalse(Shift::first()->isClosed());
@@ -322,21 +322,22 @@ class ShiftSyncTest extends TestCase
         $sale['lines'][0]['itemId'] = $this->item->id;
         $sale['lines'][0]['unitId'] = $this->item->base_unit_id;
 
-        $ids = array_keys($shiftFx['payloads']); // buka, kas, tutup
+        $ids = array_keys($shiftFx['payloads']); // buka, kas, retur, tutup
         $ops = [
             ['id' => $ids[0], 'type' => 'shift_open', 'payload' => $with($shiftFx['payloads'][$ids[0]])],
             ['id' => $ids[1], 'type' => 'cash_movement', 'payload' => $with($shiftFx['payloads'][$ids[1]])],
             ['id' => 'fixture-sale-1', 'type' => 'sale', 'payload' => $sale],
-            ['id' => $ids[2], 'type' => 'shift_close', 'payload' => $with($shiftFx['payloads'][$ids[2]])],
+            ['id' => $ids[2], 'type' => 'return', 'payload' => $with($shiftFx['payloads'][$ids[2]])],
+            ['id' => $ids[3], 'type' => 'shift_close', 'payload' => $with($shiftFx['payloads'][$ids[3]])],
         ];
 
         $res = $this->withToken($token)->postJson('/api/sync', ['operations' => $ops])->assertOk();
-        $this->assertSame(['acknowledged', 'acknowledged', 'acknowledged', 'acknowledged'], collect($res->json('results'))->pluck('status')->all());
+        $this->assertSame(array_fill(0, 5, 'acknowledged'), collect($res->json('results'))->pluck('status')->all());
 
         $shift = Shift::firstOrFail();
         $this->assertTrue($shift->reconciled());
-        // 100.000 + tunai dihitung 10.600 (kembalian bukan bagian laci) − 5.000 = 105.600 = hitungan di fixture
-        $this->assertSame(105600, $shift->expectedCash());
+        // 100.000 + tunai dihitung 10.600 (kembalian bukan bagian laci) − kas keluar 5.000 − refund tunai retur 10.600 = 95.000
+        $this->assertSame(95000, $shift->expectedCash());
         $this->assertSame(0, $shift->variance());
     }
 }

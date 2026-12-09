@@ -23,6 +23,7 @@ return new class extends Migration
             // yang diklaim perangkat saat menutup; dipakai untuk memastikan semua data sudah tiba
             $table->unsignedInteger('claimed_sales')->nullable();
             $table->unsignedInteger('claimed_movements')->nullable();
+            $table->unsignedInteger('claimed_returns')->nullable();
             $table->json('flags')->nullable();
             $table->timestamps();
             $table->index(['user_id', 'closed_at']);

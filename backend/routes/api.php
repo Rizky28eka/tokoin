@@ -6,6 +6,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\ItemController;
 use App\Http\Controllers\LookupController;
+use App\Http\Controllers\SaleLookupController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\SyncController;
@@ -26,6 +27,9 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
         Route::get('/shifts', [ShiftController::class, 'index']);
         Route::get('/shifts/{shift}', [ShiftController::class, 'show']);
     });
+
+    Route::get('/sales/lookup', [SaleLookupController::class, 'show'])
+        ->middleware('role:'.implode(',', [Role::Owner->value, Role::Manager->value, Role::Cashier->value]));
 
     Route::get('/items', [ItemController::class, 'index']);
     Route::get('/items/{item}', [ItemController::class, 'show']);

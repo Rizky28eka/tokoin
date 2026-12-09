@@ -51,6 +51,7 @@ class ShiftController extends Controller
             'cash_sales' => $s->cashSales(),
             'cash_in' => $s->cashIn(),
             'cash_out' => $s->cashOut(),
+            'cash_refunds' => $s->cashRefunds(),
             'expected_cash' => $s->expectedCash(),
             'counted_cash' => $s->counted_cash,
             'variance' => $s->variance(),

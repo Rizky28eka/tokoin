@@ -1,0 +1,243 @@
+import { ApiError, apiGet } from './api'
+import { db, type ReturnLineRecord, type ReturnRecord } from './db'
+import { allocate, refundAmount } from './refund'
+import { currentShift } from './shifts'
+
+export type Condition = 'resellable' | 'damaged'
+type Method = 'cash' | 'qris'
+
+export interface SaleViewLine {
+  index: number
+  itemId: number
+  name: string
+  unitId: number
+  qty: number
+  unitPrice: number
+  total: number
+  /** sudah diretur (server + retur lokal yang belum terkirim) */
+  returnedQty: number
+}
+
+/** Struk asli yang akan diretur, dari server atau dari perangkat ini. */
+export interface SaleView {
+  id: string
+  receiptNo: string
+  soldAt: string
+  total: number
+  windowDays: number
+  lines: SaleViewLine[]
+  paid: Record<Method, number>
+  refunded: Record<Method, number>
+  source: 'server' | 'local'
+  /** id retur lokal yang sudah diperhitungkan; dipakai mendeteksi retur baru saat menyimpan */
+  localReturnIds: string[]
+}
+
+interface ServerSale {
+  id: string
+  receipt_no: string
+  sold_at: string
+  total: number
+  window_days: number
+  lines: { index: number; item_id: number; name: string; unit_id: number; qty: number; unit_price: number; total: number; returned_qty: number }[]
+  paid: Record<Method, number>
+  refunded: Record<Method, number>
+}
+
+/** Retur lokal yang masih dihitung: yang belum ditolak server. Yang sudah acknowledged ikut server, bukan dihitung dua kali. */
+async function localReturns(saleId: string, includeAcknowledged: boolean): Promise<ReturnRecord[]> {
+  const all = await db.returns.where('saleId').equals(saleId).toArray()
+  const out: ReturnRecord[] = []
+  for (const r of all) {
+    const st = (await db.outbox.get(r.id))?.status
+    if (st === 'rejected') continue
+    if (st === 'acknowledged' && !includeAcknowledged) continue
+    out.push(r)
+  }
+  return out
+}
+
+function addLocal(view: SaleView, returns: ReturnRecord[]): SaleView {
+  for (const r of returns) {
+    for (const l of r.lines) view.lines[l.lineIndex].returnedQty += l.qty
+    for (const f of r.refunds) view.refunded[f.method] += f.amount
+  }
+  view.localReturnIds = returns.map((r) => r.id)
+  return view
+}
+
+async function findLocal(receiptNo: string): Promise<SaleView | null> {
+  const sale = await db.sales.where('receiptNo').equals(receiptNo).first()
+  if (!sale) return null
+  const paid: Record<Method, number> = { cash: 0, qris: 0 }
+  for (const p of sale.payments) paid[p.method] += p.amount
+  const view: SaleView = {
+    id: sale.id, receiptNo: sale.receiptNo, soldAt: sale.createdAt, total: sale.total, windowDays: 7,
+    lines: sale.lines.map((l, i) => ({ index: i, itemId: l.itemId, name: l.name, unitId: l.unitId, qty: l.qty, unitPrice: l.unitPrice, total: l.total, returnedQty: 0 })),
+    paid, refunded: { cash: 0, qris: 0 }, source: 'local', localReturnIds: [],
+  }
+  return addLocal(view, await localReturns(sale.id, true))
+}
+
+/**
+ * Cari struk asli. Server lebih dulu bila bisa (struk dari perangkat lain dan retur di perangkat lain ikut terhitung);
+ * tidak ada sinyal atau belum tersinkron: pakai data di perangkat ini. Retur lokal yang belum terkirim selalu ikut dihitung.
+ */
+export async function findSale(receiptNo: string, windowDays: number, fetchImpl?: typeof fetch): Promise<SaleView | null> {
+  const no = receiptNo.trim()
+  if (!no) return null
+  try {
+    const s = await apiGet<ServerSale>(`/sales/lookup?receipt_no=${encodeURIComponent(no)}`, fetchImpl)
+    const view: SaleView = {
+      id: s.id, receiptNo: s.receipt_no, soldAt: s.sold_at, total: s.total, windowDays: s.window_days,
+      lines: s.lines.map((l) => ({ index: l.index, itemId: l.item_id, name: l.name, unitId: l.unit_id, qty: l.qty, unitPrice: l.unit_price, total: l.total, returnedQty: l.returned_qty })),
+      paid: s.paid, refunded: s.refunded, source: 'server', localReturnIds: [],
+    }
+    return addLocal(view, await localReturns(s.id, false))
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) throw e
+    // 404 (belum tersinkron) atau tidak ada jaringan: coba di perangkat ini
+  }
+  const local = await findLocal(no)
+  if (local) local.windowDays = windowDays
+  return local
+}
+
+export interface Pick {
+  index: number
+  qty: number
+  condition: Condition
+}
+
+export interface ReturnPlan {
+  lines: ReturnLineRecord[]
+  total: number
+  /** sisa yang boleh dikembalikan lewat tiap metode (dibayar − sudah dikembalikan) */
+  caps: Record<Method, number>
+  errors: string[]
+}
+
+export function windowOk(view: SaleView, now: Date): string | null {
+  const age = now.getTime() - new Date(view.soldAt).getTime()
+  if (age < 0) return 'Tanggal perangkat lebih awal dari penjualan. Periksa jam perangkat.'
+  if (age > view.windowDays * 24 * 3600 * 1000) return `Melewati batas retur ${view.windowDays} hari sejak penjualan.`
+  return null
+}
+
+/** Rencana retur: nilai dihitung dengan rumus yang sama dengan server. Fungsi murni. */
+export function planReturn(view: SaleView, picks: Pick[], now: Date): ReturnPlan {
+  const errors: string[] = []
+  const w = windowOk(view, now)
+  if (w) errors.push(w)
+
+  const alloc = allocate(view.lines.map((l) => l.total), view.total)
+  const lines: ReturnLineRecord[] = []
+  const seen = new Set<number>()
+
+  for (const p of picks) {
+    if (p.qty === 0) continue
+    const line = view.lines[p.index]
+    if (!line) {
+      errors.push(`Baris ${p.index + 1} tidak ada pada struk`)
+      continue
+    }
+    if (seen.has(p.index)) {
+      errors.push(`Baris ${p.index + 1} dipilih dua kali`)
+      continue
+    }
+    seen.add(p.index)
+    if (!Number.isInteger(p.qty) || p.qty < 0) {
+      errors.push(`${line.name}: jumlah harus bilangan bulat`)
+      continue
+    }
+    const left = line.qty - line.returnedQty
+    if (p.qty > left) {
+      errors.push(`${line.name}: hanya bisa diretur ${left} lagi`)
+      continue
+    }
+    lines.push({
+      lineIndex: line.index, itemId: line.itemId, name: line.name, unitId: line.unitId, qty: p.qty, condition: p.condition,
+      amount: refundAmount(alloc[p.index], line.qty, line.returnedQty, p.qty),
+    })
+  }
+
+  const total = lines.reduce((s, l) => s + l.amount, 0)
+  const caps = { cash: Math.max(0, view.paid.cash - view.refunded.cash), qris: Math.max(0, view.paid.qris - view.refunded.qris) }
+  if (lines.length === 0 && errors.length === 0) errors.push('Pilih barang yang diretur')
+  return { lines, total, caps, errors }
+}
+
+/** Pembagian pengembalian dana bawaan: tunai dulu sampai batasnya, sisanya QRIS. */
+export function defaultRefunds(total: number, caps: Record<Method, number>): { method: Method; amount: number }[] {
+  const cash = Math.min(total, caps.cash)
+  const qris = total - cash
+  return [
+    ...(cash > 0 ? [{ method: 'cash' as const, amount: cash }] : []),
+    ...(qris > 0 ? [{ method: 'qris' as const, amount: qris }] : []),
+  ]
+}
+
+export function refundErrors(total: number, refunds: { method: Method; amount: number }[], caps: Record<Method, number>): string[] {
+  const errors: string[] = []
+  const sum = refunds.reduce((s, r) => s + r.amount, 0)
+  if (refunds.some((r) => !Number.isInteger(r.amount) || r.amount <= 0)) errors.push('Jumlah pengembalian harus bilangan bulat lebih dari nol')
+  if (sum !== total) errors.push('Jumlah pengembalian dana harus sama dengan total retur')
+  for (const m of ['cash', 'qris'] as const) {
+    const amt = refunds.filter((r) => r.method === m).reduce((s, r) => s + r.amount, 0)
+    if (amt > caps[m]) errors.push(`Pengembalian lewat ${m === 'cash' ? 'tunai' : 'QRIS'} melebihi yang dibayarkan (sisa Rp ${caps[m]})`)
+  }
+  return errors
+}
+
+const pad = (n: number) => String(n).padStart(2, '0')
+
+export function formatReturnNo(deviceCode: string, date: Date, seq: number): string {
+  if (!/^[A-Z0-9]{1,8}$/.test(deviceCode)) throw new RangeError(`Kode perangkat tidak valid: ${deviceCode}`)
+  return `RTN-${deviceCode}-${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${String(seq).padStart(4, '0')}`
+}
+
+export interface SaveReturnInput {
+  view: SaleView
+  picks: Pick[]
+  refunds: { method: Method; amount: number }[]
+  cashierId: number
+  cashierName: string
+  deviceCode: string
+  now?: Date
+}
+
+/**
+ * Simpan retur dan antre sinkron dalam SATU transaksi bersama nomor retur. Syarat: shift terbuka (retur tunai
+ * mengurangi laci shift ini), dalam batas hari, jumlah tidak melebihi sisa, dan pengembalian dana lunas persis
+ * dalam batas per metode. Bila ada retur lain pada struk ini sejak dimuat: ditolak agar tidak meretur dua kali.
+ */
+export async function saveReturn(input: SaveReturnInput): Promise<ReturnRecord> {
+  const now = input.now ?? new Date()
+  const plan = planReturn(input.view, input.picks, now)
+  const errors = [...plan.errors, ...(plan.errors.length ? [] : refundErrors(plan.total, input.refunds, plan.caps))]
+  if (errors.length) throw new RangeError(errors[0])
+
+  return db.transaction('rw', db.returns, db.outbox, db.meta, db.shifts, async () => {
+    const shift = await currentShift(input.cashierId)
+    if (!shift) throw new RangeError('Shift belum dibuka. Buka shift sebelum memproses retur.')
+
+    const current = (await localReturns(input.view.id, input.view.source === 'local')).map((r) => r.id)
+    if (current.some((id) => !input.view.localReturnIds.includes(id))) {
+      throw new RangeError('Ada retur lain pada struk ini. Muat ulang struk lalu coba lagi.')
+    }
+
+    const ymd = formatReturnNo(input.deviceCode, now, 0).split('-')[2]
+    const key = `rseq:${input.deviceCode}:${ymd}`
+    const seq = Number((await db.meta.get(key))?.value ?? 0) + 1
+    await db.meta.put({ key, value: String(seq) })
+
+    const record: ReturnRecord = {
+      id: crypto.randomUUID(), returnNo: formatReturnNo(input.deviceCode, now, seq), saleId: input.view.id, shiftId: shift.id,
+      cashierId: input.cashierId, cashierName: input.cashierName, deviceCode: input.deviceCode, createdAt: now.toISOString(),
+      lines: plan.lines, refunds: input.refunds, total: plan.total,
+    }
+    await db.returns.add(record)
+    await db.outbox.add({ id: record.id, type: 'return', status: 'queued', attempts: 0, lastError: null, createdAt: record.createdAt, payload: record })
+    return record
+  })
+}

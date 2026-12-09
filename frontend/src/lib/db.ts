@@ -96,7 +96,38 @@ export interface ShiftClosePayload {
   /** yang dicatat perangkat; server memastikan semuanya sudah tiba (reconciled) */
   salesCount: number
   movementsCount: number
+  /** retur yang DIPROSES di shift ini */
+  returnsCount: number
   cashierId: number
+}
+
+export interface ReturnLineRecord {
+  /** urutan baris pada struk asli (0, 1, ...) */
+  lineIndex: number
+  itemId: number
+  name: string
+  unitId: number
+  qty: number
+  /** nilai refund baris ini (dihitung dengan refund.ts; server memeriksa ulang) */
+  amount: number
+  condition: 'resellable' | 'damaged'
+}
+
+/** Retur terhadap struk asli. Dampak ke stok dicatat di Fase 3; di sini hanya kondisi barang. */
+export interface ReturnRecord {
+  id: string
+  returnNo: string
+  /** id penjualan asli (id operasi sinkronnya) */
+  saleId: string
+  /** shift tempat retur DIPROSES: retur tunai mengurangi laci shift ini */
+  shiftId: string
+  cashierId: number
+  cashierName: string
+  deviceCode: string
+  createdAt: string
+  lines: ReturnLineRecord[]
+  refunds: { method: 'cash' | 'qris'; amount: number }[]
+  total: number
 }
 
 export type OutboxOp =
@@ -104,6 +135,7 @@ export type OutboxOp =
   | { type: 'shift_open'; payload: ShiftRow }
   | { type: 'cash_movement'; payload: MovementRow }
   | { type: 'shift_close'; payload: ShiftClosePayload }
+  | { type: 'return'; payload: ReturnRecord }
 
 /**
  * Antrean sinkron: queued → sent → acknowledged (alur Sync di README).
@@ -130,6 +162,7 @@ export class TokoinDB extends Dexie {
   sales!: EntityTable<SaleRecord, 'id'>
   outbox!: EntityTable<OutboxRow, 'id'>
   receiptLog!: EntityTable<ReceiptLogRow, 'saleId'>
+  returns!: EntityTable<ReturnRecord, 'id'>
   shifts!: EntityTable<ShiftRow, 'id'>
   movements!: EntityTable<MovementRow, 'id'>
 
@@ -169,6 +202,17 @@ export class TokoinDB extends Dexie {
       receiptLog: 'saleId',
       shifts: 'id, userId, status',
       movements: 'id, shiftId',
+    })
+    this.version(6).stores({
+      items: 'id, code, *barcodeIndex, nameLower, isFavorite, isActive',
+      meta: 'key',
+      carts: 'id, status, updatedAt',
+      sales: 'id, &receiptNo, createdAt, shiftId',
+      outbox: 'id, status, createdAt',
+      receiptLog: 'saleId',
+      shifts: 'id, userId, status',
+      movements: 'id, shiftId',
+      returns: 'id, &returnNo, saleId, shiftId, createdAt',
     })
   }
 }

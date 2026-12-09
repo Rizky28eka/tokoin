@@ -4,9 +4,10 @@ import CartPanel from '../components/CartPanel.vue'
 import HistorySheet from '../components/HistorySheet.vue'
 import PaymentSheet from '../components/PaymentSheet.vue'
 import ReceiptSheet from '../components/ReceiptSheet.vue'
+import ReturnSheet from '../components/ReturnSheet.vue'
 import ScanModal from '../components/ScanModal.vue'
 import ShiftSheet from '../components/ShiftSheet.vue'
-import { db, type LocalItem, type SaleRecord, type ShiftRow } from '../lib/db'
+import { db, type LocalItem, type ReturnRecord, type SaleRecord, type ShiftRow } from '../lib/db'
 import { currentShift } from '../lib/shifts'
 import { findByBarcode } from '../lib/item-lookup'
 import { formatRupiah } from '../lib/money'
@@ -42,6 +43,7 @@ const paying = ref(false)
 const receipt = ref<SaleRecord | null>(null)
 const showHistory = ref(false)
 const showShift = ref(false)
+const showReturn = ref(false)
 const shift = ref<ShiftRow | undefined>(undefined)
 let toastTimer: number | undefined
 let detach: (() => void) | undefined
@@ -98,6 +100,13 @@ function startPay() {
     return
   }
   paying.value = true
+}
+
+async function returnSaved(r: ReturnRecord) {
+  const parts = r.refunds.map((f) => `${f.method === 'cash' ? 'tunai' : 'QRIS'} ${formatRupiah(f.amount)}`).join(', ')
+  say(`Retur ${r.returnNo} tersimpan · kembalikan ${formatRupiah(r.total)} (${parts})`)
+  await refreshCounts()
+  if (online.value) void push()
 }
 
 async function refreshCounts() {
@@ -199,6 +208,7 @@ onBeforeUnmount(() => {
           </p>
         </div>
         <div class="bar-actions">
+          <button class="chip" @click="showReturn = true">Retur</button>
           <button class="chip" @click="showShift = true">{{ shift ? 'Shift' : 'Buka shift' }}</button>
           <button class="chip" @click="showHistory = true">Riwayat</button>
           <button v-if="cart.held.length" class="chip" @click="showHeld = !showHeld">Ditahan ({{ cart.held.length }})</button>
@@ -270,6 +280,15 @@ onBeforeUnmount(() => {
       :device-code="session.device.code"
       @changed="loadShift().then(refreshCounts)"
       @close="showShift = false"
+    />
+    <ReturnSheet
+      v-if="showReturn"
+      :user-id="session.user.id"
+      :user-name="session.user.name"
+      :device-code="session.device.code"
+      :window-days="settings.return_window_days"
+      @saved="returnSaved"
+      @close="showReturn = false"
     />
     <HistorySheet v-if="showHistory" @close="showHistory = false" @open="(s) => { receipt = s; showHistory = false }" />
     <ReceiptSheet

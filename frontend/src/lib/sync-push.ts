@@ -56,6 +56,18 @@ export function serverPayloadFor(row: OutboxRow): Record<string, unknown> {
         created_at: row.payload.createdAt,
         cashier_id: row.payload.userId,
       }
+    case 'return':
+      return {
+        shift_id: row.payload.shiftId,
+        sale_id: row.payload.saleId,
+        return_no: row.payload.returnNo,
+        created_at: row.payload.createdAt,
+        cashier_id: row.payload.cashierId,
+        device_code: row.payload.deviceCode,
+        total: row.payload.total,
+        lines: row.payload.lines.map((l) => ({ line_index: l.lineIndex, qty: l.qty, amount: l.amount, condition: l.condition })),
+        refunds: row.payload.refunds,
+      }
     case 'shift_close':
       return {
         shift_id: row.payload.shiftId,
@@ -63,13 +75,14 @@ export function serverPayloadFor(row: OutboxRow): Record<string, unknown> {
         counted_cash: row.payload.countedCash,
         sales_count: row.payload.salesCount,
         movements_count: row.payload.movementsCount,
+        returns_count: row.payload.returnsCount,
         cashier_id: row.payload.cashierId,
       }
   }
 }
 
 /** Urutan kirim: waktu kejadian; bila sama, buka shift dulu dan tutup shift terakhir. */
-const RANK: Record<OutboxRow['type'], number> = { shift_open: 0, cash_movement: 1, sale: 1, shift_close: 2 }
+const RANK: Record<OutboxRow['type'], number> = { shift_open: 0, cash_movement: 1, sale: 1, return: 1, shift_close: 2 }
 
 export function byEventTime(a: OutboxRow, b: OutboxRow): number {
   return a.createdAt.localeCompare(b.createdAt) || RANK[a.type] - RANK[b.type]
@@ -78,7 +91,7 @@ export function byEventTime(a: OutboxRow, b: OutboxRow): number {
 /** Id shift yang dirujuk operasi ini (null untuk buka shift itu sendiri tidak berlaku). */
 function shiftOf(row: OutboxRow): string | null {
   if (row.type === 'sale') return row.payload.shiftId
-  if (row.type === 'cash_movement' || row.type === 'shift_close') return row.payload.shiftId
+  if (row.type === 'cash_movement' || row.type === 'shift_close' || row.type === 'return') return row.payload.shiftId
   return null
 }
 

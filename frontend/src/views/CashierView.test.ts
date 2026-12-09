@@ -22,6 +22,7 @@ const ITEMS = [
 
 function fakeServer(sync: 'ack' | 'offline' | 'reject' = 'offline', settingsExtra: Record<string, unknown> = {}) {
   return vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.startsWith('/api/sales/lookup')) return new Response(JSON.stringify({ message: 'tidak ada' }), { status: 404 })
     if (url.startsWith('/api/sync')) {
       if (sync === 'offline') throw new TypeError('offline')
       const ops = JSON.parse(init!.body as string).operations as { id: string }[]
@@ -47,7 +48,7 @@ const settle = async () => {
 }
 
 async function open(sync: 'ack' | 'offline' | 'reject' = 'offline', settingsExtra: Record<string, unknown> = {}, withShift = true) {
-  for (const t of [db.items, db.meta, db.carts, db.sales, db.outbox, db.receiptLog, db.shifts, db.movements]) await t.clear()
+  for (const t of [db.items, db.meta, db.carts, db.sales, db.outbox, db.receiptLog, db.shifts, db.movements, db.returns]) await t.clear()
   if (withShift) await db.shifts.put({ id: 'sh-1', userId: 1, deviceCode: 'K1', openedAt: '2026-12-09T00:00:00.000Z', openingFloat: 100000, closedAt: null, countedCash: null, status: 'open' })
   vi.stubGlobal('fetch', fakeServer(sync, settingsExtra))
   setSession({ token: 't', deviceKey: 'k' })
@@ -509,6 +510,143 @@ describe('CashierView', () => {
       await settle()
       expect(shiftSheet(w).find('[role=alert]').text()).toContain('Hitung uang')
       expect(shiftSheet(w).find('[aria-label="Konfirmasi tutup shift"]').exists()).toBe(false)
+    })
+  })
+
+  describe('retur', () => {
+    const btn = (w: Awaited<ReturnType<typeof open>>, text: string) => w.findAll('button').find((b) => b.text() === text)!
+    const sheet = (w: Awaited<ReturnType<typeof open>>) => w.find('[aria-label=Retur]')
+
+    beforeEach(() => {
+      Reflect.deleteProperty(navigator, 'bluetooth')
+    })
+
+    async function sellOne(w: Awaited<ReturnType<typeof open>>) {
+      await payExact(w) // Mie Goreng Indomie Rp 3.500 tunai pas
+      await btn(w, 'Selesai').trigger('click') // tutup struk
+      return (await db.sales.toArray())[0]
+    }
+
+    async function search(w: Awaited<ReturnType<typeof open>>, no: string) {
+      await btn(w, 'Retur').trigger('click')
+      await settle()
+      await w.find('input[aria-label="Nomor struk"]').setValue(no)
+      await sheet(w).find('form.find').trigger('submit')
+      await settle()
+    }
+
+    it('alur penuh: cari struk, pilih jumlah, proses; tersimpan dengan nomor, shift pemroses, dan masuk antrean', async () => {
+      const w = await open()
+      const sale = await sellOne(w)
+      await search(w, sale.receiptNo)
+
+      expect(sheet(w).text()).toContain('Mie Goreng Indomie')
+      expect(btn(w, 'Proses retur').attributes('disabled')).toBeDefined() // belum memilih barang
+
+      await sheet(w).find('[aria-label="Tambah retur Mie Goreng Indomie"]').trigger('click')
+      await settle()
+      expect(sheet(w).text()).toContain('Rp 3.500')
+      await btn(w, 'Proses retur').trigger('click')
+      await settle()
+
+      expect(sheet(w).exists()).toBe(false)
+      expect(w.find('.toast').text()).toMatch(/Retur RTN-K1-\d{8}-0001 tersimpan · kembalikan Rp 3\.500 \(tunai Rp 3\.500\)/)
+      const [r] = await db.returns.toArray()
+      expect(r).toMatchObject({ saleId: sale.id, total: 3500, shiftId: 'sh-1', refunds: [{ method: 'cash', amount: 3500 }] })
+      expect(r.lines[0]).toMatchObject({ lineIndex: 0, qty: 1, amount: 3500, condition: 'resellable' })
+      expect((await db.outbox.get(r.id))?.type).toBe('return')
+    })
+
+    it('kondisi barang bisa dipilih dan tercatat (rusak)', async () => {
+      const w = await open()
+      const sale = await sellOne(w)
+      await search(w, sale.receiptNo)
+      await sheet(w).find('[aria-label="Tambah retur Mie Goreng Indomie"]').trigger('click')
+      await settle()
+      await sheet(w).find('select[aria-label="Kondisi Mie Goreng Indomie"]').setValue('damaged')
+      await btn(w, 'Proses retur').trigger('click')
+      await settle()
+      expect((await db.returns.toArray())[0].lines[0].condition).toBe('damaged')
+    })
+
+    it('nomor struk tidak dikenal: pesan jelas dan tidak ada daftar barang', async () => {
+      const w = await open()
+      await search(w, 'TKN-ZZ-20260101-0001')
+      expect(sheet(w).find('[role=alert]').text()).toContain('Struk tidak ditemukan')
+      expect(btn(w, 'Proses retur')).toBeUndefined()
+    })
+
+    it('tidak bisa meretur lebih dari yang dibeli: tombol tambah mati, dan setelah habis tidak bisa diretur lagi', async () => {
+      const w = await open()
+      const sale = await sellOne(w)
+      await search(w, sale.receiptNo)
+      const plus = () => sheet(w).find('[aria-label="Tambah retur Mie Goreng Indomie"]')
+      await plus().trigger('click')
+      await settle()
+      expect(plus().attributes('disabled')).toBeDefined() // dibeli 1, sudah dipilih 1
+      await btn(w, 'Proses retur').trigger('click')
+      await settle()
+
+      await search(w, sale.receiptNo)
+      expect(sheet(w).text()).toContain('sudah diretur 1')
+      expect(sheet(w).text()).toContain('sudah habis diretur')
+      expect(plus().attributes('disabled')).toBeDefined()
+      expect(await db.returns.count()).toBe(1)
+    })
+
+    it('di luar batas hari: pesan dan tombol proses mati', async () => {
+      const w = await open()
+      const sale = await sellOne(w)
+      await db.sales.update(sale.id, { createdAt: new Date(Date.now() - 30 * 24 * 3600 * 1000).toISOString() })
+      await search(w, sale.receiptNo)
+      await sheet(w).find('[aria-label="Tambah retur Mie Goreng Indomie"]').trigger('click')
+      await settle()
+      expect(sheet(w).find('[role=alert]').text()).toContain('batas retur 7 hari')
+      expect(btn(w, 'Proses retur').attributes('disabled')).toBeDefined()
+      expect(await db.returns.count()).toBe(0)
+    })
+
+    it('tanpa shift terbuka: ditolak dengan pesan dan tidak tersimpan', async () => {
+      const w = await open()
+      const sale = await sellOne(w)
+      await search(w, sale.receiptNo)
+      await sheet(w).find('[aria-label="Tambah retur Mie Goreng Indomie"]').trigger('click')
+      await settle()
+      await db.shifts.update('sh-1', { status: 'closed', closedAt: new Date().toISOString(), countedCash: 0 })
+      await btn(w, 'Proses retur').trigger('click')
+      await settle()
+      expect(sheet(w).find('[role=alert]').text()).toContain('Shift belum dibuka')
+      expect(await db.returns.count()).toBe(0)
+    })
+
+    it('struk dibayar tunai + QRIS: pengembalian dibagi tunai dulu lalu QRIS, dan bisa diatur', async () => {
+      const w = await open()
+      const sale = await sellOne(w)
+      // ubah struk lokal: 2 barang @5.000 = Rp 10.000, dibayar tunai 4.000 + QRIS 6.000; yang diretur 1 barang (Rp 5.000)
+      await db.sales.update(sale.id, {
+        total: 10000, subtotal: 10000,
+        lines: [{ ...sale.lines[0], qty: 2, baseQty: 2, unitPrice: 5000, subtotal: 10000, total: 10000 }],
+        payments: [{ method: 'cash', amount: 4000, tendered: 4000, change: 0 }, { method: 'qris', amount: 6000 }],
+      })
+      await search(w, sale.receiptNo)
+      await sheet(w).find('[aria-label="Tambah retur Mie Goreng Indomie"]').trigger('click')
+      await settle()
+
+      const text = () => sheet(w).find('.sum').text()
+      expect(text()).toContain('Rp 5.000')
+      expect(text()).toMatch(/Tunai\s*Rp 4\.000/) // tunai dulu sampai batas yang dibayarkan tunai
+      expect(text()).toMatch(/QRIS\s*Rp 1\.000/)
+
+      await sheet(w).find('input[aria-label="Bagian tunai"]').setValue('1000')
+      await settle()
+      expect(text()).toMatch(/Tunai\s*Rp 1\.000/)
+      expect(text()).toMatch(/QRIS\s*Rp 4\.000/)
+      expect(sheet(w).find('[role=alert]').exists()).toBe(false)
+
+      await sheet(w).find('input[aria-label="Bagian tunai"]').setValue('5000') // tunai melebihi yang dibayar tunai (4.000)
+      await settle()
+      expect(sheet(w).find('[role=alert]').text()).toContain('melebihi')
+      expect(btn(w, 'Proses retur').attributes('disabled')).toBeDefined()
     })
   })
 

@@ -112,6 +112,7 @@ class ShiftIngestor
             'counted_cash' => ['required', 'integer', 'min:0', 'max:1000000000'],
             'sales_count' => ['required', 'integer', 'min:0'],
             'movements_count' => ['required', 'integer', 'min:0'],
+            'returns_count' => ['required', 'integer', 'min:0'],
             'cashier_id' => ['required', 'integer'],
         ]);
         if ($v->fails()) {
@@ -140,6 +141,7 @@ class ShiftIngestor
             'counted_cash' => $p['counted_cash'],
             'claimed_sales' => $p['sales_count'],
             'claimed_movements' => $p['movements_count'],
+            'claimed_returns' => $p['returns_count'],
             'flags' => $late ? ['activity_after_close'] : null,
         ])->save();
 
@@ -147,7 +149,7 @@ class ShiftIngestor
     }
 
     /** @return list<string> */
-    private function ownership(Shift $shift, mixed $cashierId, User $user, Device $device, string $at): array
+    public function ownership(Shift $shift, mixed $cashierId, User $user, Device $device, string $at): array
     {
         $errors = [];
         if ((int) $cashierId !== $user->id || $shift->user_id !== $user->id) {

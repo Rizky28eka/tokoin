@@ -1,5 +1,5 @@
 {
-  "_catatan": "Kontrak operasi shift. cashierId/cashier_id=0 adalah tempat pengganti: tes mengisinya. Dipakai tes klien (serverPayloadFor) dan tes server (POST /api/sync).",
+  "_catatan": "Kontrak operasi shift dan retur. cashierId/cashier_id=0 adalah tempat pengganti: tes mengisinya. Dipakai tes klien (serverPayloadFor) dan tes server (POST /api/sync). Retur merujuk penjualan fixture-sale-1 dari docs/contract/sale-sync.json.",
   "rows": [
     {
       "id": "fixture-shift-1",
@@ -31,16 +31,54 @@
       }
     },
     {
+      "id": "fixture-return-1",
+      "type": "return",
+      "createdAt": "2026-12-09T09:00:00.000Z",
+      "payload": {
+        "id": "fixture-return-1",
+        "returnNo": "RTN-K1-20261209-0001",
+        "saleId": "fixture-sale-1",
+        "shiftId": "fixture-shift-1",
+        "cashierId": 0,
+        "cashierName": "Sari",
+        "deviceCode": "K1",
+        "createdAt": "2026-12-09T09:00:00.000Z",
+        "lines": [
+          {
+            "lineIndex": 0,
+            "itemId": 1,
+            "name": "Mie Goreng",
+            "unitId": 1,
+            "qty": 5,
+            "amount": 16916,
+            "condition": "resellable"
+          }
+        ],
+        "refunds": [
+          {
+            "method": "cash",
+            "amount": 10600
+          },
+          {
+            "method": "qris",
+            "amount": 6316
+          }
+        ],
+        "total": 16916
+      }
+    },
+    {
       "id": "close-fixture-shift-1",
       "type": "shift_close",
       "createdAt": "2026-12-09T10:00:00.000Z",
       "payload": {
         "shiftId": "fixture-shift-1",
         "closedAt": "2026-12-09T10:00:00.000Z",
-        "countedCash": 105600,
+        "countedCash": 95000,
         "salesCount": 1,
         "movementsCount": 1,
-        "cashierId": 0
+        "cashierId": 0,
+        "returnsCount": 1
       }
     }
   ],
@@ -59,13 +97,41 @@
       "created_at": "2026-12-09T03:30:00.000Z",
       "cashier_id": 0
     },
+    "fixture-return-1": {
+      "shift_id": "fixture-shift-1",
+      "sale_id": "fixture-sale-1",
+      "return_no": "RTN-K1-20261209-0001",
+      "created_at": "2026-12-09T09:00:00.000Z",
+      "cashier_id": 0,
+      "device_code": "K1",
+      "total": 16916,
+      "lines": [
+        {
+          "line_index": 0,
+          "qty": 5,
+          "amount": 16916,
+          "condition": "resellable"
+        }
+      ],
+      "refunds": [
+        {
+          "method": "cash",
+          "amount": 10600
+        },
+        {
+          "method": "qris",
+          "amount": 6316
+        }
+      ]
+    },
     "close-fixture-shift-1": {
       "shift_id": "fixture-shift-1",
       "closed_at": "2026-12-09T10:00:00.000Z",
-      "counted_cash": 105600,
+      "counted_cash": 95000,
       "sales_count": 1,
       "movements_count": 1,
-      "cashier_id": 0
+      "cashier_id": 0,
+      "returns_count": 1
     }
   }
 }

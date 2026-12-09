@@ -76,7 +76,7 @@ describe('tutup shift (hitungan buta)', () => {
 
     const r = await closeShift({ userId: 5, countedCash: 209000, now: T(10) })
 
-    expect(r).toEqual({ salesCount: 2, movementsCount: 1 })
+    expect(r).toEqual({ salesCount: 2, movementsCount: 1, returnsCount: 0 })
     const close = await db.outbox.get(`close-${s.id}`)
     expect(close).toMatchObject({ type: 'shift_close', status: 'queued', createdAt: T(10).toISOString() })
     expect(close?.type === 'shift_close' && close.payload).toMatchObject({ shiftId: s.id, countedCash: 209000, salesCount: 2, movementsCount: 1, cashierId: 5 })
@@ -86,7 +86,7 @@ describe('tutup shift (hitungan buta)', () => {
     await openShift({ userId: 5, deviceCode: 'K1', openingFloat: 100000 })
     await sell(5, T(3), 'c1')
     const r = await closeShift({ userId: 5, countedCash: 1 })
-    expect(Object.keys(r).sort()).toEqual(['movementsCount', 'salesCount'])
+    expect(Object.keys(r).sort()).toEqual(['movementsCount', 'returnsCount', 'salesCount'])
     const row = (await db.outbox.toArray()).find((o) => o.type === 'shift_close')!
     expect(JSON.stringify(row.payload)).not.toMatch(/expected|variance|selisih/i)
   })

@@ -40,6 +40,7 @@ class RoleMatrixTest extends TestCase
             'POST sync' => ['POST', '/api/sync', [], self::SELLERS],
             'GET shifts' => ['GET', '/api/shifts', [], self::OWNER_MANAGER],
             'GET shift' => ['GET', '/api/shifts/999', [], self::OWNER_MANAGER],
+            'GET sales lookup' => ['GET', '/api/sales/lookup?receipt_no=X', [], self::SELLERS],
             'GET items' => ['GET', '/api/items', [], self::ALL],
             'GET units' => ['GET', '/api/units', [], self::ALL],
             'POST items' => ['POST', '/api/items', [], self::OWNER_ONLY],
