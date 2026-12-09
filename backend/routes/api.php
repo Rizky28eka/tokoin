@@ -12,6 +12,7 @@ use App\Http\Controllers\ItemController;
 use App\Http\Controllers\LookupController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseSuggestionController;
+use App\Http\Controllers\ReceivableController;
 use App\Http\Controllers\SaleLookupController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\ShiftController;
@@ -49,6 +50,8 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
         Route::patch('/customers/{customer}', [CustomerController::class, 'update']);
         Route::get('/customers/{customer}/ledger', [CustomerController::class, 'ledger']);
         Route::post('/customers/{customer}/credit-refunds', [CustomerDebtController::class, 'refundCredit']);
+        Route::get('/receivables', [ReceivableController::class, 'index']);
+        Route::post('/customers/{customer}/reminders', [ReceivableController::class, 'remind']);
     });
 
     Route::post('/approvals', [ApprovalController::class, 'store'])->middleware('throttle:approval')

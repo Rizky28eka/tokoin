@@ -72,6 +72,8 @@ class RoleMatrixTest extends TestCase
             'POST customer write-offs' => ['POST', '/api/customers/999/write-offs', ['client_id' => 'x', 'amount' => 1000, 'reason' => 'x'], self::OWNER_ONLY],
             'POST customer credit refunds' => ['POST', '/api/customers/999/credit-refunds', ['client_id' => 'x', 'amount' => 1000], self::OWNER_MANAGER],
             'GET customer open items' => ['GET', '/api/customers/999/open-items', [], self::SELLERS],
+            'GET receivables' => ['GET', '/api/receivables', [], self::OWNER_MANAGER],
+            'POST customer reminders' => ['POST', '/api/customers/999/reminders', [], self::OWNER_MANAGER],
             'GET items' => ['GET', '/api/items', [], self::ALL],
             'GET units' => ['GET', '/api/units', [], self::ALL],
             'POST items' => ['POST', '/api/items', [], self::OWNER_ONLY],

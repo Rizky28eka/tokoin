@@ -11,6 +11,6 @@ class Customer extends Model
 {
     protected function casts(): array
     {
-        return ['is_active' => 'boolean', 'balance' => 'integer', 'credit_limit' => 'integer', 'due_days' => 'integer'];
+        return ['is_active' => 'boolean', 'balance' => 'integer', 'credit_limit' => 'integer', 'due_days' => 'integer', 'last_reminded_at' => 'datetime'];
     }
 }
