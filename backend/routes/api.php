@@ -5,6 +5,7 @@ use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BatchController;
+use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\ItemController;
 use App\Http\Controllers\LookupController;
@@ -34,6 +35,15 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
     Route::middleware('role:'.implode(',', [Role::Owner->value, Role::Manager->value]))->group(function () {
         Route::get('/shifts', [ShiftController::class, 'index']);
         Route::get('/shifts/{shift}', [ShiftController::class, 'show']);
+    });
+
+    Route::get('/customers', [CustomerController::class, 'index'])
+        ->middleware('role:'.implode(',', [Role::Owner->value, Role::Manager->value, Role::Cashier->value]));
+
+    Route::middleware('role:'.implode(',', [Role::Owner->value, Role::Manager->value]))->group(function () {
+        Route::post('/customers', [CustomerController::class, 'store']);
+        Route::patch('/customers/{customer}', [CustomerController::class, 'update']);
+        Route::get('/customers/{customer}/ledger', [CustomerController::class, 'ledger']);
     });
 
     Route::post('/approvals', [ApprovalController::class, 'store'])->middleware('throttle:approval')
@@ -71,6 +81,7 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
 
     Route::middleware('role:'.Role::Owner->value)->group(function () {
         Route::put('/settings', [SettingController::class, 'update']);
+        Route::post('/customers/{customer}/opening-balance', [CustomerController::class, 'openingBalance']);
         Route::post('/stocktakes/{stocktake}/approve', [StocktakeController::class, 'approve']);
         Route::post('/stocktakes/{stocktake}/reject', [StocktakeController::class, 'reject']);
 

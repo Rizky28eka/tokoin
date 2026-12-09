@@ -85,7 +85,9 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 
 ## Fase 4: Kasbon dan utang pemasok
 
-- [ ] 4.1 Buku besar per pelanggan (LedgerEntry, debit = kredit), saldo selalu bisa dijelaskan. Tes properti.
+- [x] 4.1 Buku besar per pelanggan (LedgerEntry, debit = kredit), saldo selalu bisa dijelaskan. Tes properti.
+  Fondasi saja: pelanggan, buku besar, saldo awal, rekening koran, pemeriksaan. Belum ada penjualan kasbon (4.2), pembayaran (4.3),
+  layar, atau pelanggan di perangkat kasir.
 - [ ] 4.2 Batas kasbon dan jatuh tempo, persetujuan di atas batas, blokir pelanggan menunggak.
 - [ ] 4.3 Pembayaran dialokasikan ke penjualan tertua; sebagian, uang muka, penghapusan (Owner, alasan). Termasuk metode bayar
   `kasbon` pada penjualan dan kelebihan bayar tunai yang disimpan sebagai saldo pelanggan (dipindah dari 2.2). Juga pengembalian retur sebagai kredit toko (dipindah dari 2.5).
@@ -364,6 +366,26 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   perangkat tak diberi tahu, peninjauan menutup tanda -> 10 dari 10 menggagalkan tes.
   BELUM ADA: layar daftar tanda, pemberitahuan/ringkasan harian ke Owner, tampilan `negative_stock` di perangkat kasir (hasil sinkron
   dibawa tetapi belum dipakai), pemblokiran negatif akibat opname/pemusnahan batch (hanya ditandai).
+- 4.1: `cd backend && php artisan test` -> 372 lulus, 2513 asersi (31 tes baru); frontend tidak berubah. Pelanggan (`customers`: nama,
+  telepon 62..., catatan, aktif, `balance`) dan buku besar berpasangan (`ledger_transactions` + `ledger_entries`, hanya ditambah; model
+  menolak ubah/hapus). `App\Support\Ledger` adalah SATU-SATUNYA penulis saldo: tiap transaksi wajib punya >= 2 entri, tiap entri tepat
+  satu sisi (debit atau kredit) berupa bilangan BULAT positif, jumlah debit = jumlah kredit, akun dikenal, hanya akun piutang yang
+  membawa pelanggan (dan wajib), pelanggan harus ada; yang salah ditolak (`InvalidArgumentException`) dan tidak menulis apa pun.
+  Pembantu: `charge` (utang naik), `payment` (turun; bila melebihi, saldo negatif = toko berutang), `writeOff`, `opening`.
+  (jenis, rujukan) unik sehingga operasi yang diulang tidak menulis dua kali (jumlah lain pada rujukan sama pun tidak masuk).
+  `customers.balance` hanya salinan cepat yang diubah dalam transaksi yang sama; `Ledger::drift()`, `unbalanced()`, `trialBalance()` dan
+  `php artisan tokoin:ledger-check` (kode 1 bila ada yang menyimpang) membuktikan keduanya sama. `Ledger::statement` = baris menurut waktu
+  KEJADIAN dengan saldo berjalan dan `explained`. API: `GET /api/customers` (Owner/Manager/Cashier, memuat saldo), `POST`/`PATCH`
+  (Owner/Manager; saldo tidak bisa diisi lewat API; pelanggan bersaldo tidak bisa dinonaktifkan), `POST .../opening-balance` (Owner,
+  sekali per pelanggan, jumlah > 0, masuk log audit), `GET .../ledger` (Owner/Manager); staf gudang tidak melihat pelanggan.
+  Tes properti: 400 operasi acak (charge/payment/writeOff/opening, 10% dikirim dua kali) atas 6 pelanggan dengan SEED tetap, dibandingkan dengan
+  model independen (kamus sederhana di tes): tiap transaksi seimbang, neraca percobaan debit = kredit, tiap saldo = model, tiap rekening koran
+  `explained`, total piutang = jumlah saldo. Uji mutasi (rusak satu aturan, tes harus gagal): transaksi tak seimbang diterima, entri dua sisi
+  diterima, saldo tersimpan tak diperbarui, idempotensi dibuang, piutang tanpa pelanggan diterima, arah pembayaran terbalik, rekening koran
+  urut id (bukan waktu kejadian), saldo awal dua kali, pelanggan bersaldo dinonaktifkan, entri bisa diubah, pelanggan tak dikenal diterima,
+  tanda saldo terbalik -> 12 dari 12 menggagalkan tes.
+  BELUM ADA: penjualan kasbon + batas + jatuh tempo (4.2), alokasi pembayaran + kelebihan bayar + kredit toko (4.3), umur piutang (4.4),
+  layar pelanggan, daftar pelanggan di perangkat (offline), penghapusan data pribadi (lihat pertanyaan 39).
 
 ## Utang pengujian (BELUM TERBUKTI; harus dilunasi sebelum produksi)
 
@@ -489,6 +511,17 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
   Mengandalkan kunci baris barang pada MySQL; belum ada tes serentak (terkait U7/U28/U32/U44).
 - U55. Tanda tidak tahu batch: barang berkedaluwarsa yang negatif tidak menunjukkan batch mana yang kurang.
 
+**Dari 4.1**
+- U56. Hanya teruji di SQLite. Kolom jumlah bertipe `unsigned bigint`; kode sengaja memakai `SUM(debit) - SUM(credit)` dan hitungan di PHP (bukan
+  `debit - credit` per baris, yang akan error pada MySQL untuk unsigned). Perilaku ini dan savepoint bersarang di `Ledger::post` belum dicoba
+  di MySQL 8.4 (terkait U7/U28/U32).
+- U57. Pelanggan belum sampai ke perangkat kasir: kasbon offline (4.2) membutuhkan daftar pelanggan dan saldonya di Dexie, dan saldo di
+  perangkat hanya perkiraan sebagaimana stok (U26).
+- U58. Transaksi yang tiba terlambat disisipkan menurut waktu KEJADIAN, sehingga saldo berjalan baris-baris sesudahnya berubah (benar untuk
+  rekening koran, tetapi batas kasbon 4.2 yang dinilai saat penjualan harus memilih: saldo saat kejadian atau saat tiba; belum diputuskan).
+- U59. Nomor telepon hanya format Indonesia 62...; pelanggan tanpa telepon tidak bisa menerima pengingat WhatsApp (4.4).
+- U60. Tidak ada cara menghapus pelanggan atau entri (sengaja: hanya ditambah). Permintaan penghapusan data pribadi belum punya jalur (pertanyaan 39).
+
 ## Pertanyaan terbuka
 
 1. Pencatatan "perangkat terdaftar": apakah kasir boleh masuk dari perangkat mana pun dengan PIN, atau hanya perangkat
@@ -543,3 +576,10 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
     Konsekuensi: Owner harus memperbaiki penyebabnya dulu (mis. mencatat penerimaan) sebelum menyetujui.
 34. Bagaimana Owner ingin diberi tahu soal stok negatif: ringkasan harian lewat WhatsApp, lencana di dashboard, atau cukup daftar di laporan?
 35. Berapa batas wajar stok negatif sebelum dianggap masalah (mis. > 10 unit atau > 3 hari tidak ditutup)? Sekarang semua negatif diperlakukan sama.
+36. Pelanggan dikenali dengan nama dan telepon (nama boleh kembar, telepon unik bila diisi). Cukup untuk toko Anda, atau perlu kode/alamat?
+37. Saldo awal hanya Owner dan hanya sekali per pelanggan. Bila ternyata salah, koreksinya lewat penghapusan piutang atau pembayaran (belum ada
+    sampai 4.3). Apakah perlu jalur "koreksi saldo awal" dengan alasan?
+38. Saldo negatif (toko berutang ke pelanggan, mis. kelebihan bayar) diizinkan di buku besar. Apakah toko mau menyimpannya sebagai kredit toko,
+    atau menolak kelebihan bayar dan mengembalikan uangnya? (Diputuskan di 4.3.)
+39. Nama, telepon, dan utang pelanggan adalah data pribadi. Berapa lama disimpan, dan bagaimana bila pelanggan minta datanya dihapus? Buku besar
+    hanya-tambah, jadi pilihan realistisnya menganonimkan nama/telepon dan menyisakan angka. Setuju?
