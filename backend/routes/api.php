@@ -4,6 +4,8 @@ use App\Enums\Role;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DeviceController;
+use App\Http\Controllers\ItemController;
+use App\Http\Controllers\LookupController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -15,8 +17,16 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/settings', [SettingController::class, 'show']);
 
+    Route::get('/items', [ItemController::class, 'index']);
+    Route::get('/items/{item}', [ItemController::class, 'show']);
+    Route::get('/{kind}', [LookupController::class, 'index'])->whereIn('kind', ['categories', 'units', 'customer-groups']);
+
     Route::middleware('role:'.Role::Owner->value)->group(function () {
         Route::put('/settings', [SettingController::class, 'update']);
+
+        Route::post('/items', [ItemController::class, 'store']);
+        Route::patch('/items/{item}', [ItemController::class, 'update']);
+        Route::post('/{kind}', [LookupController::class, 'store'])->whereIn('kind', ['categories', 'units', 'customer-groups']);
 
         Route::get('/users', [UserController::class, 'index']);
         Route::post('/users', [UserController::class, 'store']);

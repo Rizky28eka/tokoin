@@ -36,7 +36,7 @@ Cara membaca: ambil tugas pertama yang belum dicentang dan prasyaratnya selesai.
 
 ## Fase 1: Kasir offline dengan barang, satuan, harga
 
-- [ ] 1.1 Model dan API barang: Category, Unit, UnitConversion, Item, ItemBarcode, PriceTier, CustomerGroup.
+- [x] 1.1 Model dan API barang: Category, Unit, UnitConversion, Item, ItemBarcode, PriceTier, CustomerGroup.
 - [ ] 1.2 Impor CSV barang dengan pratinjau, validasi per baris, laporan baris gagal; impor ulang tidak menggandakan.
 - [ ] 1.3 Pustaka hitung keranjang (klien, fungsi murni): jumlah, satuan dan konversi, harga bertingkat, harga grup,
   diskon baris/keranjang, pembulatan dengan baris selisih sendiri. Tes unit lengkap.
@@ -104,6 +104,9 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   Perangkat dicabut ditolak 401 pada permintaan berikutnya dan tidak bisa login lagi; pengguna nonaktif kehilangan akses
   seketika; log audit menolak ubah/hapus lewat model. Belum diuji: pembatasan hak DELETE/UPDATE pada tabel `audit_logs`
   di level database MySQL (dicatat untuk `docs/deploy.md`); `DB::table('audit_logs')->delete()` tidak dihalangi aplikasi.
+- 1.1: `cd backend && php artisan test` -> 67 lulus, 303 asersi (barang dengan barcode/konversi/harga bertingkat, uang harus
+  rupiah bulat, barcode unik, harga beli tidak tampil untuk Cashier/Stock clerk, hanya Owner menulis, perubahan harga
+  masuk log audit dengan sebelum/sesudah, `updated_since` untuk sinkron unduh).
 
 ## Pertanyaan terbuka
 
@@ -116,3 +119,5 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 4. Pembulatan: kebijakan awal (Rp 100 atau Rp 500) dan apakah selisih dibukukan sebagai pendapatan lain.
 5. Enkripsi data lokal: kunci diturunkan dari PIN pengguna. Lupa PIN berarti data lokal yang belum tersinkron hilang.
    Dapat diterima?
+6. Siapa yang boleh mengubah data barang dan harga? Default: hanya Owner. Harga beli hanya terlihat oleh Owner dan Manager.
+   Apakah Manager boleh mengubah harga jual?

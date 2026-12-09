@@ -33,6 +33,11 @@ class RoleMatrixTest extends TestCase
             'GET devices' => ['GET', '/api/devices', [], self::OWNER_ONLY],
             'POST devices' => ['POST', '/api/devices', ['name' => 'HP', 'code' => 'Z9'], self::OWNER_ONLY],
             'POST devices revoke' => ['POST', '/api/devices/999/revoke', [], self::OWNER_ONLY],
+            'GET items' => ['GET', '/api/items', [], self::ALL],
+            'GET units' => ['GET', '/api/units', [], self::ALL],
+            'POST items' => ['POST', '/api/items', [], self::OWNER_ONLY],
+            'PATCH items' => ['PATCH', '/api/items/999', [], self::OWNER_ONLY],
+            'POST categories' => ['POST', '/api/categories', ['name' => 'Minuman'], self::OWNER_ONLY],
             'GET audit-logs' => ['GET', '/api/audit-logs', [], self::OWNER_ONLY],
         ];
     }
