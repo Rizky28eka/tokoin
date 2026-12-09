@@ -10,7 +10,9 @@ use App\Http\Controllers\CustomerDebtController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\ItemController;
 use App\Http\Controllers\LookupController;
+use App\Http\Controllers\OrderController;
 use App\Http\Controllers\PublicCatalogueController;
+use App\Http\Controllers\PublicOrderController;
 use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseReturnController;
 use App\Http\Controllers\PurchaseSuggestionController;
@@ -30,6 +32,7 @@ use Illuminate\Support\Facades\Route;
 // Tanpa login, hanya baca, dibatasi laju. Semua yang publik ada di sini dan di PublicCatalogueController, tidak bercampur dengan rute berautentikasi.
 Route::prefix('public')->middleware('throttle:public')->group(function () {
     Route::get('/catalogue', [PublicCatalogueController::class, 'index']);
+    Route::post('/orders', [PublicOrderController::class, 'store'])->middleware('throttle:public-orders');
 });
 
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
@@ -59,6 +62,8 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
         Route::get('/customers/{customer}/ledger', [CustomerController::class, 'ledger']);
         Route::post('/customers/{customer}/credit-refunds', [CustomerDebtController::class, 'refundCredit']);
         Route::get('/receivables', [ReceivableController::class, 'index']);
+        Route::get('/orders', [OrderController::class, 'index']);
+        Route::get('/orders/{order}', [OrderController::class, 'show']);
         Route::post('/customers/{customer}/reminders', [ReceivableController::class, 'remind']);
     });
 

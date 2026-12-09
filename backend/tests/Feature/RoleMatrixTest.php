@@ -80,6 +80,8 @@ class RoleMatrixTest extends TestCase
             'POST supplier payments' => ['POST', '/api/suppliers/999/payments', ['client_id' => 'x', 'amount' => 1000, 'method' => 'transfer'], self::OWNER_MANAGER],
             'GET supplier ledger' => ['GET', '/api/suppliers/999/ledger', [], self::OWNER_MANAGER],
             'POST purchase returns' => ['POST', '/api/purchases/999/returns', [], self::OWNER_MANAGER],
+            'GET orders' => ['GET', '/api/orders', [], self::OWNER_MANAGER],
+            'GET order' => ['GET', '/api/orders/999', [], self::OWNER_MANAGER],
             'GET items' => ['GET', '/api/items', [], self::ALL],
             'GET units' => ['GET', '/api/units', [], self::ALL],
             'POST items' => ['POST', '/api/items', [], self::OWNER_ONLY],

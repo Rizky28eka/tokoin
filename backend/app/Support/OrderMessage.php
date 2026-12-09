@@ -1,0 +1,34 @@
+<?php
+
+namespace App\Support;
+
+use App\Models\Order;
+
+/** Pesan WhatsApp yang disusun server dari pesanan yang sudah tercatat (bukan dari kiriman klien). */
+class OrderMessage
+{
+    public static function rupiah(int $n): string
+    {
+        return 'Rp '.number_format($n, 0, ',', '.');
+    }
+
+    /** Pesan pelanggan ke toko. */
+    public static function toShop(Order $order, string $shopName): string
+    {
+        $lines = $order->lines->map(fn ($l) => "- {$l->qty} x {$l->name} ({$l->unit_name}) @ ".self::rupiah($l->unit_price).' = '.self::rupiah($l->line_total))->implode("\n");
+        $note = $order->note !== null && $order->note !== '' ? "\nCatatan: {$order->note}" : '';
+
+        return "Halo {$shopName}, saya {$order->customer_name}.\nPesanan {$order->code}:\n{$lines}\nTotal: ".self::rupiah($order->total)."{$note}\nMohon konfirmasi ketersediaannya. Terima kasih.";
+    }
+
+    /** Pesan awal Owner ke pelanggan (dibuka manual oleh Owner). */
+    public static function toCustomer(Order $order, string $shopName): string
+    {
+        return "Halo {$order->customer_name}, ini {$shopName}. Terkait pesanan {$order->code} (".self::rupiah($order->total).').';
+    }
+
+    public static function link(string $phone, string $text): string
+    {
+        return 'https://wa.me/'.$phone.'?text='.rawurlencode($text);
+    }
+}

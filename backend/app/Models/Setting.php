@@ -36,6 +36,7 @@ class Setting extends Model
         'qris_enabled' => false,
         'qris_image_url' => null,
         'catalogue_enabled' => false,
+        'orders_enabled' => false,
     ];
 
     protected function casts(): array

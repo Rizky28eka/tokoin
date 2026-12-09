@@ -74,7 +74,7 @@ class PublicCatalogueController extends Controller
             'packs' => $i->conversions->map(fn ($c) => [
                 'unit' => $c->unit?->name, 'factor' => (int) $c->factor, 'price' => (int) ($c->price ?? $c->factor * $i->price),
             ])->values()->all(),
-            'available' => $this->available($i, $batches[$i->id] ?? [], $today),
+            'available' => self::available($i, $batches[$i->id] ?? [], $today),
             'description' => $i->description,
             'photo_url' => $i->photo_url,
         ])->values()->all();
@@ -100,7 +100,7 @@ class PublicCatalogueController extends Controller
      *
      * @param  list<array{expiry_date: string, qty: int}>  $batches
      */
-    private function available(Item $item, array $batches, string $today): bool
+    public static function available(Item $item, array $batches, string $today): bool
     {
         if ((int) $item->stock_qty <= 0) {
             return false;
