@@ -105,7 +105,7 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 
 - [x] 5.1 Halaman katalog publik (tanpa angka stok, biaya, data pelanggan), pembatasan laju.
 - [x] 5.2 Keranjang pelanggan dan pesan `wa.me` yang sudah tersusun; pesanan masuk kotak masuk Owner.
-- [ ] 5.3 Status pesanan, reservasi stok saat konfirmasi, lepas saat batal/kedaluwarsa.
+- [x] 5.3 Status pesanan, reservasi stok saat konfirmasi, lepas saat batal/kedaluwarsa.
 - [ ] 5.4 Slot ambil, zona antar dan ongkos; pesanan jadi penjualan dengan satu ketukan.
 
 ## Fase 6: Laporan, cadangan, perangkat, pengerasan
@@ -527,6 +527,26 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   harga kemasan tanpa harga sendiri yang awalnya lolos lalu ditambah tesnya. Klien (19): 17 gagal; 1 skrip salah pola, 1 setara (v-if dan href sama-sama divalidasi).
   BELUM ADA: status pesanan dan reservasi stok (5.3), pelanggan melihat status pesanannya, notifikasi ke Owner (hanya kotak masuk yang dibuka manual), pembatalan oleh pelanggan, pembayaran
   online, CAPTCHA (sengaja tidak dipakai), unggah foto.
+- 5.3: `cd backend && php artisan test` -> 560 lulus, 4858 asersi; `cd frontend && npm test && npm run build` -> 475 lulus (3 putaran berturut-turut), build hijau. Alur status:
+  `new` -> `confirmed` -> `ready`; `cancelled` dari status mana pun yang masih berjalan (new/confirmed/ready, alasan wajib); `expired` otomatis. `done` SENGAJA belum bisa dicapai: ia hanya lewat
+  konversi menjadi penjualan (5.4) supaya stok tidak pernah lepas tanpa mutasi keluar. Hanya Owner/Manager (`POST /api/orders/{id}/confirm|ready|cancel`); mengulang transisi yang sama
+  dijawab 200 `duplicate` tanpa audit kedua; transisi tidak sah 422; tiap perubahan masuk log audit (siapa, alasan; kedaluwarsa oleh sistem). RESERVASI: dihitung dari status, bukan tabel
+  terpisah (satu sumber kebenaran): menahan stok hanya pesanan `confirmed`/`ready` yang `expires_at`-nya belum lewat (`Orders::reserved`, satu kueri, satuan DASAR sehingga kemasan benar).
+  Reservasi tidak mengubah stok fisik atau buku besar stok; ia mengurangi yang bisa DIJANJIKAN: katalog publik menampilkan "Habis" bila stok - ditahan <= 0, pesanan baru ditolak untuk barang
+  yang demikian, dan konfirmasi ditolak bila (stok - ditahan pesanan lain) < kebutuhan (barang dikunci saat konfirmasi; satu barang kurang membatalkan seluruh konfirmasi, pesan menyebut barang,
+  kebutuhan, dan yang bisa dijanjikan). Batal dan kedaluwarsa melepas stok otomatis. Batas waktu: pesanan baru kedaluwarsa `order_new_ttl_hours` (bawaan 48) sejak dibuat; dikonfirmasi/siap
+  `order_hold_hours` (bawaan 24) sejak dikonfirmasi (Owner, 1-720 jam). Reservasi yang lewat batas tidak dihitung walau perintah belum jalan; `php artisan tokoin:expire-orders` (dijadwalkan tiap
+  15 menit, idempoten) menandainya `expired`, dan membuka kotak masuk/pesanan juga menyegarkan status tanpa bergantung pada penjadwal. Transisi pada pesanan yang sudah lewat batas menandainya
+  `expired` lalu menolak. Rincian pesanan memuat `reserved`, `expires_at`, dan `short_by` per baris bila stok FISIK kini kurang dari yang dijanjikan (mis. terjual di kasir setelah dikonfirmasi);
+  pesanan tidak dibatalkan otomatis, Owner yang memutuskan. Pesan WhatsApp ke pelanggan mengikuti status (dikonfirmasi, siap diambil, dibatalkan beserta alasan, kedaluwarsa). KASIR (Owner/Manager):
+  lembar Pesanan kini punya Konfirmasi, Tandai siap, Batalkan (alasan wajib, minimal 3 huruf), chip status, info stok ditahan sampai kapan, peringatan dan tanda "kurang N" pada baris, tanpa aksi untuk
+  status akhir, pesan server ditampilkan apa adanya, dan daftar ikut diperbarui. Uji mutasi server (18): konfirmasi tanpa cek stok, reservasi mengabaikan batas waktu, pesanan baru/batal ikut menahan,
+  siap dari status baru, alasan batal tak wajib, pengulangan transisi ditolak, audit dibuang, pesanan dikonfirmasi tak bisa kedaluwarsa, masa tahan memakai masa tunggu, kekurangan stok tak dihitung,
+  katalog tak memperhitungkan reservasi, pesanan publik tanpa batas waktu, reservasi memakai jumlah bukan satuan dasar, batal dari status selesai, kasir boleh konfirmasi, transisi tak memeriksa batas
+  waktu -> semua gagal; "daftar kotak masuk tak menyegarkan status" awalnya lolos karena tes memanggil aksi lebih dulu, dipecah menjadi tes sendiri lalu terbukti gagal (untuk daftar dan untuk rincian).
+  Klien (11): 11 dari 11 gagal.
+  BELUM ADA: konversi pesanan menjadi penjualan dan status `done` (5.4), slot ambil dan zona antar (5.4), pelanggan melihat status pesanannya, perpanjangan masa tahan, notifikasi, penjadwal yang benar-benar
+  berjalan di peladen (butuh cron; docs/deploy.md).
 
 ## Utang pengujian (BELUM TERBUKTI; harus dilunasi sebelum produksi)
 
@@ -737,6 +757,17 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 - U98. Total yang dilihat pelanggan di keranjang adalah perkiraan dari harga saat ditambahkan; bila harga berubah, total akhir dari server bisa berbeda (ditampilkan setelah dikirim, bukan sebelum).
 - U99. Batas per IP bergantung pada pembacaan IP yang benar di belakang proxy (U87) dan penyimpanan cache bersama (U88).
 
+**Dari 5.3**
+- U100. Reservasi hanya menahan stok untuk KATALOG DAN PESANAN: kasir di toko tetap bisa menjual barang yang sudah dijanjikan (stok fisik tidak dikunci). Pesanan lalu kurang stok dan hanya
+  diperingatkan (`short_by`); tidak ada pencegahan di POS dan tidak ada peringatan ke kasir saat menjual barang yang ditahan.
+- U101. Reservasi memakai stok SERVER (perkiraan; U26/U40/U47): dua kasir offline bisa menjual barang yang sama dengan yang baru dikonfirmasi, dan penjualan offline yang terlambat baru mengurangi stok saat tiba.
+- U102. Kedaluwarsa otomatis memerlukan penjadwal (`schedule:run` lewat cron) atau Owner membuka kotak masuk; bila keduanya tidak terjadi, hanya perhitungan reservasi yang tetap benar (status
+  `confirmed` yang sudah lewat batas tampak berlaku di daftar sampai disegarkan) dan stok tidak tersangkut. Belum dicoba di peladen.
+- U103. Pelanggan tidak bisa melihat status pesanannya (hanya lewat pesan WhatsApp yang Owner kirim manual); pesan itu tidak otomatis. Pelanggan bisa menunggu tanpa kabar sampai pesanan kedaluwarsa.
+- U104. Konfirmasi menolak seluruh pesanan bila satu barang kurang; belum ada konfirmasi sebagian (menghapus baris yang tidak tersedia) atau penggantian barang.
+- U105. Masa tahan sama untuk semua pesanan (bukan per pesanan) dan tidak bisa diperpanjang; pesanan yang diambil telat harus dibuat ulang.
+- U106. Tidak ada deteksi pesanan ganda dari pelanggan yang sama (nomor sama, isi sama, `client_id` berbeda) selain batas 3 per jam per nomor.
+
 ## Pertanyaan terbuka
 
 1. Pencatatan "perangkat terdaftar": apakah kasir boleh masuk dari perangkat mana pun dengan PIN, atau hanya perangkat
@@ -829,3 +860,7 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 62. Batas 5 pesanan per jam per IP dan 3 per jam per nomor, serta kotak masuk berhenti di 100 pesanan baru. Angka ini cukup untuk toko Anda, atau terlalu ketat/longgar?
 63. Pesanan hanya diterima untuk barang yang tampil "Tersedia". Apakah toko mau menerima pesanan untuk barang habis (pra-pesan)?
 64. Owner perlu notifikasi pesanan baru (mis. pesan WhatsApp ke nomor Owner, atau lencana di aplikasi)? Sekarang harus membuka lembar Pesanan.
+65. Pesanan baru kedaluwarsa dalam 48 jam bila tidak dijawab, dan pesanan dikonfirmasi menahan stok 24 jam. Cocok untuk toko Anda, atau lebih singkat/panjang? Perlu perpanjangan per pesanan?
+66. Konfirmasi ditolak bila stok yang bisa dijanjikan kurang. Apakah Owner perlu bisa memaksa (mis. barang akan datang hari ini), atau konfirmasi sebagian?
+67. Kasir tetap bisa menjual barang yang sedang ditahan pesanan. Apakah kasir perlu diperingatkan atau dicegah menjual barang yang ditahan?
+68. Pelanggan sebaiknya bisa melihat status pesanannya sendiri (kode + nomor telepon), atau cukup lewat pesan WhatsApp dari Owner?

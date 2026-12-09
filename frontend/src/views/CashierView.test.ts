@@ -42,6 +42,15 @@ const INBOX = [
   { id: 1, code: 'PSN-261209-AAAA', status: 'done', customer_name: 'Pak Budi', customer_phone: '6281234567891', total: 5000, lines: 2, created_at: '2026-12-09T02:00:00+00:00' },
 ]
 let orderWa = 'https://wa.me/6281234567890?text=Halo'
+let orderMode: 'ok' | 'short' = 'ok'
+let orderShortfall = false
+let cancelReason: string | null = null
+const orderCalls: { action: string; body: Record<string, unknown> }[] = []
+const orderDetailBody = (o: (typeof INBOX)[number]) => ({
+  ...o, note: 'tolong sore ya', expires_at: '2026-12-10T03:05:00+00:00', cancel_reason: o.status === 'cancelled' ? cancelReason : null,
+  reserved: o.status === 'confirmed' || o.status === 'ready', has_shortfall: orderShortfall && (o.status === 'confirmed' || o.status === 'ready'),
+  lines: [{ name: 'Mie Goreng', unit: 'pcs', qty: 2, unit_price: 3500, line_total: 7000, short_by: orderShortfall ? 1 : 0 }], customer_whatsapp_url: orderWa,
+})
 
 /** perilaku server untuk pembayaran utang */
 let payMode: 'ok' | 'no-shift' | 'offline' = 'ok'
@@ -69,11 +78,20 @@ function fakeServer(sync: 'ack' | 'offline' | 'reject' = 'offline', settingsExtr
       return new Response(JSON.stringify({ results }), { status: 200 })
     }
     if (url === '/api/orders') return new Response(JSON.stringify({ data: INBOX, summary: { new: 1, done: 1 } }), { status: 200 })
-    const orderDetail = url.match(/^\/api\/orders\/(\d+)$/)
-    if (orderDetail) {
-      const o = INBOX.find((x) => x.id === Number(orderDetail[1]))!
-      return new Response(JSON.stringify({ ...o, note: 'tolong sore ya', lines: [{ name: 'Mie Goreng', unit: 'pcs', qty: 2, unit_price: 3500, line_total: 7000 }], customer_whatsapp_url: orderWa }), { status: 200 })
+    const orderAction = url.match(/^\/api\/orders\/(\d+)\/(confirm|ready|cancel)$/)
+    if (orderAction) {
+      const o = INBOX.find((x) => x.id === Number(orderAction[1]))!
+      const body = JSON.parse(init?.body as string)
+      orderCalls.push({ action: orderAction[2], body })
+      if (orderMode === 'short' && orderAction[2] === 'confirm') {
+        return new Response(JSON.stringify({ message: 'Stok tidak cukup untuk dikonfirmasi. Mie Goreng: butuh 2, yang bisa dijanjikan hanya 1.' }), { status: 422 })
+      }
+      o.status = { confirm: 'confirmed', ready: 'ready', cancel: 'cancelled' }[orderAction[2] as 'confirm' | 'ready' | 'cancel']
+      if (orderAction[2] === 'cancel') cancelReason = body.reason
+      return new Response(JSON.stringify(orderDetailBody(o)), { status: 200 })
     }
+    const orderDetail = url.match(/^\/api\/orders\/(\d+)$/)
+    if (orderDetail) return new Response(JSON.stringify(orderDetailBody(INBOX.find((x) => x.id === Number(orderDetail[1]))!)), { status: 200 })
     if (url.startsWith('/api/receivables')) {
       return new Response(JSON.stringify({
         as_of: '2026-12-31',
@@ -168,6 +186,11 @@ beforeEach(() => {
   CUSTOMERS = []
   roleForTest = 'cashier'
   orderWa = 'https://wa.me/6281234567890?text=Halo'
+  orderMode = 'ok'
+  orderShortfall = false
+  cancelReason = null
+  orderCalls.length = 0
+  INBOX[0].status = 'new'
   RECEIVABLES = []
   remindCalls.length = 0
   payMode = 'ok'
@@ -1413,5 +1436,94 @@ describe('CashierView: pesanan masuk', () => {
     } finally {
       vi.restoreAllMocks()
     }
+  })
+})
+
+describe('CashierView: status pesanan', () => {
+  type Wrapper = Awaited<ReturnType<typeof open>>
+  const click = async (w: Wrapper, label: string) => {
+    await w.findAll('button').find((b) => b.text() === label)!.trigger('click')
+    await settle()
+  }
+  const buttons = (w: Wrapper) => w.findAll('[aria-label="Pesanan masuk"] .actions button, [aria-label="Pesanan masuk"] .cancel button').map((b) => b.text())
+  const openFirst = async () => {
+    roleForTest = 'owner'
+    const w = await open()
+    await click(w, 'Pesanan')
+    await vi.waitFor(() => expect(w.find('[aria-label="Daftar pesanan"]').exists()).toBe(true))
+    await w.findAll('[aria-label="Daftar pesanan"] .row')[0].trigger('click')
+    await vi.waitFor(() => expect(w.find('[aria-label="Isi pesanan"]').exists()).toBe(true))
+    return w
+  }
+
+  it('pesanan baru: Konfirmasi lalu Tandai siap; tiap langkah memperbarui status dan memberi tahu stok ditahan', async () => {
+    const w = await openFirst()
+    expect(buttons(w)).toEqual(['Konfirmasi', 'Batalkan'])
+
+    await click(w, 'Konfirmasi')
+    await vi.waitFor(() => expect(w.find('[aria-label="Pesanan masuk"]').text()).toContain('Dikonfirmasi'))
+    expect(orderCalls[0]).toEqual({ action: 'confirm', body: {} })
+    expect(w.find('[aria-label="Pesanan masuk"]').text()).toContain('Stok ditahan sampai')
+    expect(buttons(w)).toEqual(['Tandai siap', 'Batalkan'])
+
+    await click(w, 'Tandai siap')
+    await vi.waitFor(() => expect(w.find('[aria-label="Pesanan masuk"]').text()).toContain('Siap'))
+    expect(orderCalls[1].action).toBe('ready')
+    expect(buttons(w)).toEqual(['Batalkan'])
+  })
+
+  it('konfirmasi yang ditolak server (stok tidak cukup) menampilkan pesannya dan status tidak berubah', async () => {
+    orderMode = 'short'
+    const w = await openFirst()
+
+    await click(w, 'Konfirmasi')
+
+    expect(w.find('[role="alert"]').text()).toContain('Stok tidak cukup')
+    expect(w.find('[role="alert"]').text()).toContain('hanya 1')
+    expect(buttons(w)).toEqual(['Konfirmasi', 'Batalkan'])
+    expect(INBOX[0].status).toBe('new')
+  })
+
+  it('membatalkan wajib beralasan; alasan dikirim, status menjadi Dibatalkan, dan tidak ada aksi lagi', async () => {
+    const w = await openFirst()
+    await click(w, 'Batalkan')
+
+    await w.find('form.cancel').trigger('submit')
+    await settle()
+    expect(w.find('[role="alert"]').text()).toContain('alasan')
+    expect(orderCalls).toHaveLength(0)
+
+    await w.find('input[aria-label="Alasan pembatalan"]').setValue('stok ternyata rusak')
+    await w.find('form.cancel').trigger('submit')
+    await vi.waitFor(() => expect(w.find('[aria-label="Pesanan masuk"]').text()).toContain('Dibatalkan'))
+
+    expect(orderCalls[0]).toEqual({ action: 'cancel', body: { reason: 'stok ternyata rusak' } })
+    expect(w.find('[aria-label="Pesanan masuk"]').text()).toContain('Alasan batal: stok ternyata rusak')
+    expect(buttons(w)).toEqual([])
+  })
+
+  it('kekurangan stok setelah dikonfirmasi diperingatkan dan baris yang kurang ditandai', async () => {
+    orderShortfall = true
+    INBOX[0].status = 'confirmed'
+    const w = await openFirst()
+
+    expect(w.find('[role="alert"]').text()).toContain('Stok kini kurang')
+    expect(w.find('[aria-label="Isi pesanan"]').text()).toContain('kurang 1')
+  })
+
+  it.each(['done', 'cancelled', 'expired'])('pesanan berstatus %s tidak punya aksi', async (status) => {
+    INBOX[0].status = status
+    const w = await openFirst()
+    expect(buttons(w)).toEqual([])
+  })
+
+  it('tanpa sinyal saat mengubah status: pesan jelas dan status tidak berubah', async () => {
+    const w = await openFirst()
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline') }))
+
+    await click(w, 'Konfirmasi')
+
+    expect(w.find('[role="alert"]').text()).toContain('Tidak ada sinyal')
+    expect(buttons(w)).toEqual(['Konfirmasi', 'Batalkan'])
   })
 })

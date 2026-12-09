@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { formatRupiah } from '../lib/money'
-import { fetchInbox, fetchOrder, isUnauthorized, type Inbox, type OrderDetail } from '../lib/orders-inbox'
+import { changeOrder, fetchInbox, fetchOrder, isUnauthorized, type Inbox, type OrderAction, type OrderDetail } from '../lib/orders-inbox'
 import { safeWhatsappUrl } from '../lib/receivables'
 
 const props = defineProps<{ online: boolean }>()
@@ -11,6 +11,10 @@ const inbox = ref<Inbox | null>(null)
 const open = ref<OrderDetail | null>(null)
 const error = ref('')
 const loading = ref(false)
+const busy = ref(false)
+const cancelling = ref(false)
+const reason = ref('')
+const note = ref('')
 
 async function load() {
   error.value = ''
@@ -36,6 +40,35 @@ async function show(id: number) {
   }
 }
 
+async function act(action: OrderAction) {
+  if (!open.value) return
+  error.value = ''
+  note.value = ''
+  if (action === 'cancel' && reason.value.trim().length < 3) return (error.value = 'Isi alasan pembatalan (minimal 3 huruf).')
+  busy.value = true
+  try {
+    const r = await changeOrder(open.value.id, action, reason.value.trim())
+    open.value = r
+    cancelling.value = false
+    reason.value = ''
+    note.value = { confirm: 'Pesanan dikonfirmasi dan stok ditahan.', ready: 'Pesanan ditandai siap diambil.', cancel: 'Pesanan dibatalkan dan stok dilepas.' }[action]
+    inbox.value = await fetchInbox().catch(() => inbox.value) // daftar ikut diperbarui; gagal tidak mengganggu
+  } catch (e) {
+    if (isUnauthorized(e)) throw e
+    error.value = (e as Error).message
+  } finally {
+    busy.value = false
+  }
+}
+
+function back() {
+  open.value = null
+  cancelling.value = false
+  reason.value = ''
+  note.value = ''
+  error.value = ''
+}
+
 const when = (iso: string) => iso.slice(0, 16).replace('T', ' ')
 const STATUS: Record<string, string> = { new: 'Baru', confirmed: 'Dikonfirmasi', ready: 'Siap', done: 'Selesai', cancelled: 'Dibatalkan', expired: 'Kedaluwarsa' }
 
@@ -52,6 +85,7 @@ onMounted(load)
 
       <p v-if="loading" class="muted" role="status">Memuat…</p>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
+      <p v-if="note" role="status" class="ok">{{ note }}</p>
 
       <template v-if="inbox && !open">
         <p class="muted small">{{ inbox.summary.new ?? 0 }} pesanan baru</p>
@@ -68,18 +102,33 @@ onMounted(load)
       </template>
 
       <template v-if="open">
-        <button class="link" @click="open = null">← Semua pesanan</button>
-        <p class="code">{{ open.code }}</p>
+        <button class="link" @click="back">← Semua pesanan</button>
+        <p class="code">{{ open.code }} <span class="chip-s" :class="open.status">{{ STATUS[open.status] ?? open.status }}</span></p>
+        <p v-if="open.reserved" class="muted small">Stok ditahan sampai {{ when(open.expires_at ?? '') }}.</p>
+        <p v-else-if="open.status === 'new' && open.expires_at" class="muted small">Belum dijawab; kedaluwarsa {{ when(open.expires_at) }}.</p>
+        <p v-if="open.has_shortfall" class="warn" role="alert">Stok kini kurang dari yang dijanjikan (mis. terjual di kasir). Periksa baris bertanda sebelum menandai siap.</p>
         <p><strong>{{ open.customer_name }}</strong> · {{ open.customer_phone }}</p>
         <a v-if="safeWhatsappUrl(open.customer_whatsapp_url)" class="pill ghost" :href="safeWhatsappUrl(open.customer_whatsapp_url)!" target="_blank" rel="noopener noreferrer">Hubungi lewat WhatsApp</a>
         <ul class="lines" aria-label="Isi pesanan">
           <li v-for="l in open.lines" :key="`${l.name}-${l.unit}`">
-            <span>{{ l.qty }} x {{ l.name }} <span class="muted">({{ l.unit }})</span></span>
+            <span>{{ l.qty }} x {{ l.name }} <span class="muted">({{ l.unit }})</span><span v-if="l.short_by > 0" class="short"> · kurang {{ l.short_by }}</span></span>
             <span class="money">{{ formatRupiah(l.line_total) }}</span>
           </li>
         </ul>
         <p class="total"><span>Total</span><span class="money">{{ formatRupiah(open.total) }}</span></p>
         <p v-if="open.note" class="note">Catatan pelanggan: {{ open.note }}</p>
+        <p v-if="open.cancel_reason" class="note">Alasan batal: {{ open.cancel_reason }}</p>
+
+        <div v-if="['new', 'confirmed', 'ready'].includes(open.status)" class="actions">
+          <button v-if="open.status === 'new'" class="pill" :disabled="busy" @click="act('confirm')">Konfirmasi</button>
+          <button v-if="open.status === 'confirmed'" class="pill" :disabled="busy" @click="act('ready')">Tandai siap</button>
+          <button v-if="!cancelling" class="pill ghost" :disabled="busy" @click="cancelling = true">Batalkan</button>
+        </div>
+        <form v-if="cancelling" class="cancel" @submit.prevent="act('cancel')">
+          <label><span class="muted">Alasan pembatalan (dikirim ke pelanggan lewat pesan Anda)</span>
+            <input v-model="reason" maxlength="150" aria-label="Alasan pembatalan" /></label>
+          <button class="pill" :disabled="busy">Batalkan pesanan</button>
+        </form>
       </template>
     </div>
   </div>
@@ -103,5 +152,13 @@ p { margin: 0; }
 .code { font-size: 22px; font-weight: 800; }
 .note { background: var(--bg); border-radius: 12px; padding: 10px 12px; overflow-wrap: anywhere; }
 .error { color: var(--danger); font-size: 14px; }
+.ok { color: var(--ok); font-size: 14px; }
+.warn { background: #fff4e5; color: var(--warn); border-radius: 14px; padding: 10px 14px; font-size: 14px; }
+.short { color: var(--danger); font-weight: 600; }
+.actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.cancel { display: grid; gap: 8px; }
+.cancel input { min-height: 48px; border-radius: 14px; border: 1px solid var(--line); padding: 0 14px; background: var(--bg); width: 100%; }
+.chip-s.confirmed, .chip-s.ready { background: #e8f0fe; color: #1a56c4; }
+.chip-s.cancelled, .chip-s.expired { background: var(--bg); color: var(--muted); }
 a.pill { text-decoration: none; }
 </style>
