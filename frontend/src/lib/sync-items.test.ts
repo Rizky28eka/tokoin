@@ -118,5 +118,11 @@ describe('findByBarcode', () => {
     const plain = await db.items.get(8)
     expect(plain?.tracksExpiry).toBe(false)
     expect(plain?.batches).toEqual([])
+    expect(plain?.minStock).toBe(0)
+  })
+
+  it('membawa stok minimum barang ke perangkat', async () => {
+    await pullItems(respond({ server_time: '2026-12-09T10:00:00Z', items: [apiItem({ id: 9, min_stock: 24 })] }))
+    expect((await db.items.get(9))?.minStock).toBe(24)
   })
 })

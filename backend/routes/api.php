@@ -9,6 +9,7 @@ use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\ItemController;
 use App\Http\Controllers\LookupController;
 use App\Http\Controllers\PurchaseController;
+use App\Http\Controllers\PurchaseSuggestionController;
 use App\Http\Controllers\SaleLookupController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\ShiftController;
@@ -45,6 +46,7 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
         Route::get('/stock/{item}/movements', [StockController::class, 'movements']);
         Route::get('/suppliers', [SupplierController::class, 'index']);
         Route::get('/batches', [BatchController::class, 'index']);
+        Route::get('/purchase-suggestions', [PurchaseSuggestionController::class, 'index']);
         Route::get('/stocktakes', [StocktakeController::class, 'index']);
         Route::post('/stocktakes', [StocktakeController::class, 'store']);
         Route::get('/stocktakes/{stocktake}', [StocktakeController::class, 'show']);

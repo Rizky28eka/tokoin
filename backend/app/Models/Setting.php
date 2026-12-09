@@ -25,6 +25,7 @@ class Setting extends Model
         'return_window_days' => 7,
         'expiry_warning_days' => 30,
         'cost_alert_percent' => 10,
+        'purchase_cover_days' => 7,
         'whatsapp_number' => null,
         'receipt_width' => 58,
         'receipt_header' => '',

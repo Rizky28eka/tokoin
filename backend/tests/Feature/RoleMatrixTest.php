@@ -60,6 +60,7 @@ class RoleMatrixTest extends TestCase
             'POST stocktake submit' => ['POST', '/api/stocktakes/999/submit', [], self::STOCK_ROLES],
             'POST stocktake approve' => ['POST', '/api/stocktakes/999/approve', [], self::OWNER_ONLY],
             'POST stocktake reject' => ['POST', '/api/stocktakes/999/reject', [], self::OWNER_ONLY],
+            'GET purchase suggestions' => ['GET', '/api/purchase-suggestions', [], self::STOCK_ROLES],
             'GET items' => ['GET', '/api/items', [], self::ALL],
             'GET units' => ['GET', '/api/units', [], self::ALL],
             'POST items' => ['POST', '/api/items', [], self::OWNER_ONLY],

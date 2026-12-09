@@ -109,6 +109,8 @@ class ItemController extends Controller
             'cost' => ['sometimes', 'integer', 'min:0'],
             'is_favorite' => ['sometimes', 'boolean'],
             'tracks_expiry' => ['sometimes', 'boolean'],
+            'min_stock' => ['sometimes', 'integer', 'between:0,1000000'],
+            'supplier_id' => ['sometimes', 'nullable', 'integer', 'exists:suppliers,id'],
             'is_active' => ['sometimes', 'boolean'],
             'barcodes' => ['sometimes', 'array'],
             'barcodes.*.barcode' => [
@@ -132,7 +134,7 @@ class ItemController extends Controller
     private function scalar(array $data): array
     {
         return array_intersect_key($data, array_flip([
-            'code', 'name', 'category_id', 'base_unit_id', 'price', 'cost', 'is_favorite', 'is_active', 'tracks_expiry',
+            'code', 'name', 'category_id', 'base_unit_id', 'price', 'cost', 'is_favorite', 'is_active', 'tracks_expiry', 'min_stock', 'supplier_id',
         ]));
     }
 

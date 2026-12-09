@@ -77,7 +77,8 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   dari faktur menunggu 4.5.
 - [x] 3.4 Stok opname (hitung buta per rak), selisih diposting setelah ditinjau Owner, alasan wajib.
   Hanya API (online-only, staf gudang); belum ada layar. Frontend kasir tidak berubah.
-- [ ] 3.5 Stok minimum dan daftar belanja saran per pemasok (penjualan 28 hari, lead time).
+- [x] 3.5 Stok minimum dan daftar belanja saran per pemasok (penjualan 28 hari, lead time).
+  API + label stok menipis di kasir. Belum ada layar daftar belanja, pesan WhatsApp ke pemasok, atau pesanan pembelian.
 - [ ] 3.6 Stok negatif hanya dari penjualan offline terlambat, ditandai sampai direkonsiliasi. Termasuk konflik stok pada
   sinkron penjualan (dipindah dari 2.1): penjualan yang membuat stok negatif tetap diterima, ditandai, dan tidak ditimpa diam-diam.
 
@@ -328,6 +329,23 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   mutasi "opname terbuka" awalnya lolos lewat jalur lain, tesnya diperkuat lalu terbukti gagal).
   BELUM ADA: layar penghitung dan layar tinjauan, impor hitungan dari pemindai, hitungan per batch (barang berkedaluwarsa
   dikoreksi sebagai stok tanpa batch), perekonsiliasian penjualan offline yang belum tiba saat menghitung (U40).
+- 3.5: `cd backend && php artisan test` -> 323 lulus, 2126 asersi (17 tes baru termasuk 1 baris matriks hak akses); `cd frontend && npm test &&
+  npm run build` -> 310 lulus (9 tes baru/ubah), build hijau. Barang punya `min_stock` (satuan dasar, bawaan 0) dan `supplier_id` (pemasok
+  utama, boleh kosong), diatur Owner lewat API barang dan ikut ke perangkat. `GET /api/purchase-suggestions` (Owner/Manager/StockClerk)
+  menghitung, per barang aktif: permintaan = penjualan BERSIH 28 hari terakhir dari buku besar stok (penjualan - void - retur layak jual;
+  retur rusak masuk lalu keluar sehingga tidak mengurangi permintaan); titik pesan ulang = minimum + ceil(permintaan x lead time / 28);
+  sasaran = minimum + ceil(permintaan x (lead time + `purchase_cover_days`, bawaan 7) / 28); barang masuk daftar bila stok <= titik pesan
+  ulang dan sasaran - stok > 0, jumlah saran = sasaran - stok (stok negatif ikut ditutup). Semua bilangan bulat, dibulatkan KE ATAS. Dikelompokkan
+  per pemasok (urut nama, "tanpa pemasok" di akhir) dengan lead time pemasoknya; jumlah juga diberikan dalam kemasan terbesar barang
+  (`pack`: karton, faktor, jumlah kemasan dibulatkan ke atas). Perkiraan biaya (`est_cost`, `total_cost`) hanya untuk Owner/Manager;
+  staf gudang melihat apa yang perlu dibeli tanpa harga beli; kasir 403. Hanya saran: tidak membuat pesanan, tidak mengubah apa pun.
+  Kasir: label "Stok N" berwarna menipis bila stok <= stok minimum barang (ambang bawaan 5 bila belum diatur).
+  Uji mutasi (rusak satu aturan, tes harus gagal): jendela 28 hari dibuang, void/retur diabaikan, retur rusak ikut mengurangi, pembulatan
+  ke bawah, stok di atas titik tetap terdaftar, lead time diabaikan, stok minimum tidak dipakai, barang nonaktif ikut, biaya bocor ke staf
+  gudang, kemasan terbesar jadi terkecil -> 10 dari 10 menggagalkan tes (pembulatan awalnya hanya tertangkap tes kemasan; ditambah tes
+  permintaan pecahan).
+  BELUM ADA: layar daftar belanja, pesan WhatsApp per pemasok, pengaturan stok minimum massal (impor CSV tidak membaca `min_stock`/pemasok),
+  pesanan pembelian (barang yang sudah dipesan tetapi belum datang).
 
 ## Utang pengujian (BELUM TERBUKTI; harus dilunasi sebelum produksi)
 
@@ -429,6 +447,17 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
   yang disetujui dalam detik yang sama dengan penghitungan tidak tertangkap (tes memakai selisih menit).
 - U44. Perebutan dua persetujuan bersamaan hanya teruji di SQLite (kunci baris `lockForUpdate`, terkait U7/U32).
 
+**Dari 3.5**
+- U45. Belum ada pesanan pembelian: barang yang sudah dipesan tetapi belum diterima tetap muncul di saran, sehingga bisa dipesan dua kali
+  sampai penerimaannya dicatat (3.3). Penanganannya menunggu keputusan pertanyaan 30.
+- U46. Permintaan dibagi 28 hari tetap: barang yang baru dijual kurang dari 28 hari, barang musiman, dan lonjakan akhir pekan/hari
+  raya diremehkan atau dibesar-besarkan. Rumus ini belum dibandingkan dengan kebiasaan belanja toko sungguhan.
+- U47. Stok dan penjualan yang dipakai adalah milik server: penjualan offline yang belum tiba membuat stok tampak lebih tinggi dan
+  permintaan lebih rendah, sehingga saran bisa kurang (terkait U26/U40).
+- U48. Kemasan saran memakai konversi terbesar barang, yang belum tentu kemasan yang dijual pemasok.
+- U49. Penghitungan memuat semua barang aktif ke memori tiap permintaan; belum diukur pada ribuan barang.
+- U50. Label "menipis" di kasir memakai stok minimum dari sinkron terakhir; tampilannya belum dilihat di perangkat nyata (bagian U2).
+
 ## Pertanyaan terbuka
 
 1. Pencatatan "perangkat terdaftar": apakah kasir boleh masuk dari perangkat mana pun dengan PIN, atau hanya perangkat
@@ -474,3 +503,8 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 27. Selisih opname di atas nilai tertentu (rupiah) sebaiknya butuh PIN Owner saat disetujui, atau persetujuan Owner sudah cukup?
 28. Apakah satu opname harus mencakup SEMUA barang di rak (barang rak yang tidak dihitung dianggap nol), atau hanya barang yang dihitung?
     Sekarang hanya yang dihitung; barang yang terlewat tidak diubah.
+29. Hari cadangan di atas lead time dibuat 7 hari (`purchase_cover_days`). Sesuai kebiasaan belanja toko (mingguan?), atau berbeda per pemasok?
+30. Apakah perlu pesanan pembelian (daftar yang sudah dipesan, belum datang) agar saran tidak mengulang barang yang sedang dalam perjalanan?
+31. Stok minimum dan pemasok utama sekarang diisi per barang lewat API. Apakah perlu isian massal (CSV/impor) atau nilai awal otomatis
+    (mis. minimum = permintaan selama lead time)?
+32. Saran dalam kemasan dibulatkan ke atas ke karton penuh hanya sebagai informasi. Apakah pemesanan toko selalu dalam kemasan penuh?

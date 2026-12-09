@@ -10,6 +10,8 @@ export interface LocalItem extends CartItem {
   isActive: boolean
   /** stok menurut server pada sinkron terakhir, satuan dasar (boleh negatif) */
   stockQty: number
+  /** stok minimum, satuan dasar (0/kosong = tidak diatur; label "menipis" memakai ambang bawaan) */
+  minStock?: number
   /** barang berkedaluwarsa: penjualan diblokir bila semua batch tercatat sudah lewat (lib/expiry.ts) */
   tracksExpiry?: boolean
   /** batch yang masih punya sisa menurut server pada sinkron terakhir */

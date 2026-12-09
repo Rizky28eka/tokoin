@@ -269,7 +269,7 @@ onBeforeUnmount(() => {
             <strong>{{ i.name }}</strong>
             <span class="price money">{{ formatRupiah(i.price) }}</span>
             <span v-if="expiryState(i).state === 'blocked'" class="stock out">Kedaluwarsa</span>
-            <span v-else class="stock" :class="stockLabel(displayStock(i, stockDelta)).level">{{ stockLabel(displayStock(i, stockDelta)).text }}</span>
+            <span v-else class="stock" :class="stockLabel(displayStock(i, stockDelta), i.minStock).level">{{ stockLabel(displayStock(i, stockDelta), i.minStock).text }}</span>
             <span class="go" aria-hidden="true">+</span>
             <span class="sr-only">Tambah ke keranjang</span>
           </button>

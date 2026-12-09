@@ -28,10 +28,16 @@ export function displayStock(item: Pick<LocalItem, 'id' | 'stockQty'>, delta: Ma
   return item.stockQty + (delta.get(item.id) ?? 0)
 }
 
-/** Label pendek untuk kartu barang. Stok minus/habis tidak menghalangi penjualan (barangnya mungkin ada di rak). */
-export function stockLabel(qty: number): { text: string; level: 'ok' | 'low' | 'out' | 'minus' } {
+/** Ambang "menipis" bila barang tidak punya stok minimum sendiri. */
+export const DEFAULT_LOW_STOCK = 5
+
+/**
+ * Label pendek untuk kartu barang. Stok minus/habis tidak menghalangi penjualan (barangnya mungkin ada di rak).
+ * "Menipis" bila stok <= stok minimum barang (atau ambang bawaan bila minimum belum diatur).
+ */
+export function stockLabel(qty: number, minStock = 0): { text: string; level: 'ok' | 'low' | 'out' | 'minus' } {
   if (qty < 0) return { text: `Minus ${Math.abs(qty)}`, level: 'minus' }
   if (qty === 0) return { text: 'Habis', level: 'out' }
-  if (qty <= 5) return { text: `Stok ${qty}`, level: 'low' }
+  if (qty <= (minStock > 0 ? minStock : DEFAULT_LOW_STOCK)) return { text: `Stok ${qty}`, level: 'low' }
   return { text: `Stok ${qty}`, level: 'ok' }
 }

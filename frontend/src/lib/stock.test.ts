@@ -67,7 +67,17 @@ describe('displayStock dan stockLabel', () => {
   it('label: normal, menipis, habis, minus (tidak menghalangi penjualan)', () => {
     expect(stockLabel(12)).toEqual({ text: 'Stok 12', level: 'ok' })
     expect(stockLabel(5)).toEqual({ text: 'Stok 5', level: 'low' })
+    expect(stockLabel(6)).toEqual({ text: 'Stok 6', level: 'ok' }) // ambang bawaan 5
     expect(stockLabel(0)).toEqual({ text: 'Habis', level: 'out' })
     expect(stockLabel(-3)).toEqual({ text: 'Minus 3', level: 'minus' })
+  })
+
+  it('barang dengan stok minimum sendiri menipis di bawah minimum itu, bukan ambang bawaan', () => {
+    expect(stockLabel(12, 20)).toEqual({ text: 'Stok 12', level: 'low' })
+    expect(stockLabel(20, 20)).toEqual({ text: 'Stok 20', level: 'low' })
+    expect(stockLabel(21, 20)).toEqual({ text: 'Stok 21', level: 'ok' })
+    expect(stockLabel(3, 2)).toEqual({ text: 'Stok 3', level: 'ok' }) // minimum kecil: tidak memakai 5
+    expect(stockLabel(0, 20).level).toBe('out')
+    expect(stockLabel(-1, 20).level).toBe('minus')
   })
 })

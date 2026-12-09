@@ -12,6 +12,7 @@ interface ApiItem {
   is_active: boolean
   stock_qty?: number
   tracks_expiry?: boolean
+  min_stock?: number
   batches?: { expiry_date: string; qty: number }[]
   barcodes: { barcode: string; unit_id: number | null }[]
   conversions: { unit_id: number; factor: number; price: number | null }[]
@@ -40,6 +41,7 @@ export function toLocal(i: ApiItem): LocalItem {
     isActive: i.is_active,
     stockQty: i.stock_qty ?? 0,
     tracksExpiry: i.tracks_expiry ?? false,
+    minStock: i.min_stock ?? 0,
     batches: (i.batches ?? []).map((b) => ({ expiryDate: b.expiry_date, qty: b.qty })),
     barcodes: i.barcodes.map((b) => ({ barcode: b.barcode, unitId: b.unit_id })),
     barcodeIndex: i.barcodes.map((b) => b.barcode),
