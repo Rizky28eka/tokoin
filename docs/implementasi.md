@@ -40,7 +40,7 @@ Cara membaca: ambil tugas pertama yang belum dicentang dan prasyaratnya selesai.
 - [x] 1.2 Impor CSV barang dengan pratinjau, validasi per baris, laporan baris gagal; impor ulang tidak menggandakan.
 - [x] 1.3 Pustaka hitung keranjang (klien, fungsi murni): jumlah, satuan dan konversi, harga bertingkat, harga grup,
   diskon baris/keranjang, pembulatan dengan baris selisih sendiri. Tes unit lengkap.
-- [ ] 1.4 Penyimpanan lokal Dexie: barang, barcode, harga; sinkron unduh barang dari server.
+- [x] 1.4 Penyimpanan lokal Dexie: barang, barcode, harga; sinkron unduh barang dari server.
 - [ ] 1.5 Antarmuka kasir: pindai barcode (BarcodeDetector + fallback ZXing), cari nama/kode/favorit toleran salah ketik,
   keranjang, tahan/lanjutkan banyak keranjang.
 - [ ] 1.6 Penjualan tersimpan lokal dengan nomor struk unik per perangkat dan antrean sinkron.
@@ -113,6 +113,11 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 - 1.3: `cd frontend && npm test && npm run build` -> 34 tes lulus, build hijau. Mencakup satuan dan konversi, harga bertingkat
   (batas minimum, termurah menang, tidak ditumpuk, grup pelanggan), diskon baris lalu keranjang, pembulatan 100/500 dengan
   selisih sebagai baris sendiri, batas diskon per peran. Jumlah barang diasumsikan bilangan bulat (belum ada barang timbang).
+- 1.4: `cd frontend && npm test && npm run build` -> 42 tes lulus, build hijau. Dexie menyimpan barang (indeks barcode, nama);
+  `pullItems` mengirim token + kunci perangkat, memakai kursor `updated_since` dengan tumpang tindih 5 detik, upsert
+  idempoten; gagal jaringan/500/401 tidak mengubah data lokal maupun kursor. Pencarian barcode satuan dasar dan karton.
+  Belum diuji: peramban sungguhan (hanya fake-indexeddb), kuota penyimpanan penuh, dan barang yang dihapus di server
+  (server hanya menonaktifkan, tidak menghapus).
 
 ## Pertanyaan terbuka
 
