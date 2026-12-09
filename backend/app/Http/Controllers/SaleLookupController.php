@@ -33,6 +33,7 @@ class SaleLookupController extends Controller
             'receipt_no' => $sale->receipt_no,
             'sold_at' => $sale->sold_at->toIso8601String(),
             'total' => $sale->total,
+            'status' => $sale->status,
             'window_days' => (int) (Setting::current()['return_window_days'] ?? 7),
             'lines' => $lines->values()->map(fn ($l, $i) => [
                 'index' => $i, 'item_id' => $l->item_id, 'name' => $l->name, 'unit_id' => $l->unit_id,

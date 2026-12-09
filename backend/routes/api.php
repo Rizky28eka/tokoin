@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Role;
+use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DeviceController;
@@ -27,6 +28,9 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
         Route::get('/shifts', [ShiftController::class, 'index']);
         Route::get('/shifts/{shift}', [ShiftController::class, 'show']);
     });
+
+    Route::post('/approvals', [ApprovalController::class, 'store'])->middleware('throttle:approval')
+        ->middleware('role:'.implode(',', [Role::Owner->value, Role::Manager->value, Role::Cashier->value]));
 
     Route::get('/sales/lookup', [SaleLookupController::class, 'show'])
         ->middleware('role:'.implode(',', [Role::Owner->value, Role::Manager->value, Role::Cashier->value]));

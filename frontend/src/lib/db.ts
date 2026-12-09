@@ -64,7 +64,8 @@ export interface SaleRecord {
   total: number
   /** jumlah semua `amount` = total (kecuali total nol); lihat recordsAreConsistent */
   payments: PaymentRecord[]
-  status: 'completed'
+  /** `void`: dibatalkan seluruhnya; struk dan nomornya tetap ada */
+  status: 'completed' | 'void'
 }
 
 export interface ShiftRow {
@@ -98,6 +99,8 @@ export interface ShiftClosePayload {
   movementsCount: number
   /** retur yang DIPROSES di shift ini */
   returnsCount: number
+  /** void yang dibuat di shift ini */
+  voidsCount: number
   cashierId: number
 }
 
@@ -130,12 +133,27 @@ export interface ReturnRecord {
   total: number
 }
 
+/** Pembatalan seluruh penjualan, disetujui PIN Owner/Manager (persetujuan online, token sekali pakai). */
+export interface VoidRecord {
+  id: string
+  saleId: string
+  shiftId: string
+  cashierId: number
+  deviceCode: string
+  createdAt: string
+  reason: string
+  approverName: string
+  /** token sekali pakai (berlaku 5 menit sejak persetujuan); BUKAN PIN. PIN tidak pernah disimpan di perangkat. */
+  approvalToken: string
+}
+
 export type OutboxOp =
   | { type: 'sale'; payload: SaleRecord }
   | { type: 'shift_open'; payload: ShiftRow }
   | { type: 'cash_movement'; payload: MovementRow }
   | { type: 'shift_close'; payload: ShiftClosePayload }
   | { type: 'return'; payload: ReturnRecord }
+  | { type: 'sale_void'; payload: VoidRecord }
 
 /**
  * Antrean sinkron: queued → sent → acknowledged (alur Sync di README).
@@ -163,6 +181,7 @@ export class TokoinDB extends Dexie {
   outbox!: EntityTable<OutboxRow, 'id'>
   receiptLog!: EntityTable<ReceiptLogRow, 'saleId'>
   returns!: EntityTable<ReturnRecord, 'id'>
+  voids!: EntityTable<VoidRecord, 'id'>
   shifts!: EntityTable<ShiftRow, 'id'>
   movements!: EntityTable<MovementRow, 'id'>
 
@@ -213,6 +232,18 @@ export class TokoinDB extends Dexie {
       shifts: 'id, userId, status',
       movements: 'id, shiftId',
       returns: 'id, &returnNo, saleId, shiftId, createdAt',
+    })
+    this.version(7).stores({
+      items: 'id, code, *barcodeIndex, nameLower, isFavorite, isActive',
+      meta: 'key',
+      carts: 'id, status, updatedAt',
+      sales: 'id, &receiptNo, createdAt, shiftId',
+      outbox: 'id, status, createdAt',
+      receiptLog: 'saleId',
+      shifts: 'id, userId, status',
+      movements: 'id, shiftId',
+      returns: 'id, &returnNo, saleId, shiftId, createdAt',
+      voids: 'id, &saleId, shiftId',
     })
   }
 }

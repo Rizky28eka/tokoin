@@ -78,7 +78,8 @@
         "salesCount": 1,
         "movementsCount": 1,
         "cashierId": 0,
-        "returnsCount": 1
+        "returnsCount": 1,
+        "voidsCount": 0
       }
     }
   ],
@@ -131,7 +132,8 @@
       "sales_count": 1,
       "movements_count": 1,
       "cashier_id": 0,
-      "returns_count": 1
+      "returns_count": 1,
+      "voids_count": 0
     }
   }
 }

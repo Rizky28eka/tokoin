@@ -274,7 +274,7 @@ class ReturnSyncTest extends TestCase
 
     public function test_return_cannot_be_processed_in_a_closed_shift(): void
     {
-        $this->sync('close', 'shift_close', ['shift_id' => 'open', 'closed_at' => '2026-12-09T10:00:00.000Z', 'counted_cash' => 105000, 'sales_count' => 1, 'movements_count' => 0, 'returns_count' => 0, 'cashier_id' => $this->cashier->id]);
+        $this->sync('close', 'shift_close', ['shift_id' => 'open', 'closed_at' => '2026-12-09T10:00:00.000Z', 'counted_cash' => 105000, 'sales_count' => 1, 'movements_count' => 0, 'returns_count' => 0, 'voids_count' => 0, 'cashier_id' => $this->cashier->id]);
         $this->assertSame('rejected', $this->outcome($this->ret('a', ['created_at' => '2026-12-10T03:00:00.000Z'])), 'shift sudah tutup pada waktu itu');
     }
 
@@ -305,7 +305,7 @@ class ReturnSyncTest extends TestCase
     public function test_shift_report_shows_cash_refunds_and_variance_includes_them(): void
     {
         $this->ret('r1');
-        $this->sync('close', 'shift_close', ['shift_id' => 'open', 'closed_at' => '2026-12-10T10:00:00.000Z', 'counted_cash' => 103000, 'sales_count' => 1, 'movements_count' => 0, 'returns_count' => 0, 'cashier_id' => $this->cashier->id]);
+        $this->sync('close', 'shift_close', ['shift_id' => 'open', 'closed_at' => '2026-12-10T10:00:00.000Z', 'counted_cash' => 103000, 'sales_count' => 1, 'movements_count' => 0, 'returns_count' => 0, 'voids_count' => 0, 'cashier_id' => $this->cashier->id]);
         $this->app['auth']->forgetGuards();
 
         [, $owner] = $this->signIn(Role::Owner, 'pemilik');
@@ -318,7 +318,7 @@ class ReturnSyncTest extends TestCase
     public function test_shift_is_not_reconciled_until_the_returns_it_claims_have_arrived(): void
     {
         // perangkat menutup shift dengan klaim 1 retur yang belum tiba (offline)
-        $this->sync('close', 'shift_close', ['shift_id' => 'open', 'closed_at' => '2026-12-11T10:00:00.000Z', 'counted_cash' => 103000, 'sales_count' => 1, 'movements_count' => 0, 'returns_count' => 1, 'cashier_id' => $this->cashier->id])
+        $this->sync('close', 'shift_close', ['shift_id' => 'open', 'closed_at' => '2026-12-11T10:00:00.000Z', 'counted_cash' => 103000, 'sales_count' => 1, 'movements_count' => 0, 'returns_count' => 1, 'voids_count' => 0, 'cashier_id' => $this->cashier->id])
             ->assertJsonPath('results.0.status', 'acknowledged');
         $this->assertFalse(Shift::firstOrFail()->reconciled());
         // sementara tampak kurang 2.000: refund 2.000 yang sudah keluar dari laci belum tercatat di server

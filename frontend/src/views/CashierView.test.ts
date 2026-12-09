@@ -20,8 +20,18 @@ const ITEMS = [
   apiItem(3, 'Minyak Goreng Bimoli 2 L', 38000, '8993', { is_favorite: true }),
 ]
 
+/** perilaku server untuk /api/approvals pada tes void */
+let approvalMode: 'ok' | 'deny' | 'offline' = 'ok'
+const approvalCalls: unknown[] = []
+
 function fakeServer(sync: 'ack' | 'offline' | 'reject' = 'offline', settingsExtra: Record<string, unknown> = {}) {
   return vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.startsWith('/api/approvals')) {
+      approvalCalls.push(JSON.parse(init!.body as string))
+      if (approvalMode === 'offline') throw new TypeError('offline')
+      if (approvalMode === 'deny') return new Response(JSON.stringify({ message: 'x' }), { status: 422 })
+      return new Response(JSON.stringify({ token: 'tok-abc', expires_in: 300, approver: { id: 9, name: 'Bu Tini' } }), { status: 200 })
+    }
     if (url.startsWith('/api/sales/lookup')) return new Response(JSON.stringify({ message: 'tidak ada' }), { status: 404 })
     if (url.startsWith('/api/sync')) {
       if (sync === 'offline') throw new TypeError('offline')
@@ -48,8 +58,10 @@ const settle = async () => {
 }
 
 async function open(sync: 'ack' | 'offline' | 'reject' = 'offline', settingsExtra: Record<string, unknown> = {}, withShift = true) {
-  for (const t of [db.items, db.meta, db.carts, db.sales, db.outbox, db.receiptLog, db.shifts, db.movements, db.returns]) await t.clear()
+  for (const t of [db.items, db.meta, db.carts, db.sales, db.outbox, db.receiptLog, db.shifts, db.movements, db.returns, db.voids]) await t.clear()
   if (withShift) await db.shifts.put({ id: 'sh-1', userId: 1, deviceCode: 'K1', openedAt: '2026-12-09T00:00:00.000Z', openingFloat: 100000, closedAt: null, countedCash: null, status: 'open' })
+  approvalMode = 'ok'
+  approvalCalls.length = 0
   vi.stubGlobal('fetch', fakeServer(sync, settingsExtra))
   setSession({ token: 't', deviceKey: 'k' })
   setActivePinia(createPinia())
@@ -647,6 +659,135 @@ describe('CashierView', () => {
       await settle()
       expect(sheet(w).find('[role=alert]').text()).toContain('melebihi')
       expect(btn(w, 'Proses retur').attributes('disabled')).toBeDefined()
+    })
+  })
+
+  describe('void', () => {
+    const btn = (w: Awaited<ReturnType<typeof open>>, text: string) => w.findAll('button').find((b) => b.text() === text)
+    const sheet = (w: Awaited<ReturnType<typeof open>>) => w.find('[aria-label="Void penjualan"]')
+    const VOID = 'Batalkan penjualan (void)'
+
+    beforeEach(() => {
+      Reflect.deleteProperty(navigator, 'bluetooth')
+    })
+
+    async function fill(w: Awaited<ReturnType<typeof open>>, reason = 'salah input', user = 'butini', pin = '482913') {
+      await w.find('input[aria-label="Alasan void"]').setValue(reason)
+      await w.find('input[aria-label="Nama pengguna penyetuju"]').setValue(user)
+      await w.find('input[aria-label="PIN penyetuju"]').setValue(pin)
+    }
+
+    it('tombol void muncul di struk shift yang masih terbuka dan belum void', async () => {
+      const w = await open()
+      await payExact(w) // struk terbuka setelah bayar
+      expect(btn(w, VOID)).toBeDefined()
+    })
+
+    it('alur penuh: alasan + PIN penyetuju -> persetujuan server -> struk void, antrean, dan pemberitahuan', async () => {
+      const w = await open()
+      await payExact(w)
+      await btn(w, VOID)!.trigger('click')
+      await settle()
+      await fill(w, 'pelanggan batal beli')
+      await sheet(w).find('form').trigger('submit')
+      await settle()
+
+      expect(sheet(w).exists()).toBe(false)
+      const [sale] = await db.sales.toArray()
+      expect(sale.status).toBe('void')
+      const [v] = await db.voids.toArray()
+      expect(v).toMatchObject({ saleId: sale.id, reason: 'pelanggan batal beli', approverName: 'Bu Tini', approvalToken: 'tok-abc' })
+      expect((await db.outbox.get(v.id))?.type).toBe('sale_void')
+      expect(approvalCalls[0]).toEqual({ username: 'butini', pin: '482913', purpose: 'void', sale_id: sale.id })
+      expect(w.find('[aria-label=Struk]').text()).toContain('VOID')
+      expect(btn(w, VOID)).toBeUndefined() // sudah void: tombol hilang
+      expect(w.find('.toast').text()).toContain('disetujui Bu Tini')
+    })
+
+    it('PIN tidak pernah tersimpan di perangkat dan kolom PIN dikosongkan setelah dipakai', async () => {
+      const w = await open()
+      await payExact(w)
+      await btn(w, VOID)!.trigger('click')
+      await settle()
+      approvalMode = 'deny'
+      await fill(w)
+      await sheet(w).find('form').trigger('submit')
+      await settle()
+
+      expect((w.find('input[aria-label="PIN penyetuju"]').element as HTMLInputElement).value).toBe('')
+      const dump = JSON.stringify({ meta: await db.meta.toArray(), outbox: await db.outbox.toArray(), voids: await db.voids.toArray(), sales: await db.sales.toArray() })
+      expect(dump).not.toContain('482913')
+    })
+
+    it('PIN salah: pesan jelas, tidak ada yang berubah', async () => {
+      approvalMode = 'deny'
+      const w = await open()
+      await payExact(w)
+      await btn(w, VOID)!.trigger('click')
+      await settle()
+      approvalMode = 'deny'
+      await fill(w, 'salah input', 'butini', '000000')
+      await sheet(w).find('form').trigger('submit')
+      await settle()
+
+      expect(sheet(w).find('[role=alert]').text()).toContain('Persetujuan gagal')
+      expect((await db.sales.toArray())[0].status).toBe('completed')
+      expect(await db.voids.count()).toBe(0)
+    })
+
+    it('tanpa sinyal: pesan jelas bahwa void butuh online, tidak ada yang berubah', async () => {
+      const w = await open()
+      await payExact(w)
+      await btn(w, VOID)!.trigger('click')
+      await settle()
+      approvalMode = 'offline'
+      await fill(w)
+      await sheet(w).find('form').trigger('submit')
+      await settle()
+
+      expect(sheet(w).find('[role=alert]').text()).toContain('online')
+      expect((await db.sales.toArray())[0].status).toBe('completed')
+      expect(await db.voids.count()).toBe(0)
+    })
+
+    it('alasan atau penyetuju kosong: ditolak tanpa menghubungi server', async () => {
+      const w = await open()
+      await payExact(w)
+      await btn(w, VOID)!.trigger('click')
+      await settle()
+
+      await fill(w, '', 'butini', '482913')
+      await sheet(w).find('form').trigger('submit')
+      await settle()
+      expect(sheet(w).find('[role=alert]').text()).toContain('Alasan void wajib')
+
+      await fill(w, 'x', '', '')
+      await sheet(w).find('form').trigger('submit')
+      await settle()
+      expect(sheet(w).find('[role=alert]').text()).toContain('Isi nama pengguna dan PIN')
+      expect(approvalCalls).toHaveLength(0)
+    })
+
+    it('struk dari shift yang sudah ditutup tidak punya tombol void (gunakan retur)', async () => {
+      const w = await open()
+      await payExact(w)
+      w.unmount()
+
+      // shift lama ditutup, kasir membuka shift baru, aplikasi dibuka ulang
+      await db.shifts.update('sh-1', { status: 'closed', closedAt: new Date().toISOString(), countedCash: 0 })
+      await db.shifts.put({ id: 'sh-2', userId: 1, deviceCode: 'K1', openedAt: new Date().toISOString(), openingFloat: 0, closedAt: null, countedCash: null, status: 'open' })
+      setActivePinia(createPinia())
+      const w2 = mount(CashierView, { props: { session }, attachTo: document.body })
+      await vi.waitFor(() => expect(w2.findAll('.product').length).toBeGreaterThan(0))
+      await settle()
+
+      await btn(w2, 'Riwayat')!.trigger('click')
+      await settle()
+      await w2.find('[aria-label="Riwayat penjualan"] li button').trigger('click')
+      await settle()
+
+      expect(w2.find('[aria-label=Struk]').exists()).toBe(true)
+      expect(btn(w2, VOID)).toBeUndefined()
     })
   })
 

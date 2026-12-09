@@ -7,7 +7,8 @@ import ReceiptSheet from '../components/ReceiptSheet.vue'
 import ReturnSheet from '../components/ReturnSheet.vue'
 import ScanModal from '../components/ScanModal.vue'
 import ShiftSheet from '../components/ShiftSheet.vue'
-import { db, type LocalItem, type ReturnRecord, type SaleRecord, type ShiftRow } from '../lib/db'
+import VoidSheet from '../components/VoidSheet.vue'
+import { db, type LocalItem, type ReturnRecord, type SaleRecord, type ShiftRow, type VoidRecord } from '../lib/db'
 import { currentShift } from '../lib/shifts'
 import { findByBarcode } from '../lib/item-lookup'
 import { formatRupiah } from '../lib/money'
@@ -44,6 +45,7 @@ const receipt = ref<SaleRecord | null>(null)
 const showHistory = ref(false)
 const showShift = ref(false)
 const showReturn = ref(false)
+const voiding = ref<SaleRecord | null>(null)
 const shift = ref<ShiftRow | undefined>(undefined)
 let toastTimer: number | undefined
 let detach: (() => void) | undefined
@@ -100,6 +102,13 @@ function startPay() {
     return
   }
   paying.value = true
+}
+
+async function voidSaved(v: VoidRecord) {
+  receipt.value = (await db.sales.get(v.saleId)) ?? null // tampilkan struk dengan tanda VOID
+  say(`Penjualan dibatalkan, disetujui ${v.approverName}. Kembalikan uang ke pelanggan.`)
+  await refreshCounts()
+  if (online.value) void push()
 }
 
 async function returnSaved(r: ReturnRecord) {
@@ -299,7 +308,17 @@ onBeforeUnmount(() => {
       :shop="{ name: settings.shop_name, header: settings.receipt_header, footer: settings.receipt_footer }"
       :paper-mm="settings.receipt_width"
       :printer-enabled="settings.printer_enabled"
+      :can-void="!!shift && receipt.shiftId === shift.id && receipt.status === 'completed'"
+      @void="voiding = receipt"
       @close="receipt = null"
+    />
+    <VoidSheet
+      v-if="voiding"
+      :sale="voiding"
+      :user-id="session.user.id"
+      :device-code="session.device.code"
+      @voided="voidSaved"
+      @close="voiding = null"
     />
     <ScanModal v-if="scanning" @code="onScan" @close="scanning = false" />
     <p v-if="toast" class="toast" role="status">{{ toast }}</p>

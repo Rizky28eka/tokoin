@@ -36,7 +36,7 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['username' => 'Nama pengguna atau PIN salah.']);
         }
 
-        $user->forceFill(['failed_pin_attempts' => 0, 'locked_until' => null])->save();
+        $user->clearPinFailures();
 
         $token = $user->createToken('api');
         $token->accessToken->forceFill(['device_id' => $device->id])->save();
@@ -67,17 +67,8 @@ class AuthController extends Controller
             return;
         }
 
-        $attempts = $user->failed_pin_attempts + 1;
-        $user->forceFill(['failed_pin_attempts' => $attempts]);
-
-        if ($attempts >= User::MAX_PIN_ATTEMPTS) {
-            $user->locked_until = now()->addMinutes(User::LOCK_MINUTES);
-        }
-
-        $user->save();
-
-        if ($user->isLocked()) {
-            Audit::record('auth.locked', request(), $user, meta: ['attempts' => $attempts], userId: $user->id);
+        if ($user->registerPinFailure()) {
+            Audit::record('auth.locked', request(), $user, meta: ['attempts' => $user->failed_pin_attempts], userId: $user->id);
         }
     }
 

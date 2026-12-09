@@ -113,6 +113,7 @@ class ShiftIngestor
             'sales_count' => ['required', 'integer', 'min:0'],
             'movements_count' => ['required', 'integer', 'min:0'],
             'returns_count' => ['required', 'integer', 'min:0'],
+            'voids_count' => ['required', 'integer', 'min:0'],
             'cashier_id' => ['required', 'integer'],
         ]);
         if ($v->fails()) {
@@ -142,6 +143,7 @@ class ShiftIngestor
             'claimed_sales' => $p['sales_count'],
             'claimed_movements' => $p['movements_count'],
             'claimed_returns' => $p['returns_count'],
+            'claimed_voids' => $p['voids_count'],
             'flags' => $late ? ['activity_after_close'] : null,
         ])->save();
 

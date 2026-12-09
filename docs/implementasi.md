@@ -63,7 +63,7 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   (pembulatan kumulatif sehingga retur penuh = total struk persis); retur tunai mengurangi laci shift. Tukar = retur lalu
   penjualan baru yang terpisah (tanpa saling-hitung otomatis). (Dipindah: kredit toko -> 4.3; dampak ke stok -> 3.1/3.6,
   karena pelanggan dan stok server belum ada.)
-- [ ] 2.6 Void hanya sebelum shift ditutup dan dengan PIN; masuk log audit.
+- [x] 2.6 Void hanya sebelum shift ditutup dan dengan PIN; masuk log audit.
 - [ ] 2.7 Promo: beli X gratis Y, harga paket, harga jam tertentu, diskon belanja minimum; tidak menumpuk kecuali diatur.
 
 ## Fase 3: Stok
@@ -220,6 +220,28 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   bisa benar padahal ada retur yang belum tiba; kini `returns_count` ikut diklaim dan diperiksa (teruji).
   BELUM ADA: dampak retur ke stok (3.1/3.6), kredit toko (4.3), tukar dengan saling-hitung otomatis (tukar = retur lalu
   penjualan baru), struk/bukti retur, laporan retur (6.1).
+- 2.6: `cd backend && php artisan test` -> 187 lulus, 1253 asersi; `cd frontend && npm test && npm run build` -> 292 lulus (6 putaran
+  berturut-turut tanpa gagal), build hijau. Desain persetujuan: PIN Owner/Manager diperiksa SERVER lewat `POST /api/approvals`
+  (online) dan yang kembali ke perangkat hanya token sekali pakai (berlaku 5 menit, terikat ke tujuan, struk, dan perangkat;
+  hanya hash yang disimpan). PIN tidak pernah tersimpan di IndexedDB, antrean, atau memori komponen (dibuktikan tes). Pilihan
+  lain ditolak karena tidak aman (hash PIN di perangkat bisa ditebak habis; PIN mentah dalam antrean tersimpan polos).
+  Konsekuensi yang jujur: void butuh sinyal. Server: void hanya di shift penjualan itu dan sebelum shift ditutup (menurut
+  waktu kejadian), tidak bisa dua kali, tidak bisa bila sudah ada retur, alasan wajib, token harus sah/belum dipakai/untuk
+  struk dan perangkat itu/dalam 5 menit dinilai terhadap waktu KEJADIAN (operasi offline yang tiba terlambat tetap sah);
+  struk tetap ada berstatus `void` dan nomornya tidak dipakai ulang; tunai struk void keluar dari harapan laci; struk void
+  tidak bisa diretur; penutupan shift kini juga mengklaim jumlah void. Log audit `sale.voided` memuat siapa (kasir),
+  apa (nomor struk dan nilai), kenapa (alasan), disetujui siapa, dan kapan; `approval.granted/denied` juga tercatat.
+  Jawaban persetujuan gagal sengaja seragam (salah PIN, pengguna tidak ada, bukan Owner/Manager, terkunci). Kontrak void dijaga
+  fixture `docs/contract/void-sync.json`.
+  CACAT KEAMANAN YANG SAYA BUAT SENDIRI DAN SUDAH DIPERBAIKI: awalnya persetujuan memakai kunci akun yang sama dengan login,
+  sehingga seorang kasir bisa sengaja salah PIN lima kali untuk MENGUNCI manajer dari login. Kini percobaan persetujuan dibatasi
+  terpisah (5 salah per kasir-per-penyetuju menutup kasir itu 15 menit; 20 salah dari siapa pun menutup persetujuan untuk
+  penyetuju itu 1 jam dan mencatat `approval.under_attack`), tanpa menyentuh login (teruji: manajer tetap bisa login).
+  CELAH TES YANG DITEMUKAN MUTASI: mematikan pemeriksaan "token sekali pakai" tidak membuat tes gagal karena jalur lain
+  kebetulan menolak; ditambah tes yang mengisolasinya dan mutasi diulang (kini tertangkap). Mutasi lain tertangkap: masa
+  berlaku token, batas shift penjualan (server), batas shift (klien).
+  BELUM ADA: layar peninjauan void/penolakan untuk Owner (hanya log audit via API); pengembalian QRIS pada void hanya diingatkan
+  ke kasir, tidak ada konfirmasi pengembaliannya; token disimpan di perangkat sampai tersinkron (sekali pakai dan kedaluwarsa).
 
 ## Utang pengujian (BELUM TERBUKTI; harus dilunasi sebelum produksi)
 
@@ -268,6 +290,15 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 - U20. Batas hari memakai jam perangkat untuk saat retur (terkait U9/U15); struk dari server memakai waktu penjualan tersimpan.
 - U21. Tampilan lembar retur belum dilihat di perangkat nyata (bagian U2). Pengembalian QRIS dikonfirmasi manual tanpa nomor referensi.
 
+**Dari 2.6**
+- U22. Void butuh sinyal (disengaja demi keamanan PIN). Jalur ini belum dicoba di jaringan sungguhan yang putus-nyambung
+  (hanya tiruan fetch), termasuk bila sinyal hilang setelah persetujuan diberikan dan sebelum void tersimpan (token hangus 5 menit).
+- U23. Pengembalian uang QRIS pada void dan retur dikonfirmasi manual tanpa nomor referensi; tidak ada jejak bahwa uangnya benar-benar kembali.
+- U24. Batas persetujuan memakai cache aplikasi (`RateLimiter`); di produksi harus memakai penyimpanan cache bersama (database/Redis),
+  bukan `array`/`file` per proses, agar batas berlaku walau ada beberapa proses PHP-FPM. Perlu dicek di `docs/deploy.md` (6.7).
+- U25. Layar void dan persetujuan belum dilihat di perangkat nyata (bagian U2); pengelola kata sandi/keyboard layar bisa
+  menyimpan PIN penyetuju yang diketik di kolom (dipakai `autocomplete=off`, belum dicoba di peramban sungguhan).
+
 ## Pertanyaan terbuka
 
 1. Pencatatan "perangkat terdaftar": apakah kasir boleh masuk dari perangkat mana pun dengan PIN, atau hanya perangkat
@@ -290,3 +321,5 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 11. Berapa selisih kas yang dianggap wajar sebelum Owner diberi peringatan? Saat ini selisih hanya dicatat dan dilihat di laporan.
 12. Retur melewati batas hari ditolak mutlak. Apakah Owner/Manager boleh menyetujui pengecualian (dengan alasan dan log audit)?
 13. Retur barang `damaged` dicatat apa adanya di sini; apakah Owner ingin retur rusak otomatis menjadi pemusnahan/klaim pemasok di Fase 3?
+14. Owner/Manager yang berperan sebagai kasir boleh menyetujui void-nya sendiri (penyetuju = pemohon). Apakah perlu orang kedua?
+15. Void hanya untuk shift yang masih terbuka. Bagaimana pembatalan struk dari shift yang sudah ditutup? Default: hanya lewat retur.

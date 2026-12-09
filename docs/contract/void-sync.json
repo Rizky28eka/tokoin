@@ -1,0 +1,28 @@
+{
+  "_catatan": "Kontrak operasi void. cashierId/cashier_id=0 dan approvalToken adalah tempat pengganti: tes server mengisinya dengan persetujuan nyata. Dipakai tes klien (serverPayloadFor) dan tes server (POST /api/sync).",
+  "row": {
+    "id": "fixture-void-1",
+    "type": "sale_void",
+    "createdAt": "2026-12-09T05:00:00.000Z",
+    "payload": {
+      "id": "fixture-void-1",
+      "saleId": "fixture-sale-2",
+      "shiftId": "fixture-shift-1",
+      "cashierId": 0,
+      "deviceCode": "K1",
+      "createdAt": "2026-12-09T05:00:00.000Z",
+      "reason": "pelanggan batal beli",
+      "approverName": "Bu Tini",
+      "approvalToken": "TOKEN-PENGGANTI"
+    }
+  },
+  "payload": {
+    "sale_id": "fixture-sale-2",
+    "shift_id": "fixture-shift-1",
+    "created_at": "2026-12-09T05:00:00.000Z",
+    "cashier_id": 0,
+    "device_code": "K1",
+    "reason": "pelanggan batal beli",
+    "approval_token": "TOKEN-PENGGANTI"
+  }
+}

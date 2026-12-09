@@ -16,7 +16,7 @@ const view = (over: Partial<SaleView> = {}): SaleView => ({
     { index: 0, itemId: 1, name: 'Mie', unitId: 1, qty: 3, unitPrice: 2000, total: 6000, returnedQty: 0 },
     { index: 1, itemId: 2, name: 'Teh', unitId: 1, qty: 1, unitPrice: 4000, total: 4000, returnedQty: 0 },
   ],
-  paid: { cash: 5000, qris: 5000 }, refunded: { cash: 0, qris: 0 }, source: 'server', localReturnIds: [], ...over,
+  paid: { cash: 5000, qris: 5000 }, refunded: { cash: 0, qris: 0 }, source: 'server', status: 'completed', localReturnIds: [], ...over,
 })
 
 describe('windowOk', () => {

@@ -60,7 +60,7 @@ class ShiftSyncTest extends TestCase
     {
         return $this->resultOf($this->push('shift_close', $id, $o + [
             'shift_id' => $shift, 'closed_at' => '2026-12-09T10:00:00.000Z', 'counted_cash' => $counted,
-            'sales_count' => 0, 'movements_count' => 0, 'returns_count' => 0, 'cashier_id' => $this->cashier->id,
+            'sales_count' => 0, 'movements_count' => 0, 'returns_count' => 0, 'voids_count' => 0, 'cashier_id' => $this->cashier->id,
         ]));
     }
 
@@ -203,7 +203,7 @@ class ShiftSyncTest extends TestCase
         $this->assertSame('rejected', $this->resultOf($r));
 
         $r = $this->push('shift_close', 'x1', [
-            'shift_id' => 's1', 'closed_at' => '2026-12-09T10:00:00.000Z', 'counted_cash' => 0, 'sales_count' => 0, 'movements_count' => 0, 'returns_count' => 0, 'cashier_id' => $other->id,
+            'shift_id' => 's1', 'closed_at' => '2026-12-09T10:00:00.000Z', 'counted_cash' => 0, 'sales_count' => 0, 'movements_count' => 0, 'returns_count' => 0, 'voids_count' => 0, 'cashier_id' => $other->id,
         ], $otherToken);
         $this->assertSame('rejected', $this->resultOf($r));
         $this->assertFalse(Shift::first()->isClosed());

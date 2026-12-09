@@ -41,6 +41,24 @@ class User extends Authenticatable
         return $this->locked_until !== null && $this->locked_until->isFuture();
     }
 
+    /** Catat satu PIN salah; mengunci setelah MAX_PIN_ATTEMPTS. Mengembalikan true bila akun kini terkunci. */
+    public function registerPinFailure(): bool
+    {
+        $attempts = $this->failed_pin_attempts + 1;
+        $this->forceFill(['failed_pin_attempts' => $attempts]);
+        if ($attempts >= self::MAX_PIN_ATTEMPTS) {
+            $this->locked_until = now()->addMinutes(self::LOCK_MINUTES);
+        }
+        $this->save();
+
+        return $this->isLocked();
+    }
+
+    public function clearPinFailures(): void
+    {
+        $this->forceFill(['failed_pin_attempts' => 0, 'locked_until' => null])->save();
+    }
+
     public function hasRole(Role ...$roles): bool
     {
         return in_array($this->role, $roles, true);

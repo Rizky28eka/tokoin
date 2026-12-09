@@ -65,23 +65,24 @@ export async function addMovement(input: MovementInput): Promise<MovementRow> {
  * seharusnya ada maupun selisihnya; selisih dihitung server dan hanya dilihat Owner dan Manager.
  * Setelah ditutup, shift terkunci: tidak bisa lagi dipakai untuk menjual atau mencatat kas.
  */
-export async function closeShift(input: { userId: number; countedCash: number; now?: Date }): Promise<{ salesCount: number; movementsCount: number; returnsCount: number }> {
+export async function closeShift(input: { userId: number; countedCash: number; now?: Date }): Promise<{ salesCount: number; movementsCount: number; returnsCount: number; voidsCount: number }> {
   if (!isWhole(input.countedCash) || input.countedCash < 0) throw new RangeError('Hitungan uang harus bilangan bulat ≥ 0')
   const at = (input.now ?? new Date()).toISOString()
 
-  return db.transaction('rw', db.shifts, db.sales, db.movements, db.returns, db.outbox, async () => {
+  return db.transaction('rw', [db.shifts, db.sales, db.movements, db.returns, db.voids, db.outbox], async () => {
     const shift = await currentShift(input.userId)
     if (!shift) throw new RangeError('Tidak ada shift yang terbuka')
     const salesCount = await db.sales.where('shiftId').equals(shift.id).count()
     const movementsCount = await db.movements.where('shiftId').equals(shift.id).count()
     const returnsCount = await db.returns.where('shiftId').equals(shift.id).count()
+    const voidsCount = await db.voids.where('shiftId').equals(shift.id).count()
 
     await db.shifts.update(shift.id, { status: 'closed', closedAt: at, countedCash: input.countedCash })
     const row: OutboxRow = {
       id: `close-${shift.id}`, type: 'shift_close', status: 'queued', attempts: 0, lastError: null, createdAt: at,
-      payload: { shiftId: shift.id, closedAt: at, countedCash: input.countedCash, salesCount, movementsCount, returnsCount, cashierId: input.userId },
+      payload: { shiftId: shift.id, closedAt: at, countedCash: input.countedCash, salesCount, movementsCount, returnsCount, voidsCount, cashierId: input.userId },
     }
     await db.outbox.add(row)
-    return { salesCount, movementsCount, returnsCount }
+    return { salesCount, movementsCount, returnsCount, voidsCount }
   })
 }

@@ -60,6 +60,9 @@ class ReturnIngestor
         if ($p['device_code'] !== $device->code || ! str_starts_with($p['return_no'], "RTN-{$device->code}-")) {
             $errors[] = 'Nomor retur atau kode perangkat bukan milik perangkat ini.';
         }
+        if ($sale->status === 'void') {
+            $errors[] = 'Struk ini sudah di-void; tidak bisa diretur.';
+        }
         $errors = array_merge($errors, $this->windowErrors($sale, Time::utc($p['created_at'])));
         if ($errors) {
             return $this->reject($errors);

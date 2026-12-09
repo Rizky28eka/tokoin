@@ -77,6 +77,7 @@ export function renderReceipt({ sale, cashierName, units, shop, issueNo }: Recei
 
   out.push(...center(shop.name, w))
   if (shop.header.trim()) out.push(...center(shop.header, w))
+  if (sale.status === 'void') out.push('', ...center('*** BATAL (VOID) ***', w))
   if (issueNo > 1) out.push('', ...center(`*** SALINAN (cetak ke-${issueNo}) ***`, w))
   out.push(rule)
   out.push(...pair('No', sale.receiptNo, w))

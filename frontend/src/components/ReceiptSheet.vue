@@ -14,8 +14,10 @@ const props = defineProps<{
   shop: Omit<ReceiptShop, 'width'>
   paperMm: number
   printerEnabled: boolean
+  /** struk di shift yang masih terbuka dan belum void: boleh dibatalkan */
+  canVoid?: boolean
 }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; void: [] }>()
 
 const issueNo = ref(1)
 const issued = ref(0)
@@ -99,7 +101,8 @@ const whatsapp = () =>
         <button class="link" @click="emit('close')">Selesai</button>
       </header>
 
-      <p v-if="change > 0" class="change">Kembalian <strong class="money">{{ formatRupiah(change) }}</strong></p>
+      <p v-if="sale.status === 'void'" class="voided" role="status">Penjualan ini dibatalkan (VOID).</p>
+      <p v-if="change > 0 && sale.status !== 'void'" class="change">Kembalian <strong class="money">{{ formatRupiah(change) }}</strong></p>
       <p v-if="issued > 0" class="muted note">Sudah diberikan {{ issued }}×. Berikutnya bertanda SALINAN.</p>
 
       <pre class="paper" aria-label="Isi struk">{{ text }}</pre>
@@ -113,6 +116,8 @@ const whatsapp = () =>
         <input v-model="phone" inputmode="tel" placeholder="Nomor WhatsApp pelanggan" aria-label="Nomor WhatsApp pelanggan" />
         <button class="pill ghost" :disabled="busy">WhatsApp</button>
       </form>
+
+      <button v-if="canVoid && sale.status === 'completed'" class="pill ghost wide void-btn" @click="emit('void')">Batalkan penjualan (void)</button>
 
       <p v-if="message" role="status" class="ok">{{ message }}</p>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
@@ -128,6 +133,8 @@ h2 { margin: 0; font-size: 20px; }
 .link { color: var(--muted); text-decoration: underline; min-height: 44px; padding: 0 8px; }
 .change { margin: 0; font-size: 22px; background: #e8f6ee; color: var(--ok); border-radius: 14px; padding: 10px 14px; display: flex; justify-content: space-between; }
 .note { margin: 0; font-size: 13px; }
+.voided { margin: 0; background: #fde8e8; color: var(--danger); border-radius: 14px; padding: 10px 14px; font-weight: 700; }
+.void-btn { color: var(--danger); }
 .paper { margin: 0; background: #fafafa; border: 1px dashed var(--line); border-radius: 12px; padding: 12px; font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; overflow-x: auto; white-space: pre; }
 .actions { display: flex; gap: 8px; }
 .actions .pill { flex: 1; }

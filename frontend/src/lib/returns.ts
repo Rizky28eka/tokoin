@@ -29,6 +29,8 @@ export interface SaleView {
   paid: Record<Method, number>
   refunded: Record<Method, number>
   source: 'server' | 'local'
+  /** `void`: struk sudah dibatalkan dan tidak bisa diretur */
+  status: 'completed' | 'void'
   /** id retur lokal yang sudah diperhitungkan; dipakai mendeteksi retur baru saat menyimpan */
   localReturnIds: string[]
 }
@@ -38,6 +40,7 @@ interface ServerSale {
   receipt_no: string
   sold_at: string
   total: number
+  status?: 'completed' | 'void'
   window_days: number
   lines: { index: number; item_id: number; name: string; unit_id: number; qty: number; unit_price: number; total: number; returned_qty: number }[]
   paid: Record<Method, number>
@@ -74,7 +77,7 @@ async function findLocal(receiptNo: string): Promise<SaleView | null> {
   const view: SaleView = {
     id: sale.id, receiptNo: sale.receiptNo, soldAt: sale.createdAt, total: sale.total, windowDays: 7,
     lines: sale.lines.map((l, i) => ({ index: i, itemId: l.itemId, name: l.name, unitId: l.unitId, qty: l.qty, unitPrice: l.unitPrice, total: l.total, returnedQty: 0 })),
-    paid, refunded: { cash: 0, qris: 0 }, source: 'local', localReturnIds: [],
+    paid, refunded: { cash: 0, qris: 0 }, source: 'local', status: sale.status, localReturnIds: [],
   }
   return addLocal(view, await localReturns(sale.id, true))
 }
@@ -91,7 +94,7 @@ export async function findSale(receiptNo: string, windowDays: number, fetchImpl?
     const view: SaleView = {
       id: s.id, receiptNo: s.receipt_no, soldAt: s.sold_at, total: s.total, windowDays: s.window_days,
       lines: s.lines.map((l) => ({ index: l.index, itemId: l.item_id, name: l.name, unitId: l.unit_id, qty: l.qty, unitPrice: l.unit_price, total: l.total, returnedQty: l.returned_qty })),
-      paid: s.paid, refunded: s.refunded, source: 'server', localReturnIds: [],
+      paid: s.paid, refunded: s.refunded, source: 'server', status: s.status ?? 'completed', localReturnIds: [],
     }
     return addLocal(view, await localReturns(s.id, false))
   } catch (e) {
@@ -127,6 +130,7 @@ export function windowOk(view: SaleView, now: Date): string | null {
 /** Rencana retur: nilai dihitung dengan rumus yang sama dengan server. Fungsi murni. */
 export function planReturn(view: SaleView, picks: Pick[], now: Date): ReturnPlan {
   const errors: string[] = []
+  if (view.status === 'void') errors.push('Struk ini sudah di-void dan tidak bisa diretur')
   const w = windowOk(view, now)
   if (w) errors.push(w)
 
