@@ -14,6 +14,7 @@ use App\Http\Controllers\SaleLookupController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\ShiftController;
 use App\Http\Controllers\StockController;
+use App\Http\Controllers\StockFlagController;
 use App\Http\Controllers\StocktakeController;
 use App\Http\Controllers\SupplierController;
 use App\Http\Controllers\SyncController;
@@ -46,6 +47,7 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
         Route::get('/stock/{item}/movements', [StockController::class, 'movements']);
         Route::get('/suppliers', [SupplierController::class, 'index']);
         Route::get('/batches', [BatchController::class, 'index']);
+        Route::get('/stock-flags', [StockFlagController::class, 'index']);
         Route::get('/purchase-suggestions', [PurchaseSuggestionController::class, 'index']);
         Route::get('/stocktakes', [StocktakeController::class, 'index']);
         Route::post('/stocktakes', [StocktakeController::class, 'store']);
@@ -58,6 +60,7 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
 
     Route::middleware('role:'.implode(',', [Role::Owner->value, Role::Manager->value]))->group(function () {
         Route::post('/suppliers', [SupplierController::class, 'store']);
+        Route::post('/stock-flags/{flag}/review', [StockFlagController::class, 'review']);
         Route::get('/purchases', [PurchaseController::class, 'index']);
         Route::get('/purchases/{purchase}', [PurchaseController::class, 'show']);
     });

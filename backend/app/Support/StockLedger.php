@@ -44,6 +44,7 @@ class StockLedger
 
             // updated_at ikut naik agar perangkat yang menarik barang sejak kursor melihat stok barunya
             Item::whereKey($itemId)->update(['stock_qty' => DB::raw('stock_qty + ('.$quantity.')'), 'updated_at' => now()]);
+            StockFlags::afterPost($itemId, (int) Item::whereKey($itemId)->value('stock_qty'), $type, $ref, $occurredAt, $userId);
 
             return true;
         });

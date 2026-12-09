@@ -9,6 +9,7 @@ use App\Support\Audit;
 use App\Support\StockLedger;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class StockController extends Controller
 {
@@ -51,7 +52,19 @@ class StockController extends Controller
         $reason = $data['reason'].(($data['note'] ?? '') !== '' ? ': '.$data['note'] : '');
         $token = $request->user()->currentAccessToken();
 
-        $posted = StockLedger::post($item->id, $data['quantity'], 'adjustment', 'adj:'.$data['client_id'], now(), $request->user()->id, $token?->device_id, $reason);
+        // stok negatif hanya boleh datang dari penjualan offline yang terlambat; koreksi manual tidak boleh menurunkannya di bawah 0
+        $posted = DB::transaction(function () use ($item, $data, $request, $token, $reason) {
+            $current = (int) Item::whereKey($item->id)->lockForUpdate()->value('stock_qty');
+            if ($data['quantity'] < 0 && $current + $data['quantity'] < 0
+                && ! StockMovement::where('type', 'adjustment')->where('ref', 'adj:'.$data['client_id'])->exists()) {
+                return null;
+            }
+
+            return StockLedger::post($item->id, $data['quantity'], 'adjustment', 'adj:'.$data['client_id'], now(), $request->user()->id, $token?->device_id, $reason);
+        });
+        if ($posted === null) {
+            return response()->json(['message' => "Stok tidak cukup (stok {$before}); koreksi ini akan membuat stok negatif. Hitung ulang rak atau lakukan opname."], 422);
+        }
 
         $item->refresh();
         if ($posted) {

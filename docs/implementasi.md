@@ -79,8 +79,9 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   Hanya API (online-only, staf gudang); belum ada layar. Frontend kasir tidak berubah.
 - [x] 3.5 Stok minimum dan daftar belanja saran per pemasok (penjualan 28 hari, lead time).
   API + label stok menipis di kasir. Belum ada layar daftar belanja, pesan WhatsApp ke pemasok, atau pesanan pembelian.
-- [ ] 3.6 Stok negatif hanya dari penjualan offline terlambat, ditandai sampai direkonsiliasi. Termasuk konflik stok pada
+- [x] 3.6 Stok negatif hanya dari penjualan offline terlambat, ditandai sampai direkonsiliasi. Termasuk konflik stok pada
   sinkron penjualan (dipindah dari 2.1): penjualan yang membuat stok negatif tetap diterima, ditandai, dan tidak ditimpa diam-diam.
+  Hanya API; belum ada layar atau pemberitahuan. Fase 3 selesai di sisi server.
 
 ## Fase 4: Kasbon dan utang pemasok
 
@@ -346,6 +347,23 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   permintaan pecahan).
   BELUM ADA: layar daftar belanja, pesan WhatsApp per pemasok, pengaturan stok minimum massal (impor CSV tidak membaca `min_stock`/pemasok),
   pesanan pembelian (barang yang sudah dipesan tetapi belum datang).
+- 3.6: `cd backend && php artisan test` -> 341 lulus, 2269 asersi (18 tes baru termasuk 2 baris matriks hak akses); frontend tidak berubah.
+  `StockFlags::afterPost` dipanggil `StockLedger::post` di transaksi yang sama setelah tiap mutasi baru: stok barang turun di bawah 0 ->
+  dibuka SATU tanda per barang (indeks unik `open_item_id`; penyebab = jenis+rujukan mutasi pertama, waktu KEJADIAN penyebab, stok terendah
+  diperbarui bila turun lagi); stok kembali >= 0 lewat mutasi apa pun (penerimaan, void, koreksi, opname) -> tanda DITUTUP otomatis dan
+  mencatat apa yang menutupnya (tepat 0 sudah menutup). Tidak ada tombol "tutup" supaya tanda tidak bisa disembunyikan; negatif lagi
+  = tanda baru dan riwayat tetap. Dibuka dan ditutup masuk log audit. Penjualan yang melewati stok tetap DITERIMA dan hasil sinkronnya
+  memuat `negative_stock` [{item_id, name, stock_qty}] sehingga tidak ditimpa diam-diam; sinkron ulang tidak menandai dua kali.
+  `GET /api/stock-flags?status=open|resolved|all` (Owner/Manager/StockClerk) memuat stok sekarang, stok terendah, penyebab, `late_minutes`
+  (selisih waktu kejadian dan waktu server tahu: ukuran "penjualan offline terlambat"), ringkasan (`open`, `units_short`) dan
+  `value_short` hanya untuk Owner/Manager; kasir 403. `POST /api/stock-flags/{id}/review` (Owner/Manager, catatan wajib) menandai
+  sudah ditinjau tetapi TIDAK menutup tanda. Koreksi stok manual yang akan membuat stok < 0 ditolak 422 (tepat 0 boleh; ulangan
+  `client_id` yang sudah diposting tetap dijawab duplikat); jadi negatif tidak lagi bisa datang dari koreksi manual. Uji mutasi (rusak satu
+  aturan, tes harus gagal): tanda tak pernah dibuka, tepat 0 dianggap negatif, stok terendah tak diperbarui, tanda tak pernah ditutup,
+  koreksi manual boleh negatif, koreksi tepat ke 0 ditolak, waktu kejadian diganti waktu tiba, nilai kerugian bocor ke staf gudang,
+  perangkat tak diberi tahu, peninjauan menutup tanda -> 10 dari 10 menggagalkan tes.
+  BELUM ADA: layar daftar tanda, pemberitahuan/ringkasan harian ke Owner, tampilan `negative_stock` di perangkat kasir (hasil sinkron
+  dibawa tetapi belum dipakai), pemblokiran negatif akibat opname/pemusnahan batch (hanya ditandai).
 
 ## Utang pengujian (BELUM TERBUKTI; harus dilunasi sebelum produksi)
 
@@ -458,6 +476,19 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 - U49. Penghitungan memuat semua barang aktif ke memori tiap permintaan; belum diukur pada ribuan barang.
 - U50. Label "menipis" di kasir memakai stok minimum dari sinkron terakhir; tampilannya belum dilihat di perangkat nyata (bagian U2).
 
+**Dari 3.6**
+- U51. Stok negatif tetap perkiraan server: penjualan offline yang belum tiba tidak terlihat, sehingga tanda baru muncul saat penjualannya
+  tiba (bisa berhari-hari kemudian). Bagian U26/U40/U47 yang ini tidak berkurang; yang berubah hanya: begitu tiba, ia tidak lagi diam-diam.
+- U52. Tidak ada layar atau pemberitahuan: Owner harus memanggil API (nanti layar laporan 6.x). Tanda yang tidak pernah dilihat sama
+  dengan tidak ditandai; belum ada tes terhadap ringkasan harian karena belum ada.
+- U53. Jalur lain masih bisa membuat stok negatif (opname disetujui, pemusnahan batch, penerimaan batal belum ada): hanya ditandai,
+  tidak ditolak (pertanyaan 33). Dan koreksi manual ditolak berdasarkan stok SERVER yang bisa lebih rendah dari rak (penerimaan belum
+  dicatat): staf gudang harus mencatat penerimaan dulu.
+- U54. Satu tanda terbuka per barang dijaga indeks unik; bila dua penjualan serentak sama-sama membuka tanda, pelanggaran unik di dalam
+  transaksi penjualan akan dibaca `SaleIngestor` sebagai "duplikat/nomor struk dipakai" (salah arti) dan penjualan bisa ditolak.
+  Mengandalkan kunci baris barang pada MySQL; belum ada tes serentak (terkait U7/U28/U32/U44).
+- U55. Tanda tidak tahu batch: barang berkedaluwarsa yang negatif tidak menunjukkan batch mana yang kurang.
+
 ## Pertanyaan terbuka
 
 1. Pencatatan "perangkat terdaftar": apakah kasir boleh masuk dari perangkat mana pun dengan PIN, atau hanya perangkat
@@ -508,3 +539,7 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 31. Stok minimum dan pemasok utama sekarang diisi per barang lewat API. Apakah perlu isian massal (CSV/impor) atau nilai awal otomatis
     (mis. minimum = permintaan selama lead time)?
 32. Saran dalam kemasan dibulatkan ke atas ke karton penuh hanya sebagai informasi. Apakah pemesanan toko selalu dalam kemasan penuh?
+33. Selain koreksi manual, apakah opname yang disetujui dan pemusnahan batch juga harus ditolak bila membuat stok negatif (bukan hanya ditandai)?
+    Konsekuensi: Owner harus memperbaiki penyebabnya dulu (mis. mencatat penerimaan) sebelum menyetujui.
+34. Bagaimana Owner ingin diberi tahu soal stok negatif: ringkasan harian lewat WhatsApp, lencana di dashboard, atau cukup daftar di laporan?
+35. Berapa batas wajar stok negatif sebelum dianggap masalah (mis. > 10 unit atau > 3 hari tidak ditutup)? Sekarang semua negatif diperlakukan sama.

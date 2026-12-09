@@ -133,7 +133,13 @@ class SaleIngestor
                 : $this->reject(['Nomor struk sudah dipakai penjualan lain.']);
         }
 
-        return ['status' => 'acknowledged', 'receipt_no' => $sale->receipt_no] + ($flags ? ['flags' => $flags] : []);
+        // stok yang kini negatif karena barang ini: penjualan tetap diterima, perangkat diberi tahu, Owner melihat tandanya
+        $negative = Item::whereIn('id', $sale->lines()->pluck('item_id'))->where('stock_qty', '<', 0)->orderBy('id')->get(['id', 'name', 'stock_qty'])
+            ->map(fn (Item $i) => ['item_id' => $i->id, 'name' => $i->name, 'stock_qty' => (int) $i->stock_qty])->all();
+
+        return ['status' => 'acknowledged', 'receipt_no' => $sale->receipt_no]
+            + ($flags ? ['flags' => $flags] : [])
+            + ($negative ? ['negative_stock' => $negative] : []);
     }
 
     /** Penjualan harus terjadi di dalam shift milik kasir dan perangkat yang sama. @return list<string> */
