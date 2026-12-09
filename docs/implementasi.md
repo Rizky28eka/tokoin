@@ -20,9 +20,9 @@ Cara membaca: ambil tugas pertama yang belum dicentang dan prasyaratnya selesai.
 
 ## Fase 0: Fondasi
 
-- [ ] 0.1 Rencana ini dan `.env.example` tanpa nilai rahasia.
+- [x] 0.1 Rencana ini dan `.env.example` tanpa nilai rahasia.
   Selesai bila: berkas ada, `git status` bersih setelah commit.
-- [ ] 0.2 Otentikasi: Sanctum, login nama pengguna + PIN, PIN di-hash, pembatasan laju, kunci sementara setelah salah berulang.
+- [x] 0.2 Otentikasi: Sanctum, login nama pengguna + PIN, PIN di-hash, pembatasan laju, kunci sementara setelah salah berulang.
   Selesai bila: tes fitur login benar/salah/terkunci lulus.
 - [ ] 0.3 Peran dan kebijakan di server (Owner, Manager, Cashier, Stock clerk) dengan middleware/gate; tes matriks peran
   terhadap tiap endpoint sensitif.
@@ -91,6 +91,13 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 - [ ] 6.6 Pengerasan: header keamanan, CORS ketat, `APP_DEBUG=false`, log tanpa data sensitif, tinjauan dependensi.
 - [ ] 6.7 `docs/deploy.md`: Nginx + PHP-FPM + MySQL, `.env` produksi, worker antrean, scheduler, cadangan, pemulihan.
 - [ ] 6.8 Uji beban dan uji konkurensi (dua perangkat menjual barang terakhir, tutup shift ganda, unggah ganda).
+
+## Bukti
+
+- 0.1: `.env.example` hanya berisi kunci tanpa nilai rahasia; `.env` dan `database.sqlite` tidak dilacak git.
+- 0.2: `cd backend && php artisan test` -> 14 lulus, 50 asersi (login benar/salah/PIN lemah/terkunci/kunci habis/nonaktif/
+  pembatasan laju/logout mencabut token; perintah `tokoin:create-owner`). Belum diuji: peringatan ke Owner saat akun
+  terkunci (menunggu log audit 0.5).
 
 ## Pertanyaan terbuka
 
