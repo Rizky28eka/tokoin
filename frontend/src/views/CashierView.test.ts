@@ -20,8 +20,14 @@ const ITEMS = [
   apiItem(3, 'Minyak Goreng Bimoli 2 L', 38000, '8993', { is_favorite: true }),
 ]
 
-function fakeServer() {
-  return vi.fn(async (url: string) => {
+function fakeServer(sync: 'ack' | 'offline' | 'reject' = 'offline') {
+  return vi.fn(async (url: string, init?: RequestInit) => {
+    if (url.startsWith('/api/sync')) {
+      if (sync === 'offline') throw new TypeError('offline')
+      const ops = JSON.parse(init!.body as string).operations as { id: string }[]
+      const results = ops.map((o) => (sync === 'ack' ? { id: o.id, status: 'acknowledged' } : { id: o.id, status: 'rejected', errors: ['Total tidak sama'] }))
+      return new Response(JSON.stringify({ results }), { status: 200 })
+    }
     const body = url.startsWith('/api/items')
       ? { server_time: '2026-12-09T10:00:00Z', items: ITEMS }
       : url.startsWith('/api/units')
@@ -40,9 +46,9 @@ const settle = async () => {
   await flushPromises()
 }
 
-async function open() {
+async function open(sync: 'ack' | 'offline' | 'reject' = 'offline') {
   for (const t of [db.items, db.meta, db.carts, db.sales, db.outbox]) await t.clear()
-  vi.stubGlobal('fetch', fakeServer())
+  vi.stubGlobal('fetch', fakeServer(sync))
   setSession({ token: 't', deviceKey: 'k' })
   setActivePinia(createPinia())
   const w = mount(CashierView, { props: { session }, attachTo: document.body })
@@ -151,6 +157,26 @@ describe('CashierView', () => {
     expect(cartText(w)).toContain('Pindai barcode atau pilih barang')
     expect(await db.sales.count()).toBe(1)
     expect(await db.outbox.count()).toBe(1)
+  })
+
+  it('setelah Selesaikan dengan sinyal: penjualan terkirim otomatis dan lencana hilang', async () => {
+    const w = await open('ack')
+    await w.findAll('.product')[0].trigger('click')
+    await settle()
+    await w.findAll('button').find((b) => b.text() === 'Selesaikan')!.trigger('click')
+    await settle()
+    expect(w.find('.pending').exists()).toBe(false)
+    expect((await db.outbox.toArray())[0].status).toBe('acknowledged')
+  })
+
+  it('penjualan ditolak server: lencana merah muncul dan antrean tidak dikirim ulang', async () => {
+    const w = await open('reject')
+    await w.findAll('.product')[0].trigger('click')
+    await settle()
+    await w.findAll('button').find((b) => b.text() === 'Selesaikan')!.trigger('click')
+    await settle()
+    expect(w.find('.pending.bad').text()).toContain('1 penjualan ditolak server')
+    expect((await db.outbox.toArray())[0].lastError).toBe('Total tidak sama')
   })
 
   it('401 saat sinkron (perangkat dicabut) memicu keluar', async () => {

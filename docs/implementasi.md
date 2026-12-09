@@ -49,7 +49,7 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 
 ## Fase 2: Pembayaran, struk, shift, retur
 
-- [ ] 2.1 `POST /api/sync` idempoten untuk penjualan: duplikat diabaikan, hasil per operasi (acknowledged/duplicate/rejected),
+- [x] 2.1 `POST /api/sync` idempoten untuk penjualan: duplikat diabaikan, hasil per operasi (acknowledged/duplicate/rejected),
   server memeriksa konsistensi angka dan identitas (kasir, perangkat), penjualan di atas batas diskon ditandai untuk
   ditinjau; klien mengirim antrean dan menandai hasilnya. (Penandaan konflik stok dipindah ke 3.6: stok belum ada di server.)
 - [ ] 2.2 Pembayaran tunai, QRIS statis (adaptor), pembayaran terpisah, uang kembalian, kelebihan bayar jadi saldo.
@@ -137,6 +137,19 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   tugas 2.1) sehingga antrean hanya bertambah; pembayaran (2.2) sehingga `payments` masih kosong dan tombol bertuliskan
   "Selesaikan", bukan "Bayar"; tidak diuji dua tab/perangkat sungguhan (hanya serentak dalam satu basis data).
   Utang dari 1.5 tetap: kamera dan tampilan visual di perangkat sungguhan.
+- 2.1: `cd backend && php artisan test` -> 94 lulus, 433 asersi; `cd frontend && npm test && npm run build` -> 119 lulus, build hijau.
+  Server: operasi yang diulang menjadi `duplicate` dan tidak menimpa data tersimpan; satu operasi buruk tidak menggagalkan
+  yang lain; angka palsu ditolak (total, subtotal, diskon, baseQty vs konversi, pecahan, pembulatan di luar ±250 yang
+  menyamar sebagai diskon); kasir harus sama dengan pengguna yang masuk; nomor struk harus milik perangkat itu; nomor struk
+  kembar ditolak; diskon di atas batas peran diterima tetapi ditandai `discount_over_limit` (+ log audit); Stock clerk 403;
+  perangkat dicabut 401. Klien: kirim bergelombang (50), `sent` yang tertinggal dikirim ulang, jaringan putus/500/jawaban rusak
+  menjaga baris tetap antre, 401 dilempar tanpa data hilang, ditolak server ditandai `rejected` dan tidak dikirim ulang,
+  dua pemanggilan serentak tidak mengirim ganda. Kontrak klien-server dijaga fixture bersama `docs/contract/sale-sync.json`
+  (tes klien dan tes server memakainya; mutasi nama field membuatnya gagal), dan sekali dibuktikan manual ke server
+  sungguhan (kirim pertama `acknowledged`, ulang `duplicate`, satu penjualan tersimpan). Tes konflik stok dipindah ke 3.6.
+  BELUM DIUJI: unggahan serentak sungguhan dari dua proses ke MySQL (hanya jalur `UniqueConstraintViolationException`
+  yang dibuat lewat urutan biasa di SQLite), beban/latensi, jam perangkat yang salah (waktu `created_at` dipercaya
+  apa adanya), pembersihan baris `acknowledged` di antrean lokal, dan tampilan lencana "ditolak" di perangkat nyata.
 
 ## Pertanyaan terbuka
 
@@ -152,3 +165,6 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 6. Siapa yang boleh mengubah data barang dan harga? Default: hanya Owner. Harga beli hanya terlihat oleh Owner dan Manager.
    Apakah Manager boleh mengubah harga jual?
 7. Apakah ada barang yang dijual per timbangan (kg, liter) dengan jumlah desimal? Default: jumlah selalu bilangan bulat.
+8. Penjualan yang ditolak server (angka tidak konsisten) tetap tersimpan di perangkat sebagai `rejected`. Siapa yang meninjaunya
+   dan bagaimana mengoreksinya? Default saat ini: hanya ditampilkan sebagai lencana merah; belum ada layar peninjauan.
+9. Jam perangkat dipercaya untuk `created_at`. Apakah perlu batas selisih terhadap waktu server (mis. tolak tanggal di masa depan)?

@@ -1,0 +1,58 @@
+{
+  "_catatan": "Kontrak sinkron penjualan. Dipakai tes klien (toServerPayload) dan tes server (POST /api/sync). Ubah di sini bila kontrak berubah.",
+  "sale": {
+    "id": "fixture-sale-1",
+    "receiptNo": "TKN-K1-20261209-0001",
+    "createdAt": "2026-12-09T03:00:00.000Z",
+    "cashierId": 0,
+    "deviceCode": "K1",
+    "customerGroupId": null,
+    "lines": [
+      {
+        "itemId": 1,
+        "name": "Mie Goreng",
+        "unitId": 1,
+        "qty": 12,
+        "baseQty": 12,
+        "unitPrice": 3500,
+        "listPrice": 3500,
+        "subtotal": 42000,
+        "discount": 1260,
+        "total": 40740
+      }
+    ],
+    "subtotal": 42000,
+    "lineDiscounts": 1260,
+    "cartDiscount": 100,
+    "rounding": -40,
+    "total": 40600,
+    "payments": [],
+    "status": "completed"
+  },
+  "payload": {
+    "receipt_no": "TKN-K1-20261209-0001",
+    "created_at": "2026-12-09T03:00:00.000Z",
+    "cashier_id": 0,
+    "device_code": "K1",
+    "customer_group_id": null,
+    "subtotal": 42000,
+    "line_discounts": 1260,
+    "cart_discount": 100,
+    "rounding": -40,
+    "total": 40600,
+    "lines": [
+      {
+        "itemId": 1,
+        "name": "Mie Goreng",
+        "unitId": 1,
+        "qty": 12,
+        "baseQty": 12,
+        "unitPrice": 3500,
+        "listPrice": 3500,
+        "subtotal": 42000,
+        "discount": 1260,
+        "total": 40740
+      }
+    ]
+  }
+}

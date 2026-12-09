@@ -88,3 +88,8 @@ export async function finalizeSale(input: FinalizeInput): Promise<SaleRecord> {
 export function pendingCount(): Promise<number> {
   return db.outbox.where('status').anyOf('queued', 'sent').count()
 }
+
+/** Penjualan yang ditolak server: perlu ditinjau pemilik, tidak dikirim ulang otomatis. */
+export function rejectedCount(): Promise<number> {
+  return db.outbox.where('status').equals('rejected').count()
+}

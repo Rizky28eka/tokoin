@@ -62,11 +62,11 @@ export interface SaleRecord {
   status: 'completed'
 }
 
-/** Antrean sinkron: queued → sent → acknowledged (alur Sync di README). */
+/** Antrean sinkron: queued → sent → acknowledged (alur Sync di README); rejected = ditolak server, tidak dikirim ulang. */
 export interface OutboxRow {
   id: string
   type: 'sale'
-  status: 'queued' | 'sent' | 'acknowledged'
+  status: 'queued' | 'sent' | 'acknowledged' | 'rejected'
   attempts: number
   lastError: string | null
   createdAt: string

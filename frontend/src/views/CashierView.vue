@@ -5,7 +5,8 @@ import ScanModal from '../components/ScanModal.vue'
 import { db, type LocalItem } from '../lib/db'
 import { findByBarcode } from '../lib/item-lookup'
 import { formatRupiah } from '../lib/money'
-import { pendingCount } from '../lib/sales'
+import { pendingCount, rejectedCount } from '../lib/sales'
+import { pushOutbox } from '../lib/sync-push'
 import { attachKeyboardScanner } from '../lib/scan-buffer'
 import { rankItems } from '../lib/search'
 import type { StoredSession } from '../lib/session'
@@ -29,6 +30,7 @@ const toast = ref('')
 const online = ref(navigator.onLine)
 const syncing = ref(false)
 const pending = ref(0)
+const rejected = ref(0)
 const saving = ref(false)
 let toastTimer: number | undefined
 let detach: (() => void) | undefined
@@ -70,7 +72,24 @@ async function onEnter() {
 
 async function reload() {
   items.value = await db.items.toArray()
+  await refreshCounts()
+}
+
+async function refreshCounts() {
   pending.value = await pendingCount()
+  rejected.value = await rejectedCount()
+}
+
+/** Kirim antrean penjualan; 401 berarti perangkat dicabut. Gagal jaringan tidak mengganggu kasir. */
+async function push() {
+  try {
+    const r = await pushOutbox()
+    if (r.rejected) say(`${r.rejected} penjualan ditolak server. Hubungi pemilik.`)
+  } catch (e) {
+    if ((e as { status?: number }).status === 401) emit('logout')
+  } finally {
+    await refreshCounts()
+  }
 }
 
 async function checkout() {
@@ -81,7 +100,8 @@ async function checkout() {
     if (sale) {
       say(`Tersimpan ${sale.receiptNo} · ${formatRupiah(sale.total)}`)
       showCart.value = false
-      pending.value = await pendingCount()
+      await refreshCounts()
+      if (online.value) void push()
     }
   } catch {
     say('Penjualan gagal disimpan. Keranjang masih utuh, coba lagi.')
@@ -94,6 +114,7 @@ async function sync() {
   if (syncing.value) return
   syncing.value = true
   try {
+    await push() // kirim penjualan dulu, baru unduh pembaruan
     await pullItems()
     const l = await loadLookups()
     units.value = l.units
@@ -145,6 +166,7 @@ onBeforeUnmount(() => {
             <span :class="online ? 'on' : 'off'">{{ online ? 'Online' : 'Offline' }}</span>
             <button class="link" :disabled="syncing || !online" @click="sync">{{ syncing ? 'Menyinkron…' : 'Sinkron' }}</button>
             <span v-if="pending" class="pending" role="status">{{ pending }} penjualan belum terkirim</span>
+            <span v-if="rejected" class="pending bad" role="alert">{{ rejected }} penjualan ditolak server</span>
           </p>
         </div>
         <div class="bar-actions">
@@ -211,6 +233,7 @@ h1 { margin: 0; font-size: 26px; letter-spacing: -0.4px; }
 .off { color: var(--warn); font-weight: 600; }
 .link { color: var(--muted); text-decoration: underline; margin-left: 8px; min-height: 32px; }
 .pending { margin-left: 8px; background: #fff4e5; color: var(--warn); border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
+.pending.bad { background: #fde8e8; color: var(--danger); }
 .bar-actions { display: flex; gap: 8px; align-items: center; }
 .held { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; overflow-x: auto; }
 .search { display: flex; gap: 8px; }

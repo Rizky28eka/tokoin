@@ -27,6 +27,22 @@ export async function apiGet<T>(path: string, fetchImpl: typeof fetch = fetch): 
   return (await res.json()) as T
 }
 
+export async function apiPost<T>(path: string, body: unknown, fetchImpl: typeof fetch = fetch): Promise<T> {
+  if (!session) throw new ApiError(401, 'Belum masuk')
+  const res = await fetchImpl(`/api${path}`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${session.token}`,
+      'X-Device-Key': session.deviceKey,
+    },
+    body: JSON.stringify(body),
+  })
+  if (!res.ok) throw new ApiError(res.status, `Permintaan gagal (${res.status})`)
+  return (await res.json()) as T
+}
+
 export interface LoginResult {
   token: string
   user: { id: number; name: string; username: string; role: 'owner' | 'manager' | 'cashier' | 'stock_clerk' }

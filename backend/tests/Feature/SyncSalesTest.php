@@ -263,4 +263,21 @@ class SyncSalesTest extends TestCase
         $many = array_fill(0, 101, ['id' => 'x', 'type' => 'sale', 'payload' => $this->sale($user->id)]);
         $this->withToken($token)->postJson('/api/sync', ['operations' => $many])->assertStatus(422);
     }
+
+    /** Fixture yang sama dipakai tes klien: bila bentuk payload klien berubah, salah satu tes ini gagal. */
+    public function test_payload_from_the_shared_contract_fixture_is_accepted(): void
+    {
+        $fx = json_decode(file_get_contents(base_path('../docs/contract/sale-sync.json')), true);
+        $this->registerDevice('K1');
+        [$user, $token] = $this->signIn(Role::Cashier);
+
+        $payload = $fx['payload'];
+        $payload['cashier_id'] = $user->id;
+        $payload['lines'][0]['itemId'] = $this->mie->id;
+        $payload['lines'][0]['unitId'] = $this->mie->base_unit_id;
+
+        $this->push($token, ['fixture-sale-1', $payload])->assertJsonPath('results.0.status', 'acknowledged');
+        $this->push($token, ['fixture-sale-1', $payload])->assertJsonPath('results.0.status', 'duplicate');
+        $this->assertSame($fx['payload']['total'], Sale::firstOrFail()->total);
+    }
 }
