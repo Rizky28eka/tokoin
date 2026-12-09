@@ -18,6 +18,8 @@ class RoleMatrixTest extends TestCase
 
     private const ALL = [Role::Owner, Role::Manager, Role::Cashier, Role::StockClerk];
 
+    private const SELLERS = [Role::Owner, Role::Manager, Role::Cashier];
+
     private const OWNER_ONLY = [Role::Owner];
 
     /** @return array<string, array{0: string, 1: string, 2: array, 3: list<Role>}> */
@@ -33,6 +35,7 @@ class RoleMatrixTest extends TestCase
             'GET devices' => ['GET', '/api/devices', [], self::OWNER_ONLY],
             'POST devices' => ['POST', '/api/devices', ['name' => 'HP', 'code' => 'Z9'], self::OWNER_ONLY],
             'POST devices revoke' => ['POST', '/api/devices/999/revoke', [], self::OWNER_ONLY],
+            'POST sync' => ['POST', '/api/sync', [], self::SELLERS],
             'GET items' => ['GET', '/api/items', [], self::ALL],
             'GET units' => ['GET', '/api/units', [], self::ALL],
             'POST items' => ['POST', '/api/items', [], self::OWNER_ONLY],

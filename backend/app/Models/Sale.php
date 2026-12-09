@@ -1,0 +1,22 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+#[Fillable(['client_id', 'receipt_no', 'device_id', 'user_id', 'customer_group_id', 'sold_at', 'received_at',
+    'subtotal', 'line_discounts', 'cart_discount', 'rounding', 'total', 'status', 'flags'])]
+class Sale extends Model
+{
+    protected function casts(): array
+    {
+        return ['sold_at' => 'datetime', 'received_at' => 'datetime', 'flags' => 'array'];
+    }
+
+    public function lines(): HasMany
+    {
+        return $this->hasMany(SaleLine::class);
+    }
+}

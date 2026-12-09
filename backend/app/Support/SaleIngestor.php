@@ -1,0 +1,181 @@
+<?php
+
+namespace App\Support;
+
+use App\Enums\Role;
+use App\Models\Device;
+use App\Models\Item;
+use App\Models\Sale;
+use App\Models\Setting;
+use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+
+/**
+ * Menerima satu penjualan dari perangkat. Server tidak percaya angka dari klien: semua jumlah
+ * dihitung ulang dan harus cocok, dan identitas (kasir, perangkat) harus sama dengan yang masuk.
+ */
+class SaleIngestor
+{
+    /** @return array{status: string, receipt_no?: string, errors?: list<string>, flags?: list<string>} */
+    public function ingest(string $clientId, array $payload, User $user, Device $device): array
+    {
+        if ($existing = Sale::where('client_id', $clientId)->first()) {
+            return ['status' => 'duplicate', 'receipt_no' => $existing->receipt_no];
+        }
+
+        $validator = Validator::make($payload, [
+            'receipt_no' => ['required', 'string', 'regex:/^TKN-[A-Z0-9]{1,8}-\d{8}-\d{4,}$/'],
+            'created_at' => ['required', 'date'],
+            'cashier_id' => ['required', 'integer'],
+            'device_code' => ['required', 'string'],
+            'customer_group_id' => ['nullable', 'integer', 'exists:customer_groups,id'],
+            'subtotal' => ['required', 'integer', 'min:0'],
+            'line_discounts' => ['required', 'integer', 'min:0'],
+            'cart_discount' => ['required', 'integer', 'min:0'],
+            // Pembulatan ke Rp 500 paling jauh ±250. Batas ini sengaja tidak mengikuti pengaturan saat ini,
+            // karena kebijakan bisa berubah antara saat penjualan offline dan saat sinkron.
+            'rounding' => ['required', 'integer', 'between:-250,250'],
+            'total' => ['required', 'integer', 'min:0'],
+            'lines' => ['required', 'array', 'min:1', 'max:200'],
+            'lines.*.itemId' => ['required', 'integer', 'exists:items,id'],
+            'lines.*.name' => ['present', 'string', 'max:255'],
+            'lines.*.unitId' => ['required', 'integer', 'exists:units,id'],
+            'lines.*.qty' => ['required', 'integer', 'min:1'],
+            'lines.*.baseQty' => ['required', 'integer', 'min:1'],
+            'lines.*.unitPrice' => ['required', 'integer', 'min:0'],
+            'lines.*.listPrice' => ['required', 'integer', 'min:0'],
+            'lines.*.subtotal' => ['required', 'integer', 'min:0'],
+            'lines.*.discount' => ['required', 'integer', 'min:0'],
+            'lines.*.total' => ['required', 'integer', 'min:0'],
+        ]);
+
+        if ($validator->fails()) {
+            return $this->reject($validator->errors()->all());
+        }
+
+        $errors = $this->consistencyErrors($payload, $user, $device);
+        if ($errors) {
+            return $this->reject($errors);
+        }
+
+        $flags = $this->flags($payload, $user);
+
+        try {
+            $sale = DB::transaction(function () use ($clientId, $payload, $user, $device, $flags) {
+                $sale = Sale::create([
+                    'client_id' => $clientId,
+                    'receipt_no' => $payload['receipt_no'],
+                    'device_id' => $device->id,
+                    'user_id' => $user->id,
+                    'customer_group_id' => $payload['customer_group_id'] ?? null,
+                    'sold_at' => $payload['created_at'],
+                    'received_at' => now(),
+                    'subtotal' => $payload['subtotal'],
+                    'line_discounts' => $payload['line_discounts'],
+                    'cart_discount' => $payload['cart_discount'],
+                    'rounding' => $payload['rounding'],
+                    'total' => $payload['total'],
+                    'flags' => $flags ?: null,
+                ]);
+
+                $sale->lines()->createMany(array_map(fn (array $l) => [
+                    'item_id' => $l['itemId'], 'name' => $l['name'], 'unit_id' => $l['unitId'],
+                    'qty' => $l['qty'], 'base_qty' => $l['baseQty'], 'unit_price' => $l['unitPrice'],
+                    'list_price' => $l['listPrice'], 'subtotal' => $l['subtotal'],
+                    'discount' => $l['discount'], 'total' => $l['total'],
+                ], $payload['lines']));
+
+                return $sale;
+            });
+        } catch (UniqueConstraintViolationException) {
+            // Dua unggahan serentak dengan kunci sama, atau nomor struk dipakai penjualan lain.
+            $winner = Sale::where('client_id', $clientId)->first();
+
+            return $winner
+                ? ['status' => 'duplicate', 'receipt_no' => $winner->receipt_no]
+                : $this->reject(['Nomor struk sudah dipakai penjualan lain.']);
+        }
+
+        return ['status' => 'acknowledged', 'receipt_no' => $sale->receipt_no] + ($flags ? ['flags' => $flags] : []);
+    }
+
+    /** @return list<string> */
+    private function consistencyErrors(array $p, User $user, Device $device): array
+    {
+        $errors = [];
+
+        if ((int) $p['cashier_id'] !== $user->id) {
+            $errors[] = 'Kasir pada penjualan tidak sama dengan pengguna yang masuk.';
+        }
+        if ($p['device_code'] !== $device->code || ! str_starts_with($p['receipt_no'], "TKN-{$device->code}-")) {
+            $errors[] = 'Nomor struk atau kode perangkat bukan milik perangkat ini.';
+        }
+
+        $items = Item::with('conversions')->whereIn('id', array_column($p['lines'], 'itemId'))->get()->keyBy('id');
+        $sumSubtotal = 0;
+        $sumDiscount = 0;
+
+        foreach ($p['lines'] as $i => $l) {
+            $n = $i + 1;
+            $item = $items[$l['itemId']];
+            $factor = $l['unitId'] === $item->base_unit_id ? 1 : $item->conversions->firstWhere('unit_id', $l['unitId'])?->factor;
+
+            if ($factor === null) {
+                $errors[] = "Baris {$n}: satuan tidak dikenal untuk barang ini.";
+            } elseif ($l['baseQty'] !== $l['qty'] * $factor) {
+                $errors[] = "Baris {$n}: jumlah satuan dasar tidak sesuai konversi.";
+            }
+            if ($l['subtotal'] !== $l['unitPrice'] * $l['qty']) {
+                $errors[] = "Baris {$n}: subtotal tidak sama dengan harga × jumlah.";
+            }
+            if ($l['discount'] > $l['subtotal'] || $l['total'] !== $l['subtotal'] - $l['discount']) {
+                $errors[] = "Baris {$n}: total baris tidak sesuai diskon.";
+            }
+            $sumSubtotal += $l['subtotal'];
+            $sumDiscount += $l['discount'];
+        }
+
+        if ($p['subtotal'] !== $sumSubtotal) {
+            $errors[] = 'Subtotal tidak sama dengan jumlah baris.';
+        }
+        if ($p['line_discounts'] !== $sumDiscount) {
+            $errors[] = 'Diskon baris tidak sama dengan jumlah diskon per baris.';
+        }
+        if ($p['cart_discount'] > $sumSubtotal - $sumDiscount) {
+            $errors[] = 'Diskon keranjang melebihi sisa harga.';
+        }
+        if ($p['total'] !== $sumSubtotal - $sumDiscount - $p['cart_discount'] + $p['rounding']) {
+            $errors[] = 'Total tidak sama dengan subtotal dikurangi diskon ditambah pembulatan.';
+        }
+
+        return $errors;
+    }
+
+    /** Penjualan tetap diterima, tetapi ditandai untuk ditinjau Owner. @return list<string> */
+    private function flags(array $p, User $user): array
+    {
+        $flags = [];
+        $limit = match ($user->role) {
+            Role::Cashier => Setting::current()['discount_limit_percent']['cashier'] ?? 0,
+            Role::Manager => Setting::current()['discount_limit_percent']['manager'] ?? 0,
+            default => null, // Owner tanpa batas; Stock clerk tidak bisa menjual sama sekali
+        };
+
+        if ($limit !== null && $p['subtotal'] > 0) {
+            $percent = ($p['line_discounts'] + $p['cart_discount']) / $p['subtotal'] * 100;
+            if ($percent > $limit) {
+                $flags[] = 'discount_over_limit';
+            }
+        }
+
+        return $flags;
+    }
+
+    /** @param list<string> $errors */
+    private function reject(array $errors): array
+    {
+        return ['status' => 'rejected', 'errors' => $errors];
+    }
+}
