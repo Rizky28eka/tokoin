@@ -89,8 +89,14 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   Fondasi saja: pelanggan, buku besar, saldo awal, rekening koran, pemeriksaan. Belum ada penjualan kasbon (4.2), pembayaran (4.3),
   layar, atau pelanggan di perangkat kasir.
 - [ ] 4.2 Batas kasbon dan jatuh tempo, persetujuan di atas batas, blokir pelanggan menunggak.
-- [ ] 4.3 Pembayaran dialokasikan ke penjualan tertua; sebagian, uang muka, penghapusan (Owner, alasan). Termasuk metode bayar
-  `kasbon` pada penjualan dan kelebihan bayar tunai yang disimpan sebagai saldo pelanggan (dipindah dari 2.2). Juga pengembalian retur sebagai kredit toko (dipindah dari 2.5).
+  Termasuk (dipindah dari 4.3 karena batas kasbon tak berarti tanpa kasbonnya): metode bayar `kasbon` pada penjualan (wajib memilih
+  pelanggan, boleh campur tunai), void dan retur untuk struk kasbon, serta pelanggan di perangkat kasir. Keputusan awal: server TIDAK
+  menolak kasbon di atas batas/menunggak (barangnya sudah keluar; seperti stok negatif) tetapi menandainya; perangkat memblokirnya
+  memakai saldo sinkron terakhir kecuali ada persetujuan PIN Owner/Manager online (token sekali pakai terikat pelanggan dan jumlah).
+  Batas dinilai terhadap saldo server saat penjualan TIBA. Menunggak = ada utang lewat jatuh tempo setelah pembayaran dialokasikan
+  ke utang tertua (dihitung, belum disimpan; penyimpanan alokasi di 4.3).
+- [ ] 4.3 Pembayaran dialokasikan ke penjualan tertua; sebagian, uang muka, penghapusan (Owner, alasan). Termasuk
+  kelebihan bayar tunai yang disimpan sebagai saldo pelanggan (dipindah dari 2.2); metode bayar `kasbon` sudah di 4.2. Juga pengembalian retur sebagai kredit toko (dipindah dari 2.5).
 - [ ] 4.4 Umur piutang (lancar, 1-7, 8-30, >30), laporan dan pengingat WhatsApp manual.
 - [ ] 4.5 Utang pemasok: faktur jatuh tempo, bayar sebagian, retur ke pemasok, umur utang.
 
