@@ -103,7 +103,7 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 
 ## Fase 5: Katalog online dan pesanan
 
-- [ ] 5.1 Halaman katalog publik (tanpa angka stok, biaya, data pelanggan), pembatasan laju.
+- [x] 5.1 Halaman katalog publik (tanpa angka stok, biaya, data pelanggan), pembatasan laju.
 - [ ] 5.2 Keranjang pelanggan dan pesan `wa.me` yang sudah tersusun; pesanan masuk kotak masuk Owner.
 - [ ] 5.3 Status pesanan, reservasi stok saat konfirmasi, lepas saat batal/kedaluwarsa.
 - [ ] 5.4 Slot ambil, zona antar dan ongkos; pesanan jadi penjualan dengan satu ketukan.
@@ -486,6 +486,26 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   BELUM ADA: layar utang pemasok/pembayaran/retur; faktur yang diterima SEBELUM 4.5 tidak punya utang (tidak ada data produksi; belum ada perintah pengisian ulang);
   pembatalan penerimaan; biaya rata-rata tidak dihitung ulang saat retur (U80); diskon pembayaran cepat, bunga denda, dan pembayaran yang langsung dialokasikan
   ke faktur tertentu.
+- 5.1: `cd backend && php artisan test` -> 504 lulus, 4411 asersi; `cd frontend && npm test && npm run build` -> 406 lulus (3 putaran berturut-turut), build hijau.
+  KEPUTUSAN RANCANGAN (default, bisa diubah pemilik): katalog publik berjalan di instalasi YANG SAMA dengan POS, lewat rute `/api/public/*` yang terpisah dari rute
+  berautentikasi (`PublicCatalogueController`), tanpa login, hanya baca, MATI BAWAAN. SERVER: `GET /api/public/catalogue` (`q` maks 50 huruf, `category`, `page`,
+  `per_page` 1-48, bawaan 24) hanya hidup bila Owner menyalakan `catalogue_enabled`; mati/tidak ada = 404 yang sama (tidak membuka apa pun). Barang tampil hanya
+  bila Owner memilih (`is_public`, Owner saja) dan aktif; ada `description` (maks 300) dan `photo_url` (hanya https). Setiap barang mendapat `public_id` acak 12
+  karakter saat pertama dipublikasikan, tetap sama saat dipublikasikan ulang, dan bukan id internal. Kolom yang keluar didaftarkan SATU PER SATU (daftar putih):
+  barang = public_id, name, category, price, unit, packs [unit, factor, price (tanpa harga sendiri: faktor x harga satuan)], available, description, photo_url;
+  toko = name, logo_url, primary_color, whatsapp_number. TIDAK pernah: biaya, jumlah stok (hanya ya/tidak; nol/minus = habis; barang berkedaluwarsa habis bila semua
+  batch tercatat lewat, sama seperti kasir), id internal, kode barang, harga bertingkat, data pelanggan, pengaturan lain (QRIS, batas diskon, dll.). Pencarian
+  huruf besar-kecil; `%` dan `_` dicari apa adanya (escape `!`, jalan di SQLite dan MySQL). Kategori hanya yang punya barang publik. Dibatasi 60 permintaan/menit per IP
+  (429 + Retry-After; `CATALOGUE_RATE_PER_MINUTE`), jawaban disimpan di cache 30 detik (`CATALOGUE_CACHE_SECONDS`) dan `Cache-Control: public, max-age=30`; kueri per halaman
+  dibatasi (tes N+1: <= 12). Pemilik yang masuk pun mendapat jawaban publik yang sama. KASIR/PELANGGAN: `/katalog` (tanpa login, tanpa membaca sesi kasir) menampilkan
+  toko, pencarian (tunggu 300 ms), kategori, kartu dua kolom (tiga di layar lebar), harga, kemasan, chip Tersedia/Habis, "Muat lebih banyak"; permintaan tidak pernah
+  membawa token/kunci perangkat (`credentials: omit`), jawaban terlambat dari permintaan lama diabaikan, foto/logo hanya https dengan `referrerpolicy=no-referrer`, warna
+  aksen hanya #rrggbb, teks server dirender sebagai teks. Uji mutasi server (18): katalog tak bisa dimatikan, non-publik tampil, nonaktif tampil, biaya/stok/id/kode/
+  pengaturan bocor, wildcard tak di-escape, stok minus dianggap ada, batch kedaluwarsa tak dicek, tanpa pembatasan laju, cache/header dibuang, kategori kosong tampil, foto
+  http diterima, id publik dibuat ulang, harga paket hilang -> 18 dari 18 gagal. Klien (9): 8 gagal; yang lolos (halaman tak kembali ke 1 saat ganti kategori) ditambah tes
+  lalu terbukti gagal.
+  BELUM ADA: keranjang dan pesan WhatsApp (5.2), halaman detail produk, unggah foto (hanya URL https yang diketik Owner), layar Owner untuk memilih barang publik dan
+  mengisi deskripsi/foto (hanya API), pencarian berperingkat, SEO/pratinjau tautan, penyajian `/katalog` oleh peladen produksi (docs/deploy.md).
 
 ## Utang pengujian (BELUM TERBUKTI; harus dilunasi sebelum produksi)
 
@@ -673,6 +693,20 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 - U86. Faktur yang tiba lewat penerimaan lama (sebelum 4.5) tidak otomatis punya utang; saat menyalakan fitur di toko yang sudah memakai penerimaan, butuh pengisian
   ulang manual lewat Ledger (belum ada perintah).
 
+**Dari 5.1**
+- U87. Ini permukaan PERTAMA yang terbuka ke internet. Pembatasan laju memakai IP; di belakang proxy/CDN, IP yang terbaca bisa IP proxy (semua pengunjung berbagi satu batas) atau bisa
+  dipalsukan (header `X-Forwarded-For` tanpa `TrustProxies` yang benar). Belum diuji di peladen nyata; `docs/deploy.md` harus mengatur proxy tepercaya.
+- U88. Pembatasan laju dan cache memakai `Cache` bawaan; bila produksi memakai penyimpanan per-proses (bukan bersama, mis. `array`/`file` di banyak pekerja) batas tidak berlaku
+  utuh (terkait U24).
+- U89. Ketersediaan "tersedia/habis" berasal dari stok server (perkiraan; U26/U40/U47) dan cache 30 detik, jadi pelanggan bisa melihat "Tersedia" untuk barang yang baru habis
+  di toko. Pesanan (5.2/5.3) harus tetap dikonfirmasi Owner.
+- U90. Foto hanya dirujuk dari URL https yang diketik Owner dan dimuat langsung oleh peramban pelanggan dari situs lain (pelacakan pihak ketiga, tautan mati, ukuran besar); belum ada
+  Content-Security-Policy yang membatasi sumber gambar, dan belum ada pengecekan ukuran/jenis.
+- U91. Daftar harga dan ketersediaan bisa disalin pesaing (scraping) selama di bawah batas laju; tidak ada perlindungan lain.
+- U92. `/katalog` dilayani oleh aplikasi PWA yang sama: peladen produksi harus mengembalikan `index.html` untuk `/katalog` (belum ada konfigurasi/`docs/deploy.md`) dan service worker
+  bisa menyajikan cangkang aplikasi lama dari cache; belum dicoba di peramban/ponsel nyata (bagian U2).
+- U93. Tampilan kartu (dua kolom, chip, foto) belum dilihat di perangkat nyata dan belum diperiksa aksesibilitasnya (kontras chip Habis, pembaca layar).
+
 ## Pertanyaan terbuka
 
 1. Pencatatan "perangkat terdaftar": apakah kasir boleh masuk dari perangkat mana pun dengan PIN, atau hanya perangkat
@@ -756,3 +790,8 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
     (0 hari)?
 55. Pembayaran ke pemasok otomatis ke faktur tertua. Perlu memilih faktur tertentu saat membayar?
 56. Retur ke pemasok mengurangi utang sebesar nilai faktur asal. Bila pemasok memberi nilai berbeda (potongan, biaya retur), bagaimana mencatat selisihnya?
+57. Katalog publik berjalan di instalasi yang sama dengan POS (default saat ini). Bila Anda ingin pemisahan lebih kuat, alternatifnya situs/peladen terpisah yang hanya membaca
+    salinan katalog. Tetap yang sekarang?
+58. Barang tampil di katalog hanya bila Owner memilihnya satu per satu. Perlu pilihan massal (mis. semua barang aktif per kategori)?
+59. Foto sekarang hanya URL https yang diketik Owner. Perlu unggah foto ke server (butuh batas ukuran/jenis dan tempat penyimpanan)?
+60. Pelanggan melihat harga eceran dan harga kemasan saja. Apakah harga bertingkat (grosir) sebaiknya tetap disembunyikan dari publik?
