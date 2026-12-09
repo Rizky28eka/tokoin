@@ -38,6 +38,8 @@ class SettingController extends Controller
             'printer_enabled' => ['sometimes', 'boolean'],
             'catalogue_enabled' => ['sometimes', 'boolean'],
             'orders_enabled' => ['sometimes', 'boolean'],
+            'order_new_ttl_hours' => ['sometimes', 'integer', 'between:1,720'],
+            'order_hold_hours' => ['sometimes', 'integer', 'between:1,720'],
             'qris_enabled' => ['sometimes', 'boolean'],
             'qris_image_url' => ['sometimes', 'nullable', 'url', 'max:255'],
         ]);

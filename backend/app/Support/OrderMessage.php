@@ -21,10 +21,18 @@ class OrderMessage
         return "Halo {$shopName}, saya {$order->customer_name}.\nPesanan {$order->code}:\n{$lines}\nTotal: ".self::rupiah($order->total)."{$note}\nMohon konfirmasi ketersediaannya. Terima kasih.";
     }
 
-    /** Pesan awal Owner ke pelanggan (dibuka manual oleh Owner). */
+    /** Pesan Owner ke pelanggan, menurut status pesanan (dibuka dan dikirim manual oleh Owner). */
     public static function toCustomer(Order $order, string $shopName): string
     {
-        return "Halo {$order->customer_name}, ini {$shopName}. Terkait pesanan {$order->code} (".self::rupiah($order->total).').';
+        $ref = "pesanan {$order->code} (".self::rupiah($order->total).')';
+
+        return match ($order->status) {
+            'confirmed' => "Halo {$order->customer_name}, ini {$shopName}. {$ref} sudah dikonfirmasi dan barangnya kami siapkan. Kami kabari lagi bila sudah siap diambil.",
+            'ready' => "Halo {$order->customer_name}, ini {$shopName}. {$ref} siap diambil. Terima kasih.",
+            'cancelled' => "Halo {$order->customer_name}, ini {$shopName}. Mohon maaf, {$ref} dibatalkan".($order->cancel_reason ? ": {$order->cancel_reason}." : '.'),
+            'expired' => "Halo {$order->customer_name}, ini {$shopName}. {$ref} sudah kedaluwarsa. Silakan pesan lagi bila masih diperlukan.",
+            default => "Halo {$order->customer_name}, ini {$shopName}. Terkait {$ref}.",
+        };
     }
 
     public static function link(string $phone, string $text): string

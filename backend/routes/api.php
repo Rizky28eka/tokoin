@@ -11,6 +11,7 @@ use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\ItemController;
 use App\Http\Controllers\LookupController;
 use App\Http\Controllers\OrderController;
+use App\Http\Controllers\OrderStatusController;
 use App\Http\Controllers\PublicCatalogueController;
 use App\Http\Controllers\PublicOrderController;
 use App\Http\Controllers\PurchaseController;
@@ -64,6 +65,9 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
         Route::get('/receivables', [ReceivableController::class, 'index']);
         Route::get('/orders', [OrderController::class, 'index']);
         Route::get('/orders/{order}', [OrderController::class, 'show']);
+        Route::post('/orders/{order}/confirm', [OrderStatusController::class, 'confirm']);
+        Route::post('/orders/{order}/ready', [OrderStatusController::class, 'ready']);
+        Route::post('/orders/{order}/cancel', [OrderStatusController::class, 'cancel']);
         Route::post('/customers/{customer}/reminders', [ReceivableController::class, 'remind']);
     });
 

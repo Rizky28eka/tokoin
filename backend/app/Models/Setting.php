@@ -37,6 +37,8 @@ class Setting extends Model
         'qris_image_url' => null,
         'catalogue_enabled' => false,
         'orders_enabled' => false,
+        'order_new_ttl_hours' => 48,
+        'order_hold_hours' => 24,
     ];
 
     protected function casts(): array

@@ -6,6 +6,7 @@ use App\Models\Category;
 use App\Models\Item;
 use App\Models\Setting;
 use App\Support\BatchLedger;
+use App\Support\Orders;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -63,6 +64,7 @@ class PublicCatalogueController extends Controller
         $paged = $query->paginate($perPage, ['*'], 'page', $page);
         $tracked = $paged->getCollection()->where('tracks_expiry', true)->pluck('id')->all();
         $batches = BatchLedger::summary($tracked);
+        $reserved = Orders::reserved($paged->getCollection()->pluck('id')->all()); // stok yang sedang ditahan pesanan dikonfirmasi
         $today = now(config('app.timezone'))->toDateString();
 
         $items = $paged->getCollection()->map(fn (Item $i) => [
@@ -74,7 +76,7 @@ class PublicCatalogueController extends Controller
             'packs' => $i->conversions->map(fn ($c) => [
                 'unit' => $c->unit?->name, 'factor' => (int) $c->factor, 'price' => (int) ($c->price ?? $c->factor * $i->price),
             ])->values()->all(),
-            'available' => self::available($i, $batches[$i->id] ?? [], $today),
+            'available' => self::available($i, $batches[$i->id] ?? [], $today, $reserved[$i->id] ?? 0),
             'description' => $i->description,
             'photo_url' => $i->photo_url,
         ])->values()->all();
@@ -102,9 +104,10 @@ class PublicCatalogueController extends Controller
      *
      * @param  list<array{expiry_date: string, qty: int}>  $batches
      */
-    public static function available(Item $item, array $batches, string $today): bool
+    public static function available(Item $item, array $batches, string $today, int $reserved = 0): bool
     {
-        if ((int) $item->stock_qty <= 0) {
+        // yang sudah ditahan pesanan dikonfirmasi tidak bisa dijanjikan lagi
+        if ((int) $item->stock_qty - $reserved <= 0) {
             return false;
         }
         if ($item->tracks_expiry && $batches !== []) {

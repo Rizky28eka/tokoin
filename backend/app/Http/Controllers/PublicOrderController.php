@@ -8,6 +8,7 @@ use App\Models\Setting;
 use App\Support\Audit;
 use App\Support\BatchLedger;
 use App\Support\OrderMessage;
+use App\Support\Orders;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -73,6 +74,7 @@ class PublicOrderController extends Controller
                     'customer_name' => $this->clean($data['name']), 'customer_phone' => $phone,
                     'note' => ($note = $this->clean($data['note'] ?? '')) !== '' ? $note : null,
                     'total' => array_sum(array_column($lines, 'line_total')), 'consented_at' => now(),
+                    'expires_at' => now()->addHours(Orders::newTtlHours()),
                 ]);
                 $order->lines()->createMany($lines);
 
@@ -109,6 +111,7 @@ class PublicOrderController extends Controller
         $items = Item::with('conversions.unit', 'baseUnit')->whereIn('public_id', array_column($merged, 'public_id'))
             ->where('is_public', true)->where('is_active', true)->get()->keyBy('public_id');
         $batches = BatchLedger::summary($items->where('tracks_expiry', true)->pluck('id')->all());
+        $reserved = Orders::reserved($items->pluck('id')->all());
         $today = now(config('app.timezone'))->toDateString();
 
         $lines = [];
@@ -120,7 +123,7 @@ class PublicOrderController extends Controller
 
                 continue;
             }
-            if (! PublicCatalogueController::available($item, $batches[$item->id] ?? [], $today)) {
+            if (! PublicCatalogueController::available($item, $batches[$item->id] ?? [], $today, $reserved[$item->id] ?? 0)) {
                 $errors[] = "{$item->name}: sedang habis.";
 
                 continue;
