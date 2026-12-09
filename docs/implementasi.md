@@ -52,7 +52,9 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 - [x] 2.1 `POST /api/sync` idempoten untuk penjualan: duplikat diabaikan, hasil per operasi (acknowledged/duplicate/rejected),
   server memeriksa konsistensi angka dan identitas (kasir, perangkat), penjualan di atas batas diskon ditandai untuk
   ditinjau; klien mengirim antrean dan menandai hasilnya. (Penandaan konflik stok dipindah ke 3.6: stok belum ada di server.)
-- [ ] 2.2 Pembayaran tunai, QRIS statis (adaptor), pembayaran terpisah, uang kembalian, kelebihan bayar jadi saldo.
+- [ ] 2.2 Pembayaran tunai dan QRIS statis (adaptor, dapat dimatikan lewat pengaturan, dikonfirmasi manual oleh kasir),
+  pembayaran terpisah, uang kembalian; penjualan tidak bisa disimpan sebelum lunas. (Pembayaran kasbon dan kelebihan bayar
+  menjadi saldo pelanggan dipindah ke 4.2/4.3: butuh pelanggan dan buku besar yang baru ada di Fase 4.)
 - [ ] 2.3 Struk: tampilan, PDF, pesan WhatsApp; cetak ulang bertanda salinan; adaptor printer ESC/POS.
 - [ ] 2.4 Shift: modal awal, kas masuk/keluar dengan alasan, hitung tutup buta, selisih tercatat, terkunci setelah tutup.
 - [ ] 2.5 Retur dan tukar terhadap struk asli dalam batas hari, sebagian/penuh, pengembalian dana atau kredit toko.
@@ -73,7 +75,8 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 
 - [ ] 4.1 Buku besar per pelanggan (LedgerEntry, debit = kredit), saldo selalu bisa dijelaskan. Tes properti.
 - [ ] 4.2 Batas kasbon dan jatuh tempo, persetujuan di atas batas, blokir pelanggan menunggak.
-- [ ] 4.3 Pembayaran dialokasikan ke penjualan tertua; sebagian, uang muka, penghapusan (Owner, alasan).
+- [ ] 4.3 Pembayaran dialokasikan ke penjualan tertua; sebagian, uang muka, penghapusan (Owner, alasan). Termasuk metode bayar
+  `kasbon` pada penjualan dan kelebihan bayar tunai yang disimpan sebagai saldo pelanggan (dipindah dari 2.2).
 - [ ] 4.4 Umur piutang (lancar, 1-7, 8-30, >30), laporan dan pengingat WhatsApp manual.
 - [ ] 4.5 Utang pemasok: faktur jatuh tempo, bayar sebagian, retur ke pemasok, umur utang.
 
