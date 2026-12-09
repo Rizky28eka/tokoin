@@ -1,0 +1,105 @@
+# Rencana implementasi: Tokoin
+
+Acuan lingkup: `README.md` (Features, Data model, Key flows, Security). Aturan: `../../AGENTS.md` dan `AGENTS.md`.
+Satu instalasi = satu toko. Tidak ada `tenant_id`. Peran adalah kontrol akses dalam satu toko.
+
+Cara membaca: ambil tugas pertama yang belum dicentang dan prasyaratnya selesai. Centang hanya setelah
+"Selesai bila" terbukti dengan perintah dan hasilnya (lihat bagian Bukti di bawah tiap fase).
+
+## Keputusan teknis (default, bisa diubah pemilik)
+
+- Otentikasi: token per perangkat (Laravel Sanctum). Pengguna masuk dengan nama pengguna + PIN; perangkat harus
+  terdaftar oleh Owner. Perangkat yang dicabut ditolak pada sinkronisasi berikutnya.
+- Uang: bilangan bulat rupiah di server dan klien. Tidak ada float.
+- Sinkronisasi: klien menyimpan operasi di IndexedDB (Dexie) dan mengirim ke `POST /api/sync` dengan `idempotency_key`
+  per operasi; server mengabaikan duplikat dan mengembalikan status per operasi.
+- Nomor struk: `TKN-{kode perangkat}-{YYYYMMDD}-{urut 4 digit}`, dibuat di perangkat, unik per perangkat.
+- Database pengembangan SQLite, produksi MySQL 8.4. Migrasi harus jalan di keduanya (tanpa fitur khusus satu mesin).
+- Printer: ESC/POS lewat Web Bluetooth di balik adaptor yang bisa dimatikan; QRIS statis lewat adaptor.
+- Tanpa Docker. Pemasangan di VPS dilakukan pemilik secara manual (lihat `docs/deploy.md` pada Fase 6).
+
+## Fase 0: Fondasi
+
+- [ ] 0.1 Rencana ini dan `.env.example` tanpa nilai rahasia.
+  Selesai bila: berkas ada, `git status` bersih setelah commit.
+- [ ] 0.2 Otentikasi: Sanctum, login nama pengguna + PIN, PIN di-hash, pembatasan laju, kunci sementara setelah salah berulang.
+  Selesai bila: tes fitur login benar/salah/terkunci lulus.
+- [ ] 0.3 Peran dan kebijakan di server (Owner, Manager, Cashier, Stock clerk) dengan middleware/gate; tes matriks peran
+  terhadap tiap endpoint sensitif.
+  Selesai bila: tes izin lulus untuk setiap peran × endpoint yang ada.
+- [ ] 0.4 Perangkat: registrasi oleh Owner, cabut, token terikat perangkat.
+  Selesai bila: perangkat dicabut ditolak (401) pada permintaan berikutnya, teruji.
+- [ ] 0.5 Log audit append-only (tidak ada update/delete lewat aplikasi).
+  Selesai bila: tes membuktikan model menolak ubah/hapus dan aksi sensitif tercatat.
+- [ ] 0.6 Konfigurasi toko (nama, logo, warna, pembulatan, batas diskon, dll.) lewat tabel pengaturan.
+  Selesai bila: tes baca/ubah pengaturan hanya oleh Owner.
+
+## Fase 1: Kasir offline dengan barang, satuan, harga
+
+- [ ] 1.1 Model dan API barang: Category, Unit, UnitConversion, Item, ItemBarcode, PriceTier, CustomerGroup.
+- [ ] 1.2 Impor CSV barang dengan pratinjau, validasi per baris, laporan baris gagal; impor ulang tidak menggandakan.
+- [ ] 1.3 Pustaka hitung keranjang (klien, fungsi murni): jumlah, satuan dan konversi, harga bertingkat, harga grup,
+  diskon baris/keranjang, pembulatan dengan baris selisih sendiri. Tes unit lengkap.
+- [ ] 1.4 Penyimpanan lokal Dexie: barang, barcode, harga; sinkron unduh barang dari server.
+- [ ] 1.5 Antarmuka kasir: pindai barcode (BarcodeDetector + fallback ZXing), cari nama/kode/favorit toleran salah ketik,
+  keranjang, tahan/lanjutkan banyak keranjang.
+- [ ] 1.6 Penjualan tersimpan lokal dengan nomor struk unik per perangkat dan antrean sinkron.
+
+Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung keranjang mencakup semua aturan di atas.
+
+## Fase 2: Pembayaran, struk, shift, retur
+
+- [ ] 2.1 `POST /api/sync` idempoten untuk penjualan (duplikat diabaikan, konflik stok ditandai, tidak ditimpa diam-diam).
+- [ ] 2.2 Pembayaran tunai, QRIS statis (adaptor), pembayaran terpisah, uang kembalian, kelebihan bayar jadi saldo.
+- [ ] 2.3 Struk: tampilan, PDF, pesan WhatsApp; cetak ulang bertanda salinan; adaptor printer ESC/POS.
+- [ ] 2.4 Shift: modal awal, kas masuk/keluar dengan alasan, hitung tutup buta, selisih tercatat, terkunci setelah tutup.
+- [ ] 2.5 Retur dan tukar terhadap struk asli dalam batas hari, sebagian/penuh, pengembalian dana atau kredit toko.
+- [ ] 2.6 Void hanya sebelum shift ditutup dan dengan PIN; masuk log audit.
+- [ ] 2.7 Promo: beli X gratis Y, harga paket, harga jam tertentu, diskon belanja minimum; tidak menumpuk kecuali diatur.
+
+## Fase 3: Stok
+
+- [ ] 3.1 Mutasi stok (StockMovement) sebagai satu-satunya jalan mengubah stok; saldo dapat dijelaskan.
+- [ ] 3.2 Batch dan kedaluwarsa, FEFO, blokir penjualan batch kedaluwarsa, daftar pemusnahan.
+- [ ] 3.3 Penerimaan barang terhadap faktur pemasok, biaya rata-rata bergerak, peringatan margin.
+- [ ] 3.4 Stok opname (hitung buta per rak), selisih diposting setelah ditinjau Owner, alasan wajib.
+- [ ] 3.5 Stok minimum dan daftar belanja saran per pemasok (penjualan 28 hari, lead time).
+- [ ] 3.6 Stok negatif hanya dari penjualan offline terlambat, ditandai sampai direkonsiliasi.
+
+## Fase 4: Kasbon dan utang pemasok
+
+- [ ] 4.1 Buku besar per pelanggan (LedgerEntry, debit = kredit), saldo selalu bisa dijelaskan. Tes properti.
+- [ ] 4.2 Batas kasbon dan jatuh tempo, persetujuan di atas batas, blokir pelanggan menunggak.
+- [ ] 4.3 Pembayaran dialokasikan ke penjualan tertua; sebagian, uang muka, penghapusan (Owner, alasan).
+- [ ] 4.4 Umur piutang (lancar, 1-7, 8-30, >30), laporan dan pengingat WhatsApp manual.
+- [ ] 4.5 Utang pemasok: faktur jatuh tempo, bayar sebagian, retur ke pemasok, umur utang.
+
+## Fase 5: Katalog online dan pesanan
+
+- [ ] 5.1 Halaman katalog publik (tanpa angka stok, biaya, data pelanggan), pembatasan laju.
+- [ ] 5.2 Keranjang pelanggan dan pesan `wa.me` yang sudah tersusun; pesanan masuk kotak masuk Owner.
+- [ ] 5.3 Status pesanan, reservasi stok saat konfirmasi, lepas saat batal/kedaluwarsa.
+- [ ] 5.4 Slot ambil, zona antar dan ongkos; pesanan jadi penjualan dengan satu ketukan.
+
+## Fase 6: Laporan, cadangan, perangkat, pengerasan
+
+- [ ] 6.1 Laporan harian/bulanan, margin, terlaris/lambat, stok mati, kinerja kasir, nilai stok, ekspor CSV/PDF.
+- [ ] 6.2 Ringkasan akhir hari ke WhatsApp pemilik.
+- [ ] 6.3 Dasbor pemilik (Quick Stats + tabel bertab status) sesuai Referensi desain.
+- [ ] 6.4 Enkripsi data lokal di perangkat dan penghapusan saat perangkat dicabut.
+- [ ] 6.5 Cadangan harian terenkripsi dengan retensi dan tes pemulihan.
+- [ ] 6.6 Pengerasan: header keamanan, CORS ketat, `APP_DEBUG=false`, log tanpa data sensitif, tinjauan dependensi.
+- [ ] 6.7 `docs/deploy.md`: Nginx + PHP-FPM + MySQL, `.env` produksi, worker antrean, scheduler, cadangan, pemulihan.
+- [ ] 6.8 Uji beban dan uji konkurensi (dua perangkat menjual barang terakhir, tutup shift ganda, unggah ganda).
+
+## Pertanyaan terbuka
+
+1. Pencatatan "perangkat terdaftar": apakah kasir boleh masuk dari perangkat mana pun dengan PIN, atau hanya perangkat
+   terdaftar? Default rencana ini: hanya perangkat terdaftar oleh Owner.
+2. QRIS statis: pemilik menyediakan gambar/string QRIS toko. Tidak ada rekonsiliasi otomatis; kasir mengonfirmasi manual.
+   Benar begitu?
+3. Hosting produksi (domain, VPS, versi MySQL) belum ditentukan. Pemasangan dilakukan pemilik secara manual; repositori
+   hanya menyediakan kode, CI, dan `docs/deploy.md`.
+4. Pembulatan: kebijakan awal (Rp 100 atau Rp 500) dan apakah selisih dibukukan sebagai pendapatan lain.
+5. Enkripsi data lokal: kunci diturunkan dari PIN pengguna. Lupa PIN berarti data lokal yang belum tersinkron hilang.
+   Dapat diterima?
