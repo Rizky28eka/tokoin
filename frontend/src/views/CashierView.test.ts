@@ -20,7 +20,7 @@ const ITEMS = [
   apiItem(3, 'Minyak Goreng Bimoli 2 L', 38000, '8993', { is_favorite: true }),
 ]
 
-function fakeServer(sync: 'ack' | 'offline' | 'reject' = 'offline') {
+function fakeServer(sync: 'ack' | 'offline' | 'reject' = 'offline', settingsExtra: Record<string, unknown> = {}) {
   return vi.fn(async (url: string, init?: RequestInit) => {
     if (url.startsWith('/api/sync')) {
       if (sync === 'offline') throw new TypeError('offline')
@@ -32,7 +32,7 @@ function fakeServer(sync: 'ack' | 'offline' | 'reject' = 'offline') {
       ? { server_time: '2026-12-09T10:00:00Z', items: ITEMS }
       : url.startsWith('/api/units')
         ? [{ id: 1, name: 'pcs' }]
-        : { shop_name: 'Toko Bu Tini', rounding: 0 }
+        : { shop_name: 'Toko Bu Tini', rounding: 0, ...settingsExtra }
     return new Response(JSON.stringify(body), { status: 200 })
   })
 }
@@ -46,14 +46,26 @@ const settle = async () => {
   await flushPromises()
 }
 
-async function open(sync: 'ack' | 'offline' | 'reject' = 'offline') {
+async function open(sync: 'ack' | 'offline' | 'reject' = 'offline', settingsExtra: Record<string, unknown> = {}) {
   for (const t of [db.items, db.meta, db.carts, db.sales, db.outbox]) await t.clear()
-  vi.stubGlobal('fetch', fakeServer(sync))
+  vi.stubGlobal('fetch', fakeServer(sync, settingsExtra))
   setSession({ token: 't', deviceKey: 'k' })
   setActivePinia(createPinia())
   const w = mount(CashierView, { props: { session }, attachTo: document.body })
   await settle()
   return w
+}
+
+/** Isi satu barang lalu bayar uang pas lewat lembar pembayaran. */
+async function payExact(w: Awaited<ReturnType<typeof open>>) {
+  await w.findAll('.product')[0].trigger('click')
+  await settle()
+  await w.findAll('button').find((b) => b.text() === 'Bayar')!.trigger('click')
+  await settle()
+  await w.findAll('.quick .chip')[0].trigger('click')
+  await settle()
+  await w.findAll('button').find((b) => b.text() === 'Simpan penjualan')!.trigger('click')
+  await settle()
 }
 
 const cartText = (w: Awaited<ReturnType<typeof open>>) => w.find('.cart').text()
@@ -142,14 +154,18 @@ describe('CashierView', () => {
     expect(w.findAll('.product strong').map((e) => e.text())).toEqual(['Minyak Goreng Bimoli 2 L'])
   })
 
-  it('Selesaikan: nonaktif saat keranjang kosong; saat dipakai menyimpan penjualan bernomor struk dan menandai belum terkirim', async () => {
+  it('Bayar: nonaktif saat keranjang kosong; bayar uang pas menyimpan penjualan bernomor struk dan menandai belum terkirim', async () => {
     const w = await open()
-    const finish = () => w.findAll('button').find((b) => b.text() === 'Selesaikan')!
-    expect(finish().attributes('disabled')).toBeDefined()
+    const bayar = () => w.findAll('button').find((b) => b.text() === 'Bayar')!
+    expect(bayar().attributes('disabled')).toBeDefined()
 
     await w.findAll('.product')[0].trigger('click')
     await settle()
-    await finish().trigger('click')
+    await bayar().trigger('click')
+    await settle()
+    await w.findAll('.quick .chip')[0].trigger('click') // Uang pas
+    await settle()
+    await w.findAll('button').find((b) => b.text() === 'Simpan penjualan')!.trigger('click')
     await settle()
 
     expect(w.find('.toast').text()).toMatch(/Tersimpan TKN-K1-\d{8}-0001 · Rp 3\.500/)
@@ -159,24 +175,85 @@ describe('CashierView', () => {
     expect(await db.outbox.count()).toBe(1)
   })
 
-  it('setelah Selesaikan dengan sinyal: penjualan terkirim otomatis dan lencana hilang', async () => {
+  it('setelah dibayar dengan sinyal: penjualan terkirim otomatis dan lencana hilang', async () => {
     const w = await open('ack')
-    await w.findAll('.product')[0].trigger('click')
-    await settle()
-    await w.findAll('button').find((b) => b.text() === 'Selesaikan')!.trigger('click')
-    await settle()
+    await payExact(w)
     expect(w.find('.pending').exists()).toBe(false)
     expect((await db.outbox.toArray())[0].status).toBe('acknowledged')
   })
 
   it('penjualan ditolak server: lencana merah muncul dan antrean tidak dikirim ulang', async () => {
     const w = await open('reject')
-    await w.findAll('.product')[0].trigger('click')
-    await settle()
-    await w.findAll('button').find((b) => b.text() === 'Selesaikan')!.trigger('click')
-    await settle()
+    await payExact(w)
     expect(w.find('.pending.bad').text()).toContain('1 penjualan ditolak server')
     expect((await db.outbox.toArray())[0].lastError).toBe('Total tidak sama')
+  })
+
+  it('tunai lebih: kembalian tampil di lembar bayar dan di pemberitahuan setelah disimpan', async () => {
+    const w = await open()
+    await w.findAll('.product')[0].trigger('click') // Rp 3.500
+    await settle()
+    await w.findAll('button').find((b) => b.text() === 'Bayar')!.trigger('click')
+    await settle()
+    await w.findAll('.quick .chip').find((c) => c.text() === 'Rp 5.000')!.trigger('click')
+    await settle()
+    expect(w.find('.change').text()).toContain('Rp 1.500')
+    await w.findAll('button').find((b) => b.text() === 'Simpan penjualan')!.trigger('click')
+    await settle()
+    expect(w.find('.toast').text()).toContain('Kembalian Rp 1.500')
+    expect((await db.sales.toArray())[0].payments).toEqual([{ method: 'cash', amount: 3500, tendered: 5000, change: 1500 }])
+  })
+
+  it('uang kurang: tombol simpan nonaktif dan menunjukkan kekurangan; tidak ada penjualan tersimpan', async () => {
+    const w = await open()
+    await w.findAll('.product')[1].trigger('click') // Teh Rp 5.000
+    await settle()
+    await w.findAll('button').find((b) => b.text() === 'Bayar')!.trigger('click')
+    await settle()
+    await w.find('.custom input').setValue('2000')
+    await w.find('.custom').trigger('submit')
+    await settle()
+    const save = w.findAll('button').find((b) => b.text().startsWith('Kurang'))!
+    expect(save.text()).toBe('Kurang Rp 3.000')
+    expect(save.attributes('disabled')).toBeDefined()
+    expect(await db.sales.count()).toBe(0)
+  })
+
+  it('QRIS tidak ditawarkan bila dimatikan di pengaturan', async () => {
+    const w = await open()
+    await w.findAll('.product')[0].trigger('click')
+    await settle()
+    await w.findAll('button').find((b) => b.text() === 'Bayar')!.trigger('click')
+    await settle()
+    expect(w.findAll('button').some((b) => b.text() === 'QRIS')).toBe(false)
+  })
+
+  it('QRIS aktif: terpisah QRIS + tunai; QRIS melebihi sisa ditolak; penjualan mencatat kedua metode', async () => {
+    const w = await open('offline', { qris_enabled: true, qris_image_url: 'https://toko.example/qris.png' })
+    await w.findAll('.product')[1].trigger('click') // Teh Rp 5.000
+    await settle()
+    await w.findAll('button').find((b) => b.text() === 'Bayar')!.trigger('click')
+    await settle()
+
+    await w.findAll('button').find((b) => b.text() === 'QRIS')!.trigger('click')
+    expect(w.find('.qris img').attributes('src')).toBe('https://toko.example/qris.png')
+
+    await w.find('.qris input').setValue('9000') // lebih dari sisa
+    await w.findAll('button').find((b) => b.text() === 'Pembayaran sudah masuk')!.trigger('click')
+    expect(w.find('[role=alert]').text()).toContain('QRIS tidak boleh melebihi')
+
+    await w.find('.qris input').setValue('2000')
+    await w.findAll('button').find((b) => b.text() === 'Pembayaran sudah masuk')!.trigger('click')
+    await settle()
+    await w.findAll('.quick .chip').find((c) => c.text() === 'Uang pas')!.trigger('click') // sisa 3.000 tunai
+    await settle()
+    await w.findAll('button').find((b) => b.text() === 'Simpan penjualan')!.trigger('click')
+    await settle()
+
+    expect((await db.sales.toArray())[0].payments).toEqual([
+      { method: 'qris', amount: 2000 },
+      { method: 'cash', amount: 3000, tendered: 3000, change: 0 },
+    ])
   })
 
   it('401 saat sinkron (perangkat dicabut) memicu keluar', async () => {

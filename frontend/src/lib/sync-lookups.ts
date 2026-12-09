@@ -7,6 +7,8 @@ export interface Settings {
   rounding: 0 | 100 | 500
   receipt_width: 58 | 80
   discount_limit_percent: { cashier: number; manager: number }
+  qris_enabled: boolean
+  qris_image_url: string | null
   [k: string]: unknown
 }
 
@@ -16,6 +18,8 @@ export const DEFAULT_SETTINGS: Settings = {
   rounding: 0,
   receipt_width: 58,
   discount_limit_percent: { cashier: 5, manager: 20 },
+  qris_enabled: false,
+  qris_image_url: null,
 }
 
 async function cache<T>(key: string, fetcher: () => Promise<T>): Promise<T | null> {

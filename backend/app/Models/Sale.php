@@ -15,6 +15,11 @@ class Sale extends Model
         return ['sold_at' => 'datetime', 'received_at' => 'datetime', 'flags' => 'array'];
     }
 
+    public function payments(): HasMany
+    {
+        return $this->hasMany(SalePayment::class);
+    }
+
     public function lines(): HasMany
     {
         return $this->hasMany(SaleLine::class);

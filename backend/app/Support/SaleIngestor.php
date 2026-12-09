@@ -38,6 +38,11 @@ class SaleIngestor
             // karena kebijakan bisa berubah antara saat penjualan offline dan saat sinkron.
             'rounding' => ['required', 'integer', 'between:-250,250'],
             'total' => ['required', 'integer', 'min:0'],
+            'payments' => ['present', 'array', 'max:10'],
+            'payments.*.method' => ['required', 'in:cash,qris'],
+            'payments.*.amount' => ['required', 'integer', 'min:1'],
+            'payments.*.tendered' => ['nullable', 'integer', 'min:1'],
+            'payments.*.change' => ['nullable', 'integer', 'min:0'],
             'lines' => ['required', 'array', 'min:1', 'max:200'],
             'lines.*.itemId' => ['required', 'integer', 'exists:items,id'],
             'lines.*.name' => ['present', 'string', 'max:255'],
@@ -79,6 +84,11 @@ class SaleIngestor
                     'total' => $payload['total'],
                     'flags' => $flags ?: null,
                 ]);
+
+                $sale->payments()->createMany(array_map(fn (array $pay) => [
+                    'method' => $pay['method'], 'amount' => $pay['amount'],
+                    'tendered' => $pay['tendered'] ?? null, 'change' => $pay['change'] ?? null,
+                ], $payload['payments']));
 
                 $sale->lines()->createMany(array_map(fn (array $l) => [
                     'item_id' => $l['itemId'], 'name' => $l['name'], 'unit_id' => $l['unitId'],
@@ -148,6 +158,38 @@ class SaleIngestor
         }
         if ($p['total'] !== $sumSubtotal - $sumDiscount - $p['cart_discount'] + $p['rounding']) {
             $errors[] = 'Total tidak sama dengan subtotal dikurangi diskon ditambah pembulatan.';
+        }
+
+        return array_merge($errors, $this->paymentErrors($p));
+    }
+
+    /** Penjualan harus lunas persis; tunai punya diterima dan kembalian yang cocok, QRIS tidak. @return list<string> */
+    private function paymentErrors(array $p): array
+    {
+        $errors = [];
+        $sum = 0;
+
+        if (count($p['payments']) === 0 && $p['total'] > 0) {
+            $errors[] = 'Penjualan belum dibayar.';
+        }
+
+        foreach ($p['payments'] as $i => $pay) {
+            $n = $i + 1;
+            $tendered = $pay['tendered'] ?? null;
+            $change = $pay['change'] ?? null;
+
+            if ($pay['method'] === 'qris') {
+                if ($tendered !== null || $change !== null) {
+                    $errors[] = "Pembayaran {$n}: QRIS tidak punya uang diterima atau kembalian.";
+                }
+            } elseif ($tendered === null || $change === null || $tendered < $pay['amount'] || $change !== $tendered - $pay['amount']) {
+                $errors[] = "Pembayaran {$n}: uang diterima dan kembalian tunai tidak cocok.";
+            }
+            $sum += $pay['amount'];
+        }
+
+        if ($sum !== $p['total']) {
+            $errors[] = 'Jumlah pembayaran tidak sama dengan total.';
         }
 
         return $errors;

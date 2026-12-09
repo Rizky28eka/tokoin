@@ -26,6 +26,8 @@ class Setting extends Model
         'expiry_warning_days' => 30,
         'whatsapp_number' => null,
         'receipt_width' => 58,
+        'qris_enabled' => false,
+        'qris_image_url' => null,
     ];
 
     protected function casts(): array

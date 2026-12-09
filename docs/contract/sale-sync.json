@@ -26,7 +26,18 @@
     "cartDiscount": 100,
     "rounding": -40,
     "total": 40600,
-    "payments": [],
+    "payments": [
+      {
+        "method": "qris",
+        "amount": 30000
+      },
+      {
+        "method": "cash",
+        "amount": 10600,
+        "tendered": 20000,
+        "change": 9400
+      }
+    ],
     "status": "completed"
   },
   "payload": {
@@ -52,6 +63,18 @@
         "subtotal": 42000,
         "discount": 1260,
         "total": 40740
+      }
+    ],
+    "payments": [
+      {
+        "method": "qris",
+        "amount": 30000
+      },
+      {
+        "method": "cash",
+        "amount": 10600,
+        "tendered": 20000,
+        "change": 9400
       }
     ]
   }

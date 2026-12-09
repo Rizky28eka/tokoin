@@ -14,7 +14,7 @@ const sale = (n: number): SaleRecord => ({
   deviceCode: 'A1',
   customerGroupId: null,
   lines: [{ itemId: 1, name: 'Mie', unitId: 1, qty: 2, baseQty: 2, unitPrice: 3500, listPrice: 3500, subtotal: 7000, discount: 0, total: 7000 }],
-  subtotal: 7000, lineDiscounts: 0, cartDiscount: 0, rounding: 0, total: 7000, payments: [], status: 'completed',
+  subtotal: 7000, lineDiscounts: 0, cartDiscount: 0, rounding: 0, total: 7000, payments: [{ method: 'cash', amount: 7000, tendered: 10000, change: 3000 }], status: 'completed',
 })
 
 async function queue(n: number, status: OutboxRow['status'] = 'queued') {

@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import type { CartItem } from './cart'
+import type { PaymentRecord } from './payments'
 
 /** Barang di perangkat: bentuk CartItem + data pencarian. */
 export interface LocalItem extends CartItem {
@@ -57,8 +58,8 @@ export interface SaleRecord {
   cartDiscount: number
   rounding: number
   total: number
-  /** pembayaran dicatat di Fase 2 (tugas 2.2); kosong berarti belum dicatat */
-  payments: { method: string; amount: number }[]
+  /** jumlah semua `amount` = total (kecuali total nol); lihat recordsAreConsistent */
+  payments: PaymentRecord[]
   status: 'completed'
 }
 

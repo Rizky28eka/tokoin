@@ -49,4 +49,17 @@ class SettingTest extends TestCase
             $this->withToken($token)->putJson('/api/settings', $bad)->assertStatus(422);
         }
     }
+
+    public function test_qris_is_off_by_default_and_owner_can_configure_it(): void
+    {
+        [, $token] = $this->signIn(Role::Owner);
+
+        $this->withToken($token)->getJson('/api/settings')->assertJsonPath('qris_enabled', false)->assertJsonPath('qris_image_url', null);
+
+        $this->withToken($token)->putJson('/api/settings', ['qris_enabled' => true, 'qris_image_url' => 'https://toko.example/qris.png'])
+            ->assertOk()->assertJsonPath('qris_enabled', true)->assertJsonPath('qris_image_url', 'https://toko.example/qris.png');
+
+        $this->withToken($token)->putJson('/api/settings', ['qris_enabled' => 'mungkin'])->assertStatus(422);
+        $this->withToken($token)->putJson('/api/settings', ['qris_image_url' => 'bukan-url'])->assertStatus(422);
+    }
 }

@@ -1,5 +1,6 @@
 import type { CartResult } from './cart'
 import { db, type OutboxRow, type SaleRecord } from './db'
+import { recordsAreConsistent, type PaymentRecord } from './payments'
 
 const DEVICE_CODE = /^[A-Z0-9]{1,8}$/
 
@@ -14,6 +15,8 @@ export interface FinalizeInput {
   /** id keranjang aktif; keranjang itu dihapus dalam transaksi yang sama */
   cartId: string
   result: CartResult
+  /** hasil settle(); harus lunas persis sebesar total */
+  payments: PaymentRecord[]
   lineNames: Record<number, string>
   customerGroupId: number | null
   deviceCode: string
@@ -31,6 +34,9 @@ export interface FinalizeInput {
 export async function finalizeSale(input: FinalizeInput): Promise<SaleRecord> {
   const now = input.now ?? new Date()
   if (input.result.lines.length === 0) throw new RangeError('Keranjang kosong')
+  if (!recordsAreConsistent(input.result.total, input.payments)) {
+    throw new RangeError('Pembayaran belum lunas atau tidak konsisten dengan total')
+  }
 
   return db.transaction('rw', db.sales, db.outbox, db.meta, db.carts, async () => {
     if (!(await db.carts.get(input.cartId))) throw new RangeError('Keranjang sudah diselesaikan')
@@ -64,7 +70,7 @@ export async function finalizeSale(input: FinalizeInput): Promise<SaleRecord> {
       cartDiscount: input.result.cartDiscount,
       rounding: input.result.rounding,
       total: input.result.total,
-      payments: [],
+      payments: input.payments,
       status: 'completed',
     }
     const row: OutboxRow = {

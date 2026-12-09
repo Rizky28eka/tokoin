@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import CartPanel from '../components/CartPanel.vue'
+import PaymentSheet from '../components/PaymentSheet.vue'
 import ScanModal from '../components/ScanModal.vue'
 import { db, type LocalItem } from '../lib/db'
 import { findByBarcode } from '../lib/item-lookup'
 import { formatRupiah } from '../lib/money'
+import { qrisAvailable, type PaymentRecord } from '../lib/payments'
 import { pendingCount, rejectedCount } from '../lib/sales'
 import { pushOutbox } from '../lib/sync-push'
 import { attachKeyboardScanner } from '../lib/scan-buffer'
@@ -32,6 +34,7 @@ const syncing = ref(false)
 const pending = ref(0)
 const rejected = ref(0)
 const saving = ref(false)
+const paying = ref(false)
 let toastTimer: number | undefined
 let detach: (() => void) | undefined
 
@@ -92,13 +95,15 @@ async function push() {
   }
 }
 
-async function checkout() {
+async function checkout(payments: PaymentRecord[]) {
   if (saving.value) return
   saving.value = true
   try {
-    const sale = await cart.checkout({ deviceCode: props.session.device.code, cashierId: props.session.user.id })
+    const sale = await cart.checkout({ deviceCode: props.session.device.code, cashierId: props.session.user.id, payments })
     if (sale) {
-      say(`Tersimpan ${sale.receiptNo} · ${formatRupiah(sale.total)}`)
+      const change = sale.payments.reduce((n, p) => n + (p.change ?? 0), 0)
+      say(`Tersimpan ${sale.receiptNo} · ${formatRupiah(sale.total)}${change ? ` · Kembalian ${formatRupiah(change)}` : ''}`)
+      paying.value = false
       showCart.value = false
       await refreshCounts()
       if (online.value) void push()
@@ -211,13 +216,22 @@ onBeforeUnmount(() => {
     </main>
 
     <aside class="side" :class="{ open: showCart }">
-      <CartPanel :units="units" :busy="saving" @checkout="checkout" />
+      <CartPanel :units="units" :busy="saving" @pay="paying = true" />
     </aside>
 
     <button class="cart-pill pill" @click="showCart = !showCart">
       {{ showCart ? 'Tutup keranjang' : `Keranjang · ${cartCount} · ${formatRupiah(cart.result.total)}` }}
     </button>
 
+    <PaymentSheet
+      v-if="paying"
+      :total="cart.result.total"
+      :qris="qrisAvailable(settings)"
+      :qris-image="settings.qris_image_url"
+      :busy="saving"
+      @confirm="checkout"
+      @close="paying = false"
+    />
     <ScanModal v-if="scanning" @code="onScan" @close="scanning = false" />
     <p v-if="toast" class="toast" role="status">{{ toast }}</p>
   </div>

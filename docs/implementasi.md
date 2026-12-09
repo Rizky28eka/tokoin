@@ -52,7 +52,7 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 - [x] 2.1 `POST /api/sync` idempoten untuk penjualan: duplikat diabaikan, hasil per operasi (acknowledged/duplicate/rejected),
   server memeriksa konsistensi angka dan identitas (kasir, perangkat), penjualan di atas batas diskon ditandai untuk
   ditinjau; klien mengirim antrean dan menandai hasilnya. (Penandaan konflik stok dipindah ke 3.6: stok belum ada di server.)
-- [ ] 2.2 Pembayaran tunai dan QRIS statis (adaptor, dapat dimatikan lewat pengaturan, dikonfirmasi manual oleh kasir),
+- [x] 2.2 Pembayaran tunai dan QRIS statis (adaptor, dapat dimatikan lewat pengaturan, dikonfirmasi manual oleh kasir),
   pembayaran terpisah, uang kembalian; penjualan tidak bisa disimpan sebelum lunas. (Pembayaran kasbon dan kelebihan bayar
   menjadi saldo pelanggan dipindah ke 4.2/4.3: butuh pelanggan dan buku besar yang baru ada di Fase 4.)
 - [ ] 2.3 Struk: tampilan, PDF, pesan WhatsApp; cetak ulang bertanda salinan; adaptor printer ESC/POS.
@@ -153,6 +153,19 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   BELUM DIUJI: unggahan serentak sungguhan dari dua proses ke MySQL (hanya jalur `UniqueConstraintViolationException`
   yang dibuat lewat urutan biasa di SQLite), beban/latensi, jam perangkat yang salah (waktu `created_at` dipercaya
   apa adanya), pembersihan baris `acknowledged` di antrean lokal, dan tampilan lencana "ditolak" di perangkat nyata.
+- 2.2: `cd backend && php artisan test` -> 99 lulus; `cd frontend && npm test && npm run build` -> 147 lulus, build hijau.
+  Pustaka `settle`: tunai pas/lebih (kembalian)/kurang, QRIS pas dan tidak boleh melebihi sisa, terpisah QRIS+tunai (kembalian
+  hanya dari tunai), pembayaran setelah lunas ditolak, nol/negatif/pecahan ditolak, total nol sah tanpa pembayaran, tombol
+  tunai cepat. Penjualan tidak bisa disimpan di perangkat (`finalizeSale`) bila tidak lunas persis atau catatan tidak konsisten:
+  basis data tidak tersentuh dan nomor struk tidak terpakai. Server menolak penjualan belum dibayar, kurang, lebih, kembalian
+  atau uang diterima yang tidak cocok, QRIS berkembalian, metode asing (kasbon), jumlah nol/pecahan; menyimpan `sale_payments`
+  (tunai di laci = jumlah `amount` tunai, siap dipakai tutup shift 2.4). Layar: lembar bayar dengan uang pas, kembalian
+  langsung, QRIS dikonfirmasi manual ("Pembayaran sudah masuk"), kekurangan ditampilkan, QRIS tersembunyi bila dimatikan di
+  pengaturan atau gambar belum ada. Kontrak klien-server (fixture bersama) kini berisi pembayaran terpisah QRIS + tunai
+  berkembalian dan lulus di kedua sisi.
+  BELUM ADA/DIUJI: pembayaran kasbon dan saldo kelebihan bayar (dipindah ke 4.3); rekonsiliasi QRIS otomatis (sengaja manual,
+  tanpa nomor referensi); struk (2.3); tampilan lembar bayar di perangkat nyata (utang 1.5 tetap); server tidak memeriksa
+  apakah QRIS sedang dimatikan saat penjualan offline lama tiba (sengaja: penjualan yang sudah terjadi tidak ditolak).
 
 ## Pertanyaan terbuka
 

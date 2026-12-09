@@ -30,6 +30,7 @@ export function toServerPayload(s: SaleRecord) {
     rounding: s.rounding,
     total: s.total,
     lines: s.lines,
+    payments: s.payments,
   }
 }
 

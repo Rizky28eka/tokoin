@@ -3,7 +3,7 @@ import { formatRupiah } from '../lib/money'
 import { useCartsStore } from '../stores/carts'
 
 defineProps<{ units: Record<number, string>; busy?: boolean }>()
-const emit = defineEmits<{ checkout: [] }>()
+const emit = defineEmits<{ pay: [] }>()
 const cart = useCartsStore()
 
 function unitsOf(i: number) {
@@ -56,7 +56,7 @@ function onQty(i: number, e: Event) {
       </dl>
       <div class="actions">
         <button class="pill ghost" :disabled="!cart.active.lines.length" @click="cart.hold()">Tahan</button>
-        <button class="pill" :disabled="!cart.active.lines.length || busy" @click="emit('checkout')">Selesaikan</button>
+        <button class="pill" :disabled="!cart.active.lines.length || busy" @click="emit('pay')">Bayar</button>
       </div>
     </footer>
   </section>

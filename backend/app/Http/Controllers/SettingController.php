@@ -29,6 +29,8 @@ class SettingController extends Controller
             'expiry_warning_days' => ['sometimes', 'integer', 'between:1,365'],
             'whatsapp_number' => ['sometimes', 'nullable', 'string', 'regex:/^62\d{8,13}$/'],
             'receipt_width' => ['sometimes', Rule::in([58, 80])],
+            'qris_enabled' => ['sometimes', 'boolean'],
+            'qris_image_url' => ['sometimes', 'nullable', 'url', 'max:255'],
         ]);
 
         foreach ($data as $key => $value) {

@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { calculateCart, type CartResult, type Discount } from '../lib/cart'
 import { db, type LocalItem, type SaleRecord, type StoredCart } from '../lib/db'
+import type { PaymentRecord } from '../lib/payments'
 import { finalizeSale } from '../lib/sales'
 
 export interface CartLineDoc {
@@ -147,7 +148,7 @@ export const useCartsStore = defineStore('carts', () => {
    * Selesaikan penjualan: simpan, beri nomor struk, antre sinkron, lalu mulai keranjang baru.
    * Ketukan ganda saat proses berjalan diabaikan; hasilnya satu penjualan.
    */
-  async function checkout(ctx: { deviceCode: string; cashierId: number; now?: Date }): Promise<SaleRecord | null> {
+  async function checkout(ctx: { deviceCode: string; cashierId: number; payments: PaymentRecord[]; now?: Date }): Promise<SaleRecord | null> {
     if (checkingOut) return null
     checkingOut = true
     try {
@@ -157,6 +158,7 @@ export const useCartsStore = defineStore('carts', () => {
       const sale = await finalizeSale({
         cartId: old.id,
         result: result.value,
+        payments: ctx.payments,
         lineNames: Object.fromEntries(old.lines.map((l) => [l.item.id, l.item.name])),
         customerGroupId: old.customerGroupId,
         deviceCode: ctx.deviceCode,

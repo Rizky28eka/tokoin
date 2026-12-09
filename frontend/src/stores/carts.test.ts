@@ -170,7 +170,7 @@ describe('bertahan setelah aplikasi ditutup', () => {
   it('checkout() membuang keranjang aktif dari perangkat dan menyimpan penjualan', async () => {
     const s = await fresh()
     await s.addItem(mie)
-    const sale = await s.checkout({ deviceCode: 'K1', cashierId: 7 })
+    const sale = await s.checkout({ deviceCode: 'K1', cashierId: 7, payments: [{ method: 'cash', amount: 3500, tendered: 5000, change: 1500 }] })
     expect(sale?.total).toBe(3500)
     expect(s.active.lines).toHaveLength(0)
     expect(await db.carts.count()).toBe(0)

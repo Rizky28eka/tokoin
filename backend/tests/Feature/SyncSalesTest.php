@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\Role;
 use App\Models\Item;
 use App\Models\Sale;
+use App\Models\SalePayment;
 use App\Models\Setting;
 use App\Models\Unit;
 use App\Models\User;
@@ -33,7 +34,7 @@ class SyncSalesTest extends TestCase
     /** Penjualan yang sah dari perangkat K-code; $override menimpa field tingkat atas. */
     private function sale(int $cashierId, string $receipt = 'TKN-A1-20261209-0001', array $override = []): array
     {
-        return array_merge([
+        $sale = array_merge([
             'receipt_no' => $receipt,
             'created_at' => '2026-12-09T03:00:00.000Z',
             'cashier_id' => $cashierId,
@@ -46,6 +47,11 @@ class SyncSalesTest extends TestCase
                 'subtotal' => 7000, 'discount' => 0, 'total' => 7000,
             ]],
         ], $override);
+
+        // Bawaan: dibayar tunai pas sebesar total, kecuali tes menentukan pembayarannya sendiri.
+        $sale['payments'] ??= [['method' => 'cash', 'amount' => $sale['total'], 'tendered' => $sale['total'], 'change' => 0]];
+
+        return $sale;
     }
 
     private function push(string $token, array ...$ops): TestResponse
@@ -279,5 +285,70 @@ class SyncSalesTest extends TestCase
         $this->push($token, ['fixture-sale-1', $payload])->assertJsonPath('results.0.status', 'acknowledged');
         $this->push($token, ['fixture-sale-1', $payload])->assertJsonPath('results.0.status', 'duplicate');
         $this->assertSame($fx['payload']['total'], Sale::firstOrFail()->total);
+    }
+
+    private function pay(string $token, int $uid, array $payments, int $n = 1, array $extra = []): string
+    {
+        $payload = $this->sale($uid, sprintf('TKN-A1-20261209-%04d', $n), ['payments' => $payments] + $extra);
+
+        return $this->push($token, ["op-$n", $payload])->json('results.0.status');
+    }
+
+    public function test_payment_variants_are_stored_and_cash_in_drawer_is_the_applied_amount(): void
+    {
+        [$user, $token] = $this->signIn(Role::Cashier);
+
+        $this->assertSame('acknowledged', $this->pay($token, $user->id, [
+            ['method' => 'qris', 'amount' => 2000],
+            ['method' => 'cash', 'amount' => 5000, 'tendered' => 10000, 'change' => 5000],
+        ], 1));
+        $this->assertSame('acknowledged', $this->pay($token, $user->id, [['method' => 'qris', 'amount' => 7000]], 2));
+
+        $this->assertSame(2, SalePayment::where('method', 'qris')->count());
+        $cash = SalePayment::where('method', 'cash')->first();
+        $this->assertSame([5000, 10000, 5000], [$cash->amount, $cash->tendered, $cash->change]);
+        $this->assertSame(5000, (int) SalePayment::where('method', 'cash')->sum('amount'));
+    }
+
+    public function test_underpaid_overpaid_or_unpaid_sale_is_rejected(): void
+    {
+        [$user, $token] = $this->signIn(Role::Cashier);
+
+        $this->assertSame('rejected', $this->pay($token, $user->id, [], 1)); // belum dibayar
+        $this->assertSame('rejected', $this->pay($token, $user->id, [['method' => 'qris', 'amount' => 6000]], 2)); // kurang
+        $this->assertSame('rejected', $this->pay($token, $user->id, [['method' => 'qris', 'amount' => 8000]], 3)); // lebih
+        $this->assertSame(0, Sale::count());
+    }
+
+    public function test_inconsistent_cash_and_qris_records_are_rejected(): void
+    {
+        [$user, $token] = $this->signIn(Role::Cashier);
+
+        $bad = [
+            'kembalian salah' => [['method' => 'cash', 'amount' => 7000, 'tendered' => 10000, 'change' => 2000]],
+            'diterima kurang dari dihitung' => [['method' => 'cash', 'amount' => 7000, 'tendered' => 5000, 'change' => 0]],
+            'tunai tanpa diterima' => [['method' => 'cash', 'amount' => 7000]],
+            'QRIS dengan kembalian' => [['method' => 'qris', 'amount' => 7000, 'tendered' => 8000, 'change' => 1000]],
+            'metode asing (kasbon belum ada)' => [['method' => 'kasbon', 'amount' => 7000]],
+            'jumlah nol' => [['method' => 'qris', 'amount' => 0], ['method' => 'cash', 'amount' => 7000, 'tendered' => 7000, 'change' => 0]],
+            'pecahan' => [['method' => 'qris', 'amount' => 7000.5]],
+        ];
+        $i = 0;
+        foreach ($bad as $label => $payments) {
+            $this->assertSame('rejected', $this->pay($token, $user->id, $payments, ++$i), $label);
+        }
+        $this->assertSame(0, Sale::count());
+        $this->assertDatabaseCount('sale_payments', 0);
+    }
+
+    public function test_free_sale_needs_no_payment(): void
+    {
+        [$user, $token] = $this->signIn(Role::Cashier);
+        $line = $this->sale($user->id)['lines'][0];
+        $line = array_merge($line, ['discount' => 7000, 'total' => 0]);
+
+        $this->assertSame('acknowledged', $this->pay($token, $user->id, [], 1, [
+            'lines' => [$line], 'line_discounts' => 7000, 'total' => 0,
+        ]));
     }
 }
