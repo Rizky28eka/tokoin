@@ -41,7 +41,7 @@ const settle = async () => {
 }
 
 async function open() {
-  for (const t of [db.items, db.meta, db.carts]) await t.clear()
+  for (const t of [db.items, db.meta, db.carts, db.sales, db.outbox]) await t.clear()
   vi.stubGlobal('fetch', fakeServer())
   setSession({ token: 't', deviceKey: 'k' })
   setActivePinia(createPinia())
@@ -136,13 +136,25 @@ describe('CashierView', () => {
     expect(w.findAll('.product strong').map((e) => e.text())).toEqual(['Minyak Goreng Bimoli 2 L'])
   })
 
-  it('tombol Bayar belum aktif (dikerjakan di tugas berikutnya)', async () => {
+  it('Selesaikan: nonaktif saat keranjang kosong; saat dipakai menyimpan penjualan bernomor struk dan menandai belum terkirim', async () => {
     const w = await open()
-    expect(w.findAll('button').find((b) => b.text() === 'Bayar')!.attributes('disabled')).toBeDefined()
+    const finish = () => w.findAll('button').find((b) => b.text() === 'Selesaikan')!
+    expect(finish().attributes('disabled')).toBeDefined()
+
+    await w.findAll('.product')[0].trigger('click')
+    await settle()
+    await finish().trigger('click')
+    await settle()
+
+    expect(w.find('.toast').text()).toMatch(/Tersimpan TKN-K1-\d{8}-0001 · Rp 3\.500/)
+    expect(w.find('.pending').text()).toContain('1 penjualan belum terkirim')
+    expect(cartText(w)).toContain('Pindai barcode atau pilih barang')
+    expect(await db.sales.count()).toBe(1)
+    expect(await db.outbox.count()).toBe(1)
   })
 
   it('401 saat sinkron (perangkat dicabut) memicu keluar', async () => {
-    for (const t of [db.items, db.meta, db.carts]) await t.clear()
+    for (const t of [db.items, db.meta, db.carts, db.sales, db.outbox]) await t.clear()
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })))
     setSession({ token: 't', deviceKey: 'k' })
     setActivePinia(createPinia())

@@ -30,10 +30,55 @@ export interface StoredCart {
   updatedAt: number
 }
 
+export interface SaleLineRecord {
+  itemId: number
+  name: string
+  unitId: number
+  qty: number
+  baseQty: number
+  unitPrice: number
+  listPrice: number
+  subtotal: number
+  discount: number
+  total: number
+}
+
+/** Penjualan tersimpan di perangkat. `id` adalah kunci idempotensi saat dikirim ke server. */
+export interface SaleRecord {
+  id: string
+  receiptNo: string
+  createdAt: string
+  cashierId: number
+  deviceCode: string
+  customerGroupId: number | null
+  lines: SaleLineRecord[]
+  subtotal: number
+  lineDiscounts: number
+  cartDiscount: number
+  rounding: number
+  total: number
+  /** pembayaran dicatat di Fase 2 (tugas 2.2); kosong berarti belum dicatat */
+  payments: { method: string; amount: number }[]
+  status: 'completed'
+}
+
+/** Antrean sinkron: queued → sent → acknowledged (alur Sync di README). */
+export interface OutboxRow {
+  id: string
+  type: 'sale'
+  status: 'queued' | 'sent' | 'acknowledged'
+  attempts: number
+  lastError: string | null
+  createdAt: string
+  payload: SaleRecord
+}
+
 export class TokoinDB extends Dexie {
   items!: EntityTable<LocalItem, 'id'>
   meta!: EntityTable<MetaRow, 'key'>
   carts!: EntityTable<StoredCart, 'id'>
+  sales!: EntityTable<SaleRecord, 'id'>
+  outbox!: EntityTable<OutboxRow, 'id'>
 
   constructor(name = 'tokoin') {
     super(name)
@@ -45,6 +90,14 @@ export class TokoinDB extends Dexie {
       items: 'id, code, *barcodeIndex, nameLower, isFavorite, isActive',
       meta: 'key',
       carts: 'id, status, updatedAt',
+    })
+    // &receiptNo: nomor struk unik dijaga oleh basis data lokal, bukan hanya oleh kode.
+    this.version(3).stores({
+      items: 'id, code, *barcodeIndex, nameLower, isFavorite, isActive',
+      meta: 'key',
+      carts: 'id, status, updatedAt',
+      sales: 'id, &receiptNo, createdAt',
+      outbox: 'id, status, createdAt',
     })
   }
 }

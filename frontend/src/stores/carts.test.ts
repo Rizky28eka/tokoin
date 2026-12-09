@@ -167,11 +167,13 @@ describe('bertahan setelah aplikasi ditutup', () => {
     expect(reopened.active.lines).toHaveLength(0)
   })
 
-  it('complete() membuang keranjang aktif dari perangkat', async () => {
+  it('checkout() membuang keranjang aktif dari perangkat dan menyimpan penjualan', async () => {
     const s = await fresh()
     await s.addItem(mie)
-    await s.complete()
+    const sale = await s.checkout({ deviceCode: 'K1', cashierId: 7 })
+    expect(sale?.total).toBe(3500)
     expect(s.active.lines).toHaveLength(0)
     expect(await db.carts.count()).toBe(0)
+    expect(await db.sales.count()).toBe(1)
   })
 })

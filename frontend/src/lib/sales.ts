@@ -1,0 +1,90 @@
+import type { CartResult } from './cart'
+import { db, type OutboxRow, type SaleRecord } from './db'
+
+const DEVICE_CODE = /^[A-Z0-9]{1,8}$/
+
+/** TKN-{perangkat}-{YYYYMMDD}-{urut 4 digit}, mis. TKN-A3-20261209-0007. Tanggal memakai jam perangkat. */
+export function formatReceiptNo(deviceCode: string, date: Date, seq: number): string {
+  if (!DEVICE_CODE.test(deviceCode)) throw new RangeError(`Kode perangkat tidak valid: ${deviceCode}`)
+  const ymd = `${date.getFullYear()}${String(date.getMonth() + 1).padStart(2, '0')}${String(date.getDate()).padStart(2, '0')}`
+  return `TKN-${deviceCode}-${ymd}-${String(seq).padStart(4, '0')}`
+}
+
+export interface FinalizeInput {
+  /** id keranjang aktif; keranjang itu dihapus dalam transaksi yang sama */
+  cartId: string
+  result: CartResult
+  lineNames: Record<number, string>
+  customerGroupId: number | null
+  deviceCode: string
+  cashierId: number
+  now?: Date
+  /** hanya untuk tes: paksa id penjualan */
+  id?: string
+}
+
+/**
+ * Simpan penjualan, ambil nomor struk berikutnya, antre untuk sinkron, dan hapus keranjang
+ * dalam SATU transaksi. Bila salah satu gagal, semuanya batal: nomor tidak terpakai, keranjang utuh.
+ * Bila keranjang sudah tidak ada (ketukan ganda), tidak ada penjualan kedua.
+ */
+export async function finalizeSale(input: FinalizeInput): Promise<SaleRecord> {
+  const now = input.now ?? new Date()
+  if (input.result.lines.length === 0) throw new RangeError('Keranjang kosong')
+
+  return db.transaction('rw', db.sales, db.outbox, db.meta, db.carts, async () => {
+    if (!(await db.carts.get(input.cartId))) throw new RangeError('Keranjang sudah diselesaikan')
+
+    const ymd = formatReceiptNo(input.deviceCode, now, 0).split('-')[2]
+    const counterKey = `seq:${input.deviceCode}:${ymd}`
+    const seq = Number((await db.meta.get(counterKey))?.value ?? 0) + 1
+    await db.meta.put({ key: counterKey, value: String(seq) })
+
+    const sale: SaleRecord = {
+      id: input.id ?? crypto.randomUUID(),
+      receiptNo: formatReceiptNo(input.deviceCode, now, seq),
+      createdAt: now.toISOString(),
+      cashierId: input.cashierId,
+      deviceCode: input.deviceCode,
+      customerGroupId: input.customerGroupId,
+      lines: input.result.lines.map((l) => ({
+        itemId: l.itemId,
+        name: input.lineNames[l.itemId] ?? '',
+        unitId: l.unitId,
+        qty: l.qty,
+        baseQty: l.baseQty,
+        unitPrice: l.unitPrice,
+        listPrice: l.listPrice,
+        subtotal: l.subtotal,
+        discount: l.discount,
+        total: l.total,
+      })),
+      subtotal: input.result.subtotal,
+      lineDiscounts: input.result.lineDiscounts,
+      cartDiscount: input.result.cartDiscount,
+      rounding: input.result.rounding,
+      total: input.result.total,
+      payments: [],
+      status: 'completed',
+    }
+    const row: OutboxRow = {
+      id: sale.id,
+      type: 'sale',
+      status: 'queued',
+      attempts: 0,
+      lastError: null,
+      createdAt: sale.createdAt,
+      payload: sale,
+    }
+
+    await db.sales.add(sale)
+    await db.outbox.add(row)
+    await db.carts.delete(input.cartId)
+    return sale
+  })
+}
+
+/** Jumlah penjualan yang belum dikonfirmasi server. */
+export function pendingCount(): Promise<number> {
+  return db.outbox.where('status').anyOf('queued', 'sent').count()
+}

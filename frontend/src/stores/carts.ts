@@ -1,7 +1,8 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { calculateCart, type CartResult, type Discount } from '../lib/cart'
-import { db, type LocalItem, type StoredCart } from '../lib/db'
+import { db, type LocalItem, type SaleRecord, type StoredCart } from '../lib/db'
+import { finalizeSale } from '../lib/sales'
 
 export interface CartLineDoc {
   item: LocalItem
@@ -140,14 +141,36 @@ export const useCartsStore = defineStore('carts', () => {
     await persist(cart)
   }
 
-  /** Dipanggil setelah penjualan tersimpan (tugas 1.6): buang keranjang aktif dan mulai baru. */
-  async function complete(): Promise<void> {
-    const old = active.value
-    await db.carts.delete(old.id)
-    const next = blank()
-    carts.value = carts.value.filter((c) => c.id !== old.id).concat(next)
-    activeId.value = next.id
+  let checkingOut = false
+
+  /**
+   * Selesaikan penjualan: simpan, beri nomor struk, antre sinkron, lalu mulai keranjang baru.
+   * Ketukan ganda saat proses berjalan diabaikan; hasilnya satu penjualan.
+   */
+  async function checkout(ctx: { deviceCode: string; cashierId: number; now?: Date }): Promise<SaleRecord | null> {
+    if (checkingOut) return null
+    checkingOut = true
+    try {
+      const old = active.value
+      if (old.lines.length === 0) return null
+      await persist(old) // pastikan baris keranjang terbaru ada di basis data lokal
+      const sale = await finalizeSale({
+        cartId: old.id,
+        result: result.value,
+        lineNames: Object.fromEntries(old.lines.map((l) => [l.item.id, l.item.name])),
+        customerGroupId: old.customerGroupId,
+        deviceCode: ctx.deviceCode,
+        cashierId: ctx.cashierId,
+        now: ctx.now,
+      })
+      const next = blank()
+      carts.value = carts.value.filter((c) => c.id !== old.id).concat(next)
+      activeId.value = next.id
+      return sale
+    } finally {
+      checkingOut = false
+    }
   }
 
-  return { carts, active, held, result, rounding, init, addItem, setQty, setUnit, removeLine, hold, resume, discard, complete }
+  return { carts, active, held, result, rounding, init, addItem, setQty, setUnit, removeLine, hold, resume, discard, checkout }
 })

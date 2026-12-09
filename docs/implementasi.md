@@ -43,7 +43,7 @@ Cara membaca: ambil tugas pertama yang belum dicentang dan prasyaratnya selesai.
 - [x] 1.4 Penyimpanan lokal Dexie: barang, barcode, harga; sinkron unduh barang dari server.
 - [ ] 1.5 Antarmuka kasir: pindai barcode (BarcodeDetector + fallback ZXing), cari nama/kode/favorit toleran salah ketik,
   keranjang, tahan/lanjutkan banyak keranjang.
-- [ ] 1.6 Penjualan tersimpan lokal dengan nomor struk unik per perangkat dan antrean sinkron.
+- [x] 1.6 Penjualan tersimpan lokal dengan nomor struk unik per perangkat dan antrean sinkron.
 
 Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung keranjang mencakup semua aturan di atas.
 
@@ -125,6 +125,15 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   BELUM DIVERIFIKASI: pemindaian kamera sungguhan (BarcodeDetector dan fallback ZXing), tampilan visual dan responsif di
   peramban/ponsel (ekstensi peramban tidak terhubung saat dikerjakan), cetakan layar di bawah 360 px, aksesibilitas
   keyboard. Centang setelah kamera dan tampilan dicoba di perangkat Android sungguhan.
+- 1.6: `cd frontend && npm test && npm run build` -> 103 tes lulus (3 kali berturut-turut, stabil), build hijau; backend tetap 75 lulus.
+  `finalizeSale` menyimpan penjualan + nomor struk + antrean sinkron + penghapusan keranjang dalam satu transaksi Dexie.
+  Teruji: format `TKN-A3-20261209-0007`, urut per perangkat per hari, 20 penjualan serentak tanpa nomor kembar atau lubang,
+  gagal di tengah transaksi (nomor tidak terpakai, keranjang utuh), ketukan ganda menghasilkan satu penjualan, penjualan
+  menyimpan salinan harga, baseQty mengikuti konversi, bertahan setelah aplikasi dibuka ulang, lencana "belum terkirim".
+  Nomor struk unik juga dijaga indeks `&receiptNo` di basis data lokal. BELUM ADA: pengiriman ke server (`POST /api/sync`,
+  tugas 2.1) sehingga antrean hanya bertambah; pembayaran (2.2) sehingga `payments` masih kosong dan tombol bertuliskan
+  "Selesaikan", bukan "Bayar"; tidak diuji dua tab/perangkat sungguhan (hanya serentak dalam satu basis data).
+  Utang dari 1.5 tetap: kamera dan tampilan visual di perangkat sungguhan.
 
 ## Pertanyaan terbuka
 

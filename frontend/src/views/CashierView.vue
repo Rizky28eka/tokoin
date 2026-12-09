@@ -5,6 +5,7 @@ import ScanModal from '../components/ScanModal.vue'
 import { db, type LocalItem } from '../lib/db'
 import { findByBarcode } from '../lib/item-lookup'
 import { formatRupiah } from '../lib/money'
+import { pendingCount } from '../lib/sales'
 import { attachKeyboardScanner } from '../lib/scan-buffer'
 import { rankItems } from '../lib/search'
 import type { StoredSession } from '../lib/session'
@@ -12,7 +13,7 @@ import { loadLookups, DEFAULT_SETTINGS, type Settings } from '../lib/sync-lookup
 import { pullItems } from '../lib/sync-items'
 import { useCartsStore } from '../stores/carts'
 
-defineProps<{ session: StoredSession }>()
+const props = defineProps<{ session: StoredSession }>()
 const emit = defineEmits<{ logout: [] }>()
 
 const cart = useCartsStore()
@@ -27,6 +28,8 @@ const showCart = ref(false)
 const toast = ref('')
 const online = ref(navigator.onLine)
 const syncing = ref(false)
+const pending = ref(0)
+const saving = ref(false)
 let toastTimer: number | undefined
 let detach: (() => void) | undefined
 
@@ -67,6 +70,24 @@ async function onEnter() {
 
 async function reload() {
   items.value = await db.items.toArray()
+  pending.value = await pendingCount()
+}
+
+async function checkout() {
+  if (saving.value) return
+  saving.value = true
+  try {
+    const sale = await cart.checkout({ deviceCode: props.session.device.code, cashierId: props.session.user.id })
+    if (sale) {
+      say(`Tersimpan ${sale.receiptNo} · ${formatRupiah(sale.total)}`)
+      showCart.value = false
+      pending.value = await pendingCount()
+    }
+  } catch {
+    say('Penjualan gagal disimpan. Keranjang masih utuh, coba lagi.')
+  } finally {
+    saving.value = false
+  }
 }
 
 async function sync() {
@@ -123,6 +144,7 @@ onBeforeUnmount(() => {
             {{ session.user.name }} ·
             <span :class="online ? 'on' : 'off'">{{ online ? 'Online' : 'Offline' }}</span>
             <button class="link" :disabled="syncing || !online" @click="sync">{{ syncing ? 'Menyinkron…' : 'Sinkron' }}</button>
+            <span v-if="pending" class="pending" role="status">{{ pending }} penjualan belum terkirim</span>
           </p>
         </div>
         <div class="bar-actions">
@@ -167,7 +189,7 @@ onBeforeUnmount(() => {
     </main>
 
     <aside class="side" :class="{ open: showCart }">
-      <CartPanel :units="units" />
+      <CartPanel :units="units" :busy="saving" @checkout="checkout" />
     </aside>
 
     <button class="cart-pill pill" @click="showCart = !showCart">
@@ -188,6 +210,7 @@ h1 { margin: 0; font-size: 26px; letter-spacing: -0.4px; }
 .on { color: var(--ok); font-weight: 600; }
 .off { color: var(--warn); font-weight: 600; }
 .link { color: var(--muted); text-decoration: underline; margin-left: 8px; min-height: 32px; }
+.pending { margin-left: 8px; background: #fff4e5; color: var(--warn); border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
 .bar-actions { display: flex; gap: 8px; align-items: center; }
 .held { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; overflow-x: auto; }
 .search { display: flex; gap: 8px; }
