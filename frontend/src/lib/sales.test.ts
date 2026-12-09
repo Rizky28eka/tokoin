@@ -25,7 +25,7 @@ async function reset() {
 async function seedCart(id: string, qty = 2) {
   await db.carts.put({ id, status: 'active', label: '', customerGroupId: null, lines: [{ itemId: 1, unitId: 1, qty }], updatedAt: 0 })
   const result = calculateCart({ lines: [{ item: mie, unitId: 1, qty }] })
-  return { cartId: id, result, payments: exact(result.total), lineNames: { 1: 'Mie Goreng' }, customerGroupId: null, deviceCode: 'A3', cashierId: 5, now: DAY }
+  return { cartId: id, result, payments: exact(result.total), lineNames: { 1: 'Mie Goreng' }, customerGroupId: null, deviceCode: 'A3', cashierId: 5, cashierName: 'Sari', now: DAY }
 }
 
 beforeEach(reset)
@@ -140,7 +140,7 @@ describe('finalizeSale', () => {
   it('baseQty mengikuti konversi satuan untuk pengurangan stok kelak', async () => {
     await db.carts.put({ id: 'k', status: 'active', label: '', customerGroupId: null, lines: [{ itemId: 1, unitId: 3, qty: 2 }], updatedAt: 0 })
     const result = calculateCart({ lines: [{ item: mie, unitId: 3, qty: 2 }] })
-    const sale = await finalizeSale({ cartId: 'k', result, payments: exact(result.total), lineNames: { 1: 'Mie Goreng' }, customerGroupId: null, deviceCode: 'A3', cashierId: 5, now: DAY })
+    const sale = await finalizeSale({ cartId: 'k', result, payments: exact(result.total), lineNames: { 1: 'Mie Goreng' }, customerGroupId: null, deviceCode: 'A3', cashierId: 5, cashierName: 'Sari', now: DAY })
     expect(sale.lines[0].baseQty).toBe(80)
     expect(sale.total).toBe(260000)
   })
@@ -158,8 +158,8 @@ describe('checkout lewat store', () => {
   it('ketukan ganda serentak menghasilkan tepat satu penjualan', async () => {
     const s = await store()
     const [a, b] = await Promise.all([
-      s.checkout({ deviceCode: 'A3', cashierId: 5, payments: exact(s.result.total), now: DAY }),
-      s.checkout({ deviceCode: 'A3', cashierId: 5, payments: exact(s.result.total), now: DAY }),
+      s.checkout({ deviceCode: 'A3', cashierId: 5, cashierName: 'Sari', payments: exact(s.result.total), now: DAY }),
+      s.checkout({ deviceCode: 'A3', cashierId: 5, cashierName: 'Sari', payments: exact(s.result.total), now: DAY }),
     ])
     expect([a, b].filter(Boolean)).toHaveLength(1)
     expect(await db.sales.count()).toBe(1)
@@ -168,7 +168,7 @@ describe('checkout lewat store', () => {
   it('keranjang kosong: tidak ada penjualan', async () => {
     const s = await store()
     await s.discard()
-    expect(await s.checkout({ deviceCode: 'A3', cashierId: 5, payments: [] })).toBeNull()
+    expect(await s.checkout({ deviceCode: 'A3', cashierId: 5, cashierName: 'Sari', payments: [] })).toBeNull()
     expect(await db.sales.count()).toBe(0)
   })
 
@@ -176,18 +176,18 @@ describe('checkout lewat store', () => {
     const s = await store()
     await s.hold()
     await s.addItem(mie)
-    const sale = await s.checkout({ deviceCode: 'A3', cashierId: 5, payments: exact(s.result.total), now: DAY })
+    const sale = await s.checkout({ deviceCode: 'A3', cashierId: 5, cashierName: 'Sari', payments: exact(s.result.total), now: DAY })
     expect(sale?.receiptNo).toBe('TKN-A3-20261209-0001')
     expect(s.active.lines).toHaveLength(0)
     expect(s.held).toHaveLength(1)
     await s.addItem(mie)
-    const second = await s.checkout({ deviceCode: 'A3', cashierId: 5, payments: exact(s.result.total), now: DAY })
+    const second = await s.checkout({ deviceCode: 'A3', cashierId: 5, cashierName: 'Sari', payments: exact(s.result.total), now: DAY })
     expect(second?.receiptNo).toBe('TKN-A3-20261209-0002')
   })
 
   it('penjualan bertahan setelah aplikasi ditutup dan dibuka lagi (data ada di basis data lokal)', async () => {
     const s = await store()
-    const sale = await s.checkout({ deviceCode: 'A3', cashierId: 5, payments: exact(s.result.total), now: DAY })
+    const sale = await s.checkout({ deviceCode: 'A3', cashierId: 5, cashierName: 'Sari', payments: exact(s.result.total), now: DAY })
     setActivePinia(createPinia())
     const reopened = useCartsStore()
     await reopened.init()

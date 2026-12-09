@@ -26,6 +26,9 @@ class Setting extends Model
         'expiry_warning_days' => 30,
         'whatsapp_number' => null,
         'receipt_width' => 58,
+        'receipt_header' => '',
+        'receipt_footer' => 'Terima kasih',
+        'printer_enabled' => false,
         'qris_enabled' => false,
         'qris_image_url' => null,
     ];

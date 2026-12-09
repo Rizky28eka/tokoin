@@ -10,7 +10,7 @@ const sale = (n: number): SaleRecord => ({
   id: `sale-${n}`,
   receiptNo: `TKN-A1-20261209-${String(n).padStart(4, '0')}`,
   createdAt: '2026-12-09T03:00:00.000Z',
-  cashierId: 5,
+  cashierId: 5, cashierName: 'Sari',
   deviceCode: 'A1',
   customerGroupId: null,
   lines: [{ itemId: 1, name: 'Mie', unitId: 1, qty: 2, baseQty: 2, unitPrice: 3500, listPrice: 3500, subtotal: 7000, discount: 0, total: 7000 }],

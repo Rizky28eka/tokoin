@@ -21,6 +21,7 @@ export interface FinalizeInput {
   customerGroupId: number | null
   deviceCode: string
   cashierId: number
+  cashierName: string
   now?: Date
   /** hanya untuk tes: paksa id penjualan */
   id?: string
@@ -51,6 +52,7 @@ export async function finalizeSale(input: FinalizeInput): Promise<SaleRecord> {
       receiptNo: formatReceiptNo(input.deviceCode, now, seq),
       createdAt: now.toISOString(),
       cashierId: input.cashierId,
+      cashierName: input.cashierName,
       deviceCode: input.deviceCode,
       customerGroupId: input.customerGroupId,
       lines: input.result.lines.map((l) => ({

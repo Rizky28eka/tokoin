@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import CartPanel from '../components/CartPanel.vue'
+import HistorySheet from '../components/HistorySheet.vue'
 import PaymentSheet from '../components/PaymentSheet.vue'
+import ReceiptSheet from '../components/ReceiptSheet.vue'
 import ScanModal from '../components/ScanModal.vue'
-import { db, type LocalItem } from '../lib/db'
+import { db, type LocalItem, type SaleRecord } from '../lib/db'
 import { findByBarcode } from '../lib/item-lookup'
 import { formatRupiah } from '../lib/money'
 import { qrisAvailable, type PaymentRecord } from '../lib/payments'
@@ -35,6 +37,8 @@ const pending = ref(0)
 const rejected = ref(0)
 const saving = ref(false)
 const paying = ref(false)
+const receipt = ref<SaleRecord | null>(null)
+const showHistory = ref(false)
 let toastTimer: number | undefined
 let detach: (() => void) | undefined
 
@@ -99,12 +103,13 @@ async function checkout(payments: PaymentRecord[]) {
   if (saving.value) return
   saving.value = true
   try {
-    const sale = await cart.checkout({ deviceCode: props.session.device.code, cashierId: props.session.user.id, payments })
+    const sale = await cart.checkout({ deviceCode: props.session.device.code, cashierId: props.session.user.id, cashierName: props.session.user.name, payments })
     if (sale) {
       const change = sale.payments.reduce((n, p) => n + (p.change ?? 0), 0)
       say(`Tersimpan ${sale.receiptNo} · ${formatRupiah(sale.total)}${change ? ` · Kembalian ${formatRupiah(change)}` : ''}`)
       paying.value = false
       showCart.value = false
+      receipt.value = sale
       await refreshCounts()
       if (online.value) void push()
     }
@@ -175,6 +180,7 @@ onBeforeUnmount(() => {
           </p>
         </div>
         <div class="bar-actions">
+          <button class="chip" @click="showHistory = true">Riwayat</button>
           <button v-if="cart.held.length" class="chip" @click="showHeld = !showHeld">Ditahan ({{ cart.held.length }})</button>
           <button class="icon-btn" aria-label="Keluar" @click="emit('logout')">⎋</button>
         </div>
@@ -231,6 +237,17 @@ onBeforeUnmount(() => {
       :busy="saving"
       @confirm="checkout"
       @close="paying = false"
+    />
+    <HistorySheet v-if="showHistory" @close="showHistory = false" @open="(s) => { receipt = s; showHistory = false }" />
+    <ReceiptSheet
+      v-if="receipt"
+      :key="receipt.id"
+      :sale="receipt"
+      :units="units"
+      :shop="{ name: settings.shop_name, header: settings.receipt_header, footer: settings.receipt_footer }"
+      :paper-mm="settings.receipt_width"
+      :printer-enabled="settings.printer_enabled"
+      @close="receipt = null"
     />
     <ScanModal v-if="scanning" @code="onScan" @close="scanning = false" />
     <p v-if="toast" class="toast" role="status">{{ toast }}</p>

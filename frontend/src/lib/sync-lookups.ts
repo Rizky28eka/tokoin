@@ -7,6 +7,9 @@ export interface Settings {
   rounding: 0 | 100 | 500
   receipt_width: 58 | 80
   discount_limit_percent: { cashier: number; manager: number }
+  receipt_header: string
+  receipt_footer: string
+  printer_enabled: boolean
   qris_enabled: boolean
   qris_image_url: string | null
   [k: string]: unknown
@@ -18,6 +21,9 @@ export const DEFAULT_SETTINGS: Settings = {
   rounding: 0,
   receipt_width: 58,
   discount_limit_percent: { cashier: 5, manager: 20 },
+  receipt_header: '',
+  receipt_footer: 'Terima kasih',
+  printer_enabled: false,
   qris_enabled: false,
   qris_image_url: null,
 }

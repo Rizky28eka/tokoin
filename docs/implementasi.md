@@ -55,7 +55,7 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 - [x] 2.2 Pembayaran tunai dan QRIS statis (adaptor, dapat dimatikan lewat pengaturan, dikonfirmasi manual oleh kasir),
   pembayaran terpisah, uang kembalian; penjualan tidak bisa disimpan sebelum lunas. (Pembayaran kasbon dan kelebihan bayar
   menjadi saldo pelanggan dipindah ke 4.2/4.3: butuh pelanggan dan buku besar yang baru ada di Fase 4.)
-- [ ] 2.3 Struk: tampilan, PDF, pesan WhatsApp; cetak ulang bertanda salinan; adaptor printer ESC/POS.
+- [x] 2.3 Struk: tampilan, PDF, pesan WhatsApp; cetak ulang bertanda salinan; adaptor printer ESC/POS.
 - [ ] 2.4 Shift: modal awal, kas masuk/keluar dengan alasan, hitung tutup buta, selisih tercatat, terkunci setelah tutup.
 - [ ] 2.5 Retur dan tukar terhadap struk asli dalam batas hari, sebagian/penuh, pengembalian dana atau kredit toko.
 - [ ] 2.6 Void hanya sebelum shift ditutup dan dengan PIN; masuk log audit.
@@ -166,6 +166,44 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   BELUM ADA/DIUJI: pembayaran kasbon dan saldo kelebihan bayar (dipindah ke 4.3); rekonsiliasi QRIS otomatis (sengaja manual,
   tanpa nomor referensi); struk (2.3); tampilan lembar bayar di perangkat nyata (utang 1.5 tetap); server tidak memeriksa
   apakah QRIS sedang dimatikan saat penjualan offline lama tiba (sengaja: penjualan yang sudah terjadi tidak ditolak).
+- 2.3: `cd backend && php artisan test` -> 100 lulus; `cd frontend && npm test && npm run build` -> 196 lulus, build hijau.
+  Teruji: tata letak struk 58 mm (32 kolom) dan 80 mm (48 kolom) tanpa baris melebihi lebar, pelipatan nama panjang,
+  pembulatan sebagai baris sendiri (+/-), diskon, pembayaran terpisah dengan kembalian, penanda SALINAN (cetak ke-N) dan
+  pencatatan pemberian hanya setelah berhasil (cetak/PDF/WhatsApp; hanya melihat tidak dihitung; serentak tanpa nomor kembar);
+  byte ESC/POS persis (init, tebal, LF, umpan, potong; aksen/emoji menjadi ASCII); PDF berstruktur sah (offset xref menunjuk
+  tepat tiap objek, panjang stream, lebar halaman per kertas, tanda kurung diloloskan); pengiriman Bluetooth bergelombang dan
+  putus di tengah (galat membawa jumlah byte terkirim, sambung ulang pada cetak berikutnya); nomor WhatsApp dinormalkan dan
+  yang tak masuk akal ditolak; printer dimatikan lewat pengaturan (`printer_enabled`) menyembunyikan tombol Cetak. Mutasi
+  pencatatan pemberian PDF membuat tes gagal (dibuktikan).
+
+## Utang pengujian (BELUM TERBUKTI; harus dilunasi sebelum produksi)
+
+Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan memerlukan perangkat atau lingkungan nyata.
+
+**Perangkat Android + printer (dari 1.5 dan 2.3)**
+- U1. Pemindaian kamera sungguhan, baik BarcodeDetector maupun cadangan ZXing, pada cahaya rendah (1.5).
+- U2. Tampilan visual dan responsif semua layar (login, kasir, keranjang, lembar bayar, struk, riwayat) di ponsel dan tablet,
+  termasuk lebar di bawah 360 px, keyboard layar yang menutup tombol, dan aksesibilitas keyboard/pembaca layar (1.5-2.3).
+- U3. Cetak FISIK ke printer termal Bluetooth sungguhan 58 mm dan 80 mm. Yang terbukti hanya byte yang dihasilkan dan
+  tulis bergelombang ke GATT palsu. Belum diketahui: apakah UUID layanan di `printer.ts` cocok dengan printer yang dipakai
+  (daftar umum, bisa meleset), apakah `CHUNK_SIZE = 100` aman untuk printer itu (tebakan), apakah code page bawaan mencetak
+  karakter selain ASCII, apakah potong kertas bekerja, dan perilaku saat printer mati/kertas habis di tengah struk.
+- U4. Web Bluetooth hanya jalan di peramban tertentu (Chrome/Edge, Android dan desktop) dan butuh HTTPS; belum dicek di
+  perangkat pemilik. Tanpa itu, Cetak tidak tampil; PDF dan WhatsApp tetap bisa dipakai.
+- U5. PDF dibuka di pembaca PDF sungguhan (Chrome, Google Drive, aplikasi bawaan ponsel). Yang terbukti hanya struktur
+  berkas dan offset xref, bukan tampilan.
+- U6. Pesan WhatsApp: tautan `wa.me` benar terbuka dan teks monospace (```) terbaca rapi di WhatsApp Android dan iOS.
+
+**Server dan basis data**
+- U7. Unggahan sinkron serentak dari dua proses ke MySQL 8.4 sungguhan (yang teruji baru SQLite, jalur duplikat biasa) (2.1).
+- U8. Dua tab/perangkat sungguhan menjual serentak ke basis data lokal yang sama; hanya diuji serentak dalam satu tab (1.6).
+- U9. Beban dan latensi `POST /api/sync`; jam perangkat yang salah (`created_at` dipercaya apa adanya) (2.1).
+
+**Fungsional yang sengaja belum ada (bukan sekadar belum diuji)**
+- U10. Tidak ada log di server untuk cetak ulang/SALINAN: pencatatan pemberian struk hanya di perangkat (`receiptLog`), sehingga
+  Owner tidak bisa melihat siapa mencetak ulang. README hanya meminta penandaan SALINAN, bukan audit; tanyakan bila perlu.
+- U11. Penjualan `rejected` oleh server hanya tampil sebagai lencana merah, belum ada layar peninjauan (pertanyaan terbuka 8).
+- U12. Baris `acknowledged` di antrean lokal belum dibersihkan (basis data lokal tumbuh terus).
 
 ## Pertanyaan terbuka
 

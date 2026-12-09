@@ -47,7 +47,7 @@ const settle = async () => {
 }
 
 async function open(sync: 'ack' | 'offline' | 'reject' = 'offline', settingsExtra: Record<string, unknown> = {}) {
-  for (const t of [db.items, db.meta, db.carts, db.sales, db.outbox]) await t.clear()
+  for (const t of [db.items, db.meta, db.carts, db.sales, db.outbox, db.receiptLog]) await t.clear()
   vi.stubGlobal('fetch', fakeServer(sync, settingsExtra))
   setSession({ token: 't', deviceKey: 'k' })
   setActivePinia(createPinia())
@@ -256,8 +256,127 @@ describe('CashierView', () => {
     ])
   })
 
+  describe('struk', () => {
+    const btn = (w: Awaited<ReturnType<typeof open>>, text: string) => w.findAll('button').find((b) => b.text() === text)!
+    const sheet = (w: Awaited<ReturnType<typeof open>>) => w.find('[aria-label=Struk]')
+
+    async function reopenFromHistory(w: Awaited<ReturnType<typeof open>>) {
+      await btn(w, 'Selesai').trigger('click') // tutup struk
+      await btn(w, 'Riwayat').trigger('click')
+      await settle()
+      await w.find('[aria-label="Riwayat penjualan"] li button').trigger('click')
+      await settle()
+    }
+
+    beforeEach(() => {
+      vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: vi.fn() }))
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+      vi.stubGlobal('open', vi.fn())
+      Reflect.deleteProperty(navigator, 'bluetooth')
+    })
+
+    it('setelah dibayar struk langsung tampil: toko, nomor, barang, total, dan kembalian', async () => {
+      const w = await open()
+      await w.findAll('.product')[0].trigger('click')
+      await settle()
+      await btn(w, 'Bayar').trigger('click')
+      await settle()
+      await w.findAll('.quick .chip').find((c) => c.text() === 'Rp 5.000')!.trigger('click')
+      await btn(w, 'Simpan penjualan').trigger('click')
+      await settle()
+      const t = sheet(w).text()
+      for (const part of ['Toko Bu Tini', 'TKN-K1-', 'Mie Goreng Indomie', 'TOTAL', 'Kembali', 'Rp 1.500']) expect(t).toContain(part)
+      expect(t).not.toContain('SALINAN')
+    })
+
+    it('hanya melihat struk tidak dihitung pemberian: dibuka lagi tetap asli', async () => {
+      const w = await open()
+      await payExact(w)
+      await reopenFromHistory(w)
+      expect(sheet(w).text()).not.toContain('SALINAN')
+      expect(await db.receiptLog.count()).toBe(0)
+    })
+
+    it('PDF diunduh lalu dibuka lagi dari Riwayat: bertanda SALINAN ke-2', async () => {
+      const w = await open()
+      await payExact(w)
+      await btn(w, 'PDF').trigger('click')
+      await settle()
+      expect(HTMLAnchorElement.prototype.click).toHaveBeenCalled()
+      expect(sheet(w).text()).toContain('PDF diunduh.')
+      expect(sheet(w).text()).toContain('Sudah diberikan 1×')
+
+      await reopenFromHistory(w)
+      expect(sheet(w).text()).toContain('SALINAN (cetak ke-2)')
+      expect(sheet(w).text()).toContain('Sudah diberikan 1×')
+    })
+
+    it('WhatsApp: nomor salah ditolak tanpa mencatat; nomor benar membuka tautan wa.me dan mencatat', async () => {
+      const w = await open()
+      await payExact(w)
+      await w.find('.wa input').setValue('abc')
+      await w.find('.wa').trigger('submit')
+      await settle()
+      expect(sheet(w).find('[role=alert]').text()).toContain('Nomor WhatsApp tidak valid')
+      expect(window.open).not.toHaveBeenCalled()
+      expect(await db.receiptLog.count()).toBe(0)
+
+      await w.find('.wa input').setValue('0812-3456-7890')
+      await w.find('.wa').trigger('submit')
+      await settle()
+      expect((window.open as unknown as ReturnType<typeof vi.fn>).mock.calls[0][0]).toMatch(/^https:\/\/wa\.me\/6281234567890\?text=/)
+      expect(await db.receiptLog.count()).toBe(1)
+    })
+
+    it('tombol Cetak tidak ada bila printer dimatikan di pengaturan', async () => {
+      const w = await open()
+      await payExact(w)
+      expect(w.findAll('button').some((b) => b.text() === 'Cetak')).toBe(false)
+    })
+
+    it('printer aktif: Cetak mengirim byte ESC/POS lalu mencatat pemberian', async () => {
+      const writes: Uint8Array[] = []
+      const ch = { properties: { write: true, writeWithoutResponse: false }, writeValue: async (v: Uint8Array) => void writes.push(v) }
+      const gatt = { connected: false, connect: async () => { gatt.connected = true; return gatt }, getPrimaryServices: async () => [{ getCharacteristics: async () => [ch] }] }
+      Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice: async () => ({ gatt }) } })
+      const { resetPrinterConnection } = await import('../lib/printer')
+      resetPrinterConnection()
+
+      const w = await open('offline', { printer_enabled: true })
+      await payExact(w)
+      await btn(w, 'Cetak').trigger('click')
+      await settle()
+
+      const all = writes.flatMap((c) => [...c])
+      expect(all.slice(0, 2)).toEqual([0x1b, 0x40])
+      expect(all.slice(-4)).toEqual([0x1d, 0x56, 0x42, 0x00])
+      expect(new TextDecoder().decode(Uint8Array.from(all))).toContain('TKN-K1-')
+      expect(sheet(w).text()).toContain('Struk dicetak.')
+      expect(await db.receiptLog.count()).toBe(1)
+    })
+
+    it('printer putus di tengah cetak: pesan jelas, tidak dicatat sebagai diberikan, bisa dicoba lagi', async () => {
+      let n = 0
+      const ch = { properties: { write: true, writeWithoutResponse: false }, writeValue: async () => { if (++n === 2) throw new Error('GATT lost') } }
+      const gatt = { connected: false, connect: async () => { gatt.connected = true; return gatt }, getPrimaryServices: async () => [{ getCharacteristics: async () => [ch] }] }
+      Object.defineProperty(navigator, 'bluetooth', { configurable: true, value: { requestDevice: async () => ({ gatt }) } })
+      const { resetPrinterConnection } = await import('../lib/printer')
+      resetPrinterConnection()
+
+      const w = await open('offline', { printer_enabled: true })
+      await payExact(w)
+      await btn(w, 'Cetak').trigger('click')
+      await settle()
+
+      expect(sheet(w).find('[role=alert]').text()).toContain('terputus')
+      expect(sheet(w).find('[role=alert]').text()).toContain('tercetak sebagian')
+      expect(await db.receiptLog.count()).toBe(0)
+      expect(sheet(w).text()).not.toContain('SALINAN')
+    })
+  })
+
   it('401 saat sinkron (perangkat dicabut) memicu keluar', async () => {
-    for (const t of [db.items, db.meta, db.carts, db.sales, db.outbox]) await t.clear()
+    for (const t of [db.items, db.meta, db.carts, db.sales, db.outbox, db.receiptLog]) await t.clear()
     vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })))
     setSession({ token: 't', deviceKey: 'k' })
     setActivePinia(createPinia())

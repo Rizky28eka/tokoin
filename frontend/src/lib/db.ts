@@ -50,6 +50,8 @@ export interface SaleRecord {
   receiptNo: string
   createdAt: string
   cashierId: number
+  /** hanya lokal (tidak dikirim ke server): nama pada struk */
+  cashierName: string
   deviceCode: string
   customerGroupId: number | null
   lines: SaleLineRecord[]
@@ -74,12 +76,19 @@ export interface OutboxRow {
   payload: SaleRecord
 }
 
+export interface ReceiptLogRow {
+  saleId: string
+  count: number
+  lastAt: string
+}
+
 export class TokoinDB extends Dexie {
   items!: EntityTable<LocalItem, 'id'>
   meta!: EntityTable<MetaRow, 'key'>
   carts!: EntityTable<StoredCart, 'id'>
   sales!: EntityTable<SaleRecord, 'id'>
   outbox!: EntityTable<OutboxRow, 'id'>
+  receiptLog!: EntityTable<ReceiptLogRow, 'saleId'>
 
   constructor(name = 'tokoin') {
     super(name)
@@ -99,6 +108,14 @@ export class TokoinDB extends Dexie {
       carts: 'id, status, updatedAt',
       sales: 'id, &receiptNo, createdAt',
       outbox: 'id, status, createdAt',
+    })
+    this.version(4).stores({
+      items: 'id, code, *barcodeIndex, nameLower, isFavorite, isActive',
+      meta: 'key',
+      carts: 'id, status, updatedAt',
+      sales: 'id, &receiptNo, createdAt',
+      outbox: 'id, status, createdAt',
+      receiptLog: 'saleId',
     })
   }
 }

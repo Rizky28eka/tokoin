@@ -62,4 +62,19 @@ class SettingTest extends TestCase
         $this->withToken($token)->putJson('/api/settings', ['qris_enabled' => 'mungkin'])->assertStatus(422);
         $this->withToken($token)->putJson('/api/settings', ['qris_image_url' => 'bukan-url'])->assertStatus(422);
     }
+
+    public function test_receipt_and_printer_settings(): void
+    {
+        [, $token] = $this->signIn(Role::Owner);
+
+        $this->withToken($token)->getJson('/api/settings')
+            ->assertJsonPath('printer_enabled', false)->assertJsonPath('receipt_footer', 'Terima kasih')->assertJsonPath('receipt_header', '');
+
+        $this->withToken($token)->putJson('/api/settings', [
+            'receipt_header' => "Jl. Mawar 3\nTelp 0812", 'receipt_footer' => 'Barang tidak dapat ditukar', 'printer_enabled' => true, 'receipt_width' => 80,
+        ])->assertOk()->assertJsonPath('printer_enabled', true)->assertJsonPath('receipt_width', 80);
+
+        $this->withToken($token)->putJson('/api/settings', ['receipt_footer' => str_repeat('x', 201)])->assertStatus(422);
+        $this->withToken($token)->putJson('/api/settings', ['printer_enabled' => 'ya'])->assertStatus(422);
+    }
 }
