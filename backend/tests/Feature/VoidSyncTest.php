@@ -364,7 +364,7 @@ class VoidSyncTest extends TestCase
 
     public function test_shift_close_claims_voids_for_reconciliation(): void
     {
-        $this->sync('close', 'shift_close', ['shift_id' => 'open', 'closed_at' => '2026-12-11T10:00:00.000Z', 'counted_cash' => 100000, 'sales_count' => 1, 'movements_count' => 0, 'returns_count' => 0, 'voids_count' => 1, 'cashier_id' => $this->cashier->id]);
+        $this->sync('close', 'shift_close', ['shift_id' => 'open', 'closed_at' => now()->addDay()->utc()->format('Y-m-d\TH:i:s.v\Z'), 'counted_cash' => 100000, 'sales_count' => 1, 'movements_count' => 0, 'returns_count' => 0, 'voids_count' => 1, 'cashier_id' => $this->cashier->id]);
         $this->assertFalse(Shift::firstOrFail()->reconciled(), 'void yang diklaim belum tiba');
         $this->assertSame(-6000, Shift::firstOrFail()->variance()); // sementara tampak kurang: tunai void belum dikeluarkan dari harapan
 
