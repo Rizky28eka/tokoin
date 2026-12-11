@@ -136,8 +136,11 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 
 - [x] M1 Fondasi: Tailwind 4 + shadcn-vue (`src/components/ui`), token warna lama dipetakan ke token shadcn, tema hanya terang.
 - [x] M2 Login, Buka Kunci, header/pencarian/tab kasir, panel keranjang. Dilihat di Chrome (desktop, sistem bermode gelap); ponsel belum.
-- [ ] M3 Kartu barang kasir dan lembar: bayar, struk, shift, riwayat, retur, void, utang, piutang, pesanan, dasbor, laporan, pindai.
-- [ ] M4 Katalog publik dan formulir pesanan.
+- [x] M3 Semua lembar kasir memakai komponen shadcn (`AppSheet` di atas Dialog: fokus terkunci, Esc menutup, ketuk luar tidak menutup); tombol, input, pilihan, tabel, kartu, badge.
+- [x] M4 Katalog publik dan formulir pesanan (termasuk Checkbox dan RadioGroup).
+
+Bukti M3-M4: `npx vue-tsc -b && npm test && npm run build` -> 601 lulus (44 berkas), build hijau. Dilihat di Chrome desktop dengan data uji: shift, bayar, struk, riwayat, retur, pesanan, dasbor, laporan, katalog, formulir pesanan.
+BELUM dilihat: tampilan ponsel/tablet (jendela Chrome tidak bisa dikecilkan dari sini), lembar piutang, utang, void, pindai kamera.
 
 Bukti M1-M2: `cd frontend && npx vue-tsc -b && npm test && npm run build` -> 599 lulus, build hijau; `npm audit --omit=dev` 0. Cacat yang ditemukan lewat pemeriksaan visual (bukan oleh tes) dan sudah diperbaiki:
 panel keranjang terpotong karena tombol header tidak turun baris, warna chip aktif bentrok dengan class `on` status Online, varian `dark:` aktif saat sistem bermode gelap, dan border tombol menjadi hitam.
