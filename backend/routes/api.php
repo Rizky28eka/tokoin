@@ -7,6 +7,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BatchController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CustomerDebtController;
+use App\Http\Controllers\DeliveryZoneController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\ItemController;
 use App\Http\Controllers\LookupController;
@@ -127,6 +128,9 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
         Route::post('/stocktakes/{stocktake}/approve', [StocktakeController::class, 'approve']);
         Route::post('/stocktakes/{stocktake}/reject', [StocktakeController::class, 'reject']);
 
+        Route::get('/delivery-zones', [DeliveryZoneController::class, 'index']);
+        Route::post('/delivery-zones', [DeliveryZoneController::class, 'store']);
+        Route::patch('/delivery-zones/{zone}', [DeliveryZoneController::class, 'update']);
         Route::post('/promos', [PromoController::class, 'store']);
         Route::patch('/promos/{promo}', [PromoController::class, 'update']);
 

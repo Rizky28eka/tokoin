@@ -125,7 +125,7 @@ class PublicCatalogueTest extends TestCase
         $body = $r->getContent();
 
         $this->assertEqualsCanonicalizing(['shop', 'categories', 'items', 'page', 'per_page', 'total', 'last_page'], array_keys($r->json()));
-        $this->assertEqualsCanonicalizing(['name', 'logo_url', 'primary_color', 'whatsapp_number', 'orders_open'], array_keys($r->json('shop')));
+        $this->assertEqualsCanonicalizing(['name', 'logo_url', 'primary_color', 'whatsapp_number', 'orders_open', 'pickup_slots', 'zones'], array_keys($r->json('shop')));
         $this->assertEqualsCanonicalizing(
             ['public_id', 'name', 'category', 'price', 'unit', 'packs', 'available', 'description', 'photo_url'],
             array_keys($r->json('items.0')),

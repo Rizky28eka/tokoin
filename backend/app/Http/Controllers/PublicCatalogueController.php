@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Category;
+use App\Models\DeliveryZone;
 use App\Models\Item;
 use App\Models\Setting;
 use App\Support\BatchLedger;
@@ -87,6 +88,9 @@ class PublicCatalogueController extends Controller
                 'primary_color' => $settings['primary_color'] ?? null, 'whatsapp_number' => $settings['whatsapp_number'] ?? null,
                 // apakah pelanggan boleh memesan (kotak pesanan dibuka Owner terpisah dari katalog)
                 'orders_open' => (bool) ($settings['orders_enabled'] ?? false),
+                // cara pengambilan: jam ambil harian dan zona antar yang aktif beserta ongkosnya
+                'pickup_slots' => array_values($settings['pickup_slots'] ?? []),
+                'zones' => DeliveryZone::where('is_active', true)->orderBy('name')->get(['id', 'name', 'fee'])->map(fn ($z) => ['id' => $z->id, 'name' => $z->name, 'fee' => (int) $z->fee])->all(),
             ],
             'categories' => Category::whereIn('id', $visible()->whereNotNull('category_id')->select('category_id'))->orderBy('name')->get(['id', 'name'])
                 ->map(fn ($c) => ['id' => $c->id, 'name' => $c->name])->all(),

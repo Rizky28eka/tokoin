@@ -18,7 +18,19 @@ class OrderMessage
         $lines = $order->lines->map(fn ($l) => "- {$l->qty} x {$l->name} ({$l->unit_name}) @ ".self::rupiah($l->unit_price).' = '.self::rupiah($l->line_total))->implode("\n");
         $note = $order->note !== null && $order->note !== '' ? "\nCatatan: {$order->note}" : '';
 
-        return "Halo {$shopName}, saya {$order->customer_name}.\nPesanan {$order->code}:\n{$lines}\nTotal: ".self::rupiah($order->total)."{$note}\nMohon konfirmasi ketersediaannya. Terima kasih.";
+        $how = self::fulfilment($order);
+
+        return "Halo {$shopName}, saya {$order->customer_name}.\nPesanan {$order->code}:\n{$lines}\n{$how}Total: ".self::rupiah($order->total)."{$note}\nMohon konfirmasi ketersediaannya. Terima kasih.";
+    }
+
+    /** Baris cara pengambilan untuk pesan (diakhiri baris baru), kosong bila pesanan tanpa jam ambil. */
+    public static function fulfilment(Order $order): string
+    {
+        if ($order->fulfillment === 'delivery') {
+            return "Diantar ke {$order->delivery_zone_name}: {$order->address}\nOngkos antar: ".self::rupiah((int) $order->delivery_fee)."\n";
+        }
+
+        return $order->pickup_slot ? "Diambil {$order->pickup_date?->format('Y-m-d')} pukul ".str_replace('-', ' sampai ', $order->pickup_slot)."\n" : '';
     }
 
     /** Pesan Owner ke pelanggan, menurut status pesanan (dibuka dan dikirim manual oleh Owner). */
@@ -28,7 +40,7 @@ class OrderMessage
 
         return match ($order->status) {
             'confirmed' => "Halo {$order->customer_name}, ini {$shopName}. {$ref} sudah dikonfirmasi dan barangnya kami siapkan. Kami kabari lagi bila sudah siap diambil.",
-            'ready' => "Halo {$order->customer_name}, ini {$shopName}. {$ref} siap diambil. Terima kasih.",
+            'ready' => "Halo {$order->customer_name}, ini {$shopName}. {$ref} ".($order->fulfillment === 'delivery' ? 'siap diantar dan segera kami antar' : 'siap diambil').'. Terima kasih.',
             'cancelled' => "Halo {$order->customer_name}, ini {$shopName}. Mohon maaf, {$ref} dibatalkan".($order->cancel_reason ? ": {$order->cancel_reason}." : '.'),
             'expired' => "Halo {$order->customer_name}, ini {$shopName}. {$ref} sudah kedaluwarsa. Silakan pesan lagi bila masih diperlukan.",
             default => "Halo {$order->customer_name}, ini {$shopName}. Terkait {$ref}.",

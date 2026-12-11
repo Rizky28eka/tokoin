@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\DeliveryZone;
 use App\Models\Item;
 use App\Models\Order;
 use App\Models\Setting;
@@ -12,6 +13,7 @@ use App\Support\Orders;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -41,6 +43,11 @@ class PublicOrderController extends Controller
             'note' => ['nullable', 'string', 'max:200'],
             'consent' => ['accepted'],
             'website' => ['nullable', 'string', 'max:0'], // honeypot: manusia tidak melihatnya, robot mengisinya
+            'fulfillment' => ['sometimes', 'in:pickup,delivery'],
+            'pickup_date' => ['nullable', 'date_format:Y-m-d'],
+            'pickup_slot' => ['nullable', 'string', 'max:11'],
+            'zone_id' => ['nullable', 'integer'],
+            'address' => ['nullable', 'string', 'max:200'],
             'lines' => ['required', 'array', 'min:1', 'max:'.self::MAX_LINES],
             'lines.*.public_id' => ['required', 'string', 'max:16'],
             'lines.*.unit' => ['required', 'string', 'max:40'],
@@ -67,15 +74,20 @@ class PublicOrderController extends Controller
             return response()->json(['message' => $errors[0], 'errors' => ['lines' => $errors]], 422);
         }
 
+        [$fulfil, $problem] = $this->fulfilment($data, $settings);
+        if ($problem) {
+            return response()->json(['message' => $problem, 'errors' => ['fulfillment' => [$problem]]], 422);
+        }
+
         try {
-            $order = DB::transaction(function () use ($data, $phone, $lines) {
+            $order = DB::transaction(function () use ($data, $phone, $lines, $fulfil) {
                 $order = Order::create([
                     'code' => $this->newCode(), 'client_id' => $data['client_id'], 'status' => 'new',
                     'customer_name' => $this->clean($data['name']), 'customer_phone' => $phone,
                     'note' => ($note = $this->clean($data['note'] ?? '')) !== '' ? $note : null,
-                    'total' => array_sum(array_column($lines, 'line_total')), 'consented_at' => now(),
+                    'total' => array_sum(array_column($lines, 'line_total')) + $fulfil['delivery_fee'], 'consented_at' => now(),
                     'expires_at' => now()->addHours(Orders::newTtlHours()),
-                ]);
+                ] + $fulfil);
                 $order->lines()->createMany($lines);
 
                 return $order;
@@ -155,6 +167,55 @@ class PublicOrderController extends Controller
         return [$lines, $errors];
     }
 
+    /**
+     * Cara pengambilan, divalidasi terhadap pengaturan TOKO (bukan kiriman klien): jam ambil harus salah satu jendela yang dibuka toko dan belum lewat,
+     * zona antar harus aktif, dan ongkos diambil dari zona itu.
+     *
+     * @param  array<string, mixed>  $data
+     * @param  array<string, mixed>  $settings
+     * @return array{0: array<string, mixed>, 1: ?string} atribut pesanan dan pesan galat
+     */
+    private function fulfilment(array $data, array $settings): array
+    {
+        $mode = $data['fulfillment'] ?? 'pickup';
+        $base = ['fulfillment' => $mode, 'pickup_date' => null, 'pickup_slot' => null, 'delivery_zone_id' => null, 'delivery_zone_name' => null, 'delivery_fee' => 0, 'address' => null];
+
+        if ($mode === 'delivery') {
+            $zone = ! empty($data['zone_id']) ? DeliveryZone::where('is_active', true)->find($data['zone_id']) : null;
+            if (! $zone) {
+                return [$base, DeliveryZone::where('is_active', true)->exists() ? 'Pilih zona antar yang tersedia.' : 'Pengantaran tidak tersedia. Silakan ambil di toko.'];
+            }
+            $address = $this->clean($data['address'] ?? '');
+            if (mb_strlen($address) < 5) {
+                return [$base, 'Alamat antar belum lengkap.'];
+            }
+
+            return [['delivery_zone_id' => $zone->id, 'delivery_zone_name' => $zone->name, 'delivery_fee' => (int) $zone->fee, 'address' => $address] + $base, null];
+        }
+
+        $slots = array_values($settings['pickup_slots'] ?? []);
+        if ($slots === []) {
+            return [$base, null]; // toko tidak memakai jam ambil
+        }
+        $slot = $data['pickup_slot'] ?? null;
+        $date = $data['pickup_date'] ?? null;
+        if (! $slot || ! in_array($slot, $slots, true) || ! $date) {
+            return [$base, 'Pilih tanggal dan jam ambil.'];
+        }
+        $tz = $settings['timezone'] ?? 'Asia/Jakarta';
+        $today = now($tz)->startOfDay();
+        $day = Carbon::createFromFormat('Y-m-d', $date, $tz)->startOfDay();
+        if ($day->lt($today) || $day->gt($today->copy()->addDays(7))) {
+            return [$base, 'Tanggal ambil harus hari ini sampai 7 hari ke depan.'];
+        }
+        [$from, $to] = explode('-', $slot);
+        if ($day->equalTo($today) && now($tz)->format('H:i') >= $to) {
+            return [$base, 'Jam ambil itu sudah lewat. Pilih jam lain atau besok.'];
+        }
+
+        return [['pickup_date' => $date, 'pickup_slot' => $slot] + $base, null];
+    }
+
     /** Nomor Indonesia ke 62...; null bila tidak masuk akal. */
     private function normalizePhone(string $input): ?string
     {
@@ -195,6 +256,8 @@ class PublicOrderController extends Controller
         return [
             'code' => $order->code,
             'total' => $order->total,
+            'fulfillment' => $order->fulfillment, 'pickup_date' => $order->pickup_date?->format('Y-m-d'), 'pickup_slot' => $order->pickup_slot,
+            'delivery_zone' => $order->delivery_zone_name, 'delivery_fee' => $order->delivery_fee, 'address' => $order->address,
             'lines' => $order->lines->map(fn ($l) => [
                 'name' => $l->name, 'unit' => $l->unit_name, 'qty' => $l->qty, 'unit_price' => $l->unit_price, 'line_total' => $l->line_total,
             ])->values()->all(),

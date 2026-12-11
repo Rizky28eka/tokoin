@@ -40,6 +40,8 @@ class Setting extends Model
         'order_new_ttl_hours' => 48,
         'order_hold_hours' => 24,
         'timezone' => 'Asia/Jakarta',
+        // jendela ambil harian, "HH:MM-HH:MM"; kosong = pelanggan tidak memilih jam ambil
+        'pickup_slots' => [],
     ];
 
     protected function casts(): array

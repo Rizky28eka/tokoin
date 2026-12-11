@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Models\Customer;
 use App\Models\Device;
 use App\Models\Item;
+use App\Models\Order;
 use App\Models\Promo;
 use App\Models\Sale;
 use App\Models\Setting;
@@ -31,6 +32,7 @@ class SaleIngestor
 
         // Klien lama tidak mengirim promo: anggap nol, sehingga bentuk penjualan lama tetap sah.
         $payload['promo_discount'] ??= 0;
+        $payload['delivery_fee'] ??= 0;
         $payload['promos'] ??= [];
         if (is_array($payload['lines'] ?? null)) {
             foreach ($payload['lines'] as $i => $line) {
@@ -53,6 +55,8 @@ class SaleIngestor
             'line_discounts' => ['required', 'integer', 'min:0'],
             'cart_discount' => ['required', 'integer', 'min:0'],
             'promo_discount' => ['required', 'integer', 'min:0'],
+            'delivery_fee' => ['required', 'integer', 'min:0'],
+            'order_id' => ['nullable', 'integer'],
             'promos' => ['present', 'array', 'max:50'],
             'promos.*.promoId' => ['required', 'integer'],
             'promos.*.name' => ['required', 'string', 'max:100'],
@@ -129,6 +133,8 @@ class SaleIngestor
                     'line_discounts' => $payload['line_discounts'],
                     'cart_discount' => $payload['cart_discount'],
                     'promo_discount' => $payload['promo_discount'],
+                    'delivery_fee' => $payload['delivery_fee'],
+                    'order_id' => $payload['order_id'] ?? null,
                     'rounding' => $payload['rounding'],
                     'total' => $payload['total'],
                     'flags' => $flags ?: null,
@@ -171,6 +177,20 @@ class SaleIngestor
                                 'item_id' => $line->item_id, 'qty' => min($alloc['shortfall'], $alloc['expired_left']),
                             ], $user->id);
                         }
+                    }
+                }
+
+                // Penjualan yang membawa order_id menutup pesanan itu (status `done`): reservasi stok dihitung dari status, jadi otomatis lepas dan
+                // stok kini berkurang oleh penjualan ini. Bila pesanan sudah batal/kedaluwarsa/ditutup penjualan lain, penjualan tetap diterima
+                // (barang sudah diserahkan) tetapi ditandai untuk ditinjau Owner.
+                if (($payload['order_id'] ?? null) !== null) {
+                    $order = Order::whereKey($payload['order_id'])->lockForUpdate()->first();
+                    if ($order && in_array($order->status, ['confirmed', 'ready'], true) && $order->sale_id === null) {
+                        $order->forceFill(['status' => 'done', 'sale_id' => $sale->id])->save();
+                        Audit::record('order.completed', null, $order, $sale->receipt_no, ['sale_id' => $sale->id, 'code' => $order->code], $user->id);
+                    } else {
+                        $flags = array_values(array_unique(array_merge($flags, ['order_not_open'])));
+                        $sale->forceFill(['flags' => $flags])->save();
                     }
                 }
 
@@ -266,8 +286,8 @@ class SaleIngestor
         if ($p['cart_discount'] > $sumSubtotal - $sumDiscount - $p['promo_discount']) {
             $errors[] = 'Diskon keranjang melebihi sisa harga.';
         }
-        if ($p['total'] !== $sumSubtotal - $sumDiscount - $p['promo_discount'] - $p['cart_discount'] + $p['rounding']) {
-            $errors[] = 'Total tidak sama dengan subtotal dikurangi diskon ditambah pembulatan.';
+        if ($p['total'] !== $sumSubtotal - $sumDiscount - $p['promo_discount'] - $p['cart_discount'] + $p['delivery_fee'] + $p['rounding']) {
+            $errors[] = 'Total tidak sama dengan subtotal dikurangi diskon ditambah ongkos antar dan pembulatan.';
         }
 
         return array_merge($errors, $this->paymentErrors($p));

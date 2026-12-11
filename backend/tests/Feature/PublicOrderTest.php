@@ -283,7 +283,7 @@ class PublicOrderTest extends TestCase
     {
         $r = $this->order([$this->line($this->mie, 1)])->assertCreated();
 
-        $this->assertEqualsCanonicalizing(['code', 'total', 'lines', 'whatsapp_url', 'duplicate'], array_keys($r->json()));
+        $this->assertEqualsCanonicalizing(['code', 'total', 'lines', 'whatsapp_url', 'duplicate', 'fulfillment', 'pickup_date', 'pickup_slot', 'delivery_zone', 'delivery_fee', 'address'], array_keys($r->json()));
         $this->assertEqualsCanonicalizing(['name', 'unit', 'qty', 'unit_price', 'line_total'], array_keys($r->json('lines.0')));
         foreach (['7777', 'stock', 'cost', '"id"', 'Bu Sari', '6281234567890'] as $secret) {
             $this->assertStringNotContainsString($secret, $r->getContent(), "bocor: $secret");

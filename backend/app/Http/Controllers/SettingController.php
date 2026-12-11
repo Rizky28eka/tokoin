@@ -41,6 +41,8 @@ class SettingController extends Controller
             'order_new_ttl_hours' => ['sometimes', 'integer', 'between:1,720'],
             'order_hold_hours' => ['sometimes', 'integer', 'between:1,720'],
             'timezone' => ['sometimes', 'timezone:all'],
+            'pickup_slots' => ['sometimes', 'array', 'max:12'],
+            'pickup_slots.*' => ['string', 'regex:/^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/', 'distinct'],
             'qris_enabled' => ['sometimes', 'boolean'],
             'qris_image_url' => ['sometimes', 'nullable', 'url', 'max:255'],
         ]);

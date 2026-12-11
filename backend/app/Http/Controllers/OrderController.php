@@ -26,6 +26,7 @@ class OrderController extends Controller
             ->map(fn (Order $o) => [
                 'id' => $o->id, 'code' => $o->code, 'status' => $o->status, 'customer_name' => $o->customer_name,
                 'customer_phone' => $o->customer_phone, 'total' => $o->total, 'lines' => $o->lines_count, 'created_at' => $o->created_at,
+                'fulfillment' => $o->fulfillment, 'pickup_date' => $o->pickup_date?->format('Y-m-d'), 'pickup_slot' => $o->pickup_slot, 'delivery_zone' => $o->delivery_zone_name,
             ]);
 
         return response()->json([
@@ -65,12 +66,14 @@ class OrderController extends Controller
                 $left[$l->item_id] -= $short;
             }
 
-            return ['name' => $l->name, 'unit' => $l->unit_name, 'qty' => $l->qty, 'unit_price' => $l->unit_price, 'line_total' => $l->line_total, 'short_by' => $short];
+            return ['item_id' => $l->item_id, 'name' => $l->name, 'unit' => $l->unit_name, 'qty' => $l->qty, 'unit_price' => $l->unit_price, 'line_total' => $l->line_total, 'short_by' => $short];
         })->values()->all();
 
         return [
             'id' => $order->id, 'code' => $order->code, 'status' => $order->status, 'customer_name' => $order->customer_name,
             'customer_phone' => $order->customer_phone, 'note' => $order->note, 'total' => $order->total, 'created_at' => $order->created_at,
+            'fulfillment' => $order->fulfillment, 'pickup_date' => $order->pickup_date?->format('Y-m-d'), 'pickup_slot' => $order->pickup_slot,
+            'delivery_zone' => $order->delivery_zone_name, 'delivery_fee' => $order->delivery_fee, 'address' => $order->address, 'sale_id' => $order->sale_id,
             'expires_at' => $order->expires_at, 'confirmed_at' => $order->confirmed_at, 'ready_at' => $order->ready_at,
             'cancelled_at' => $order->cancelled_at, 'cancel_reason' => $order->cancel_reason,
             'reserved' => $holding,
