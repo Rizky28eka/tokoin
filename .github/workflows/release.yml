@@ -1,0 +1,86 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Uji bangun saja, tanpa membuat rilis'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    outputs:
+      php: ${{ steps.flags.outputs.php }}
+      web: ${{ steps.flags.outputs.web }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: flags
+        run: |
+          if test -f backend/composer.json; then echo "php=true" >> "$GITHUB_OUTPUT"; else echo "php=false" >> "$GITHUB_OUTPUT"; fi
+          if test -f frontend/package.json; then echo "web=true" >> "$GITHUB_OUTPUT"; else echo "web=false" >> "$GITHUB_OUTPUT"; fi
+  backend-php:
+    needs: detect
+    if: ${{ needs.detect.outputs.php == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with: { php-version: '8.4' }
+      - run: composer install --no-interaction --prefer-dist
+        working-directory: backend
+      - run: cp .env.example .env && php artisan key:generate
+        working-directory: backend
+      - run: php artisan test
+        working-directory: backend
+      - run: git archive --format=tar.gz -o tokoin-backend-src.tar.gz HEAD:backend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tokoin-backend-src
+          path: tokoin-backend-src.tar.gz
+
+  frontend-web:
+    needs: detect
+    if: ${{ needs.detect.outputs.web == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci
+        working-directory: frontend
+      - run: npm test
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
+      - run: tar czf tokoin-web.tar.gz -C frontend/dist .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tokoin-web
+          path: tokoin-web.tar.gz
+
+  release:
+    needs: [detect, backend-php, frontend-web]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && startsWith(github.ref, 'refs/tags/v') && inputs.dry_run != true }}
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artefak
+      - name: Buat GitHub Release
+        run: |
+          files=$(find artefak -type f)
+          if [ -z "$files" ]; then
+            echo "Tidak ada artefak; rilis dilewati."
+            exit 0
+          fi
+          gh release create "$GITHUB_REF_NAME" $files --generate-notes
