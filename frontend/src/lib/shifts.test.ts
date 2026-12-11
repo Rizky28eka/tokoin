@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { calculateCart } from './cart'
 import { db } from './db'
 import { finalizeSale } from './sales'
-import { addMovement, closeShift, currentShift, openShift } from './shifts'
+import { addMovement, closeShift, currentShift, openShift, resumeShift, type ServerShift } from './shifts'
 
 const T = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 9, h, m))
 
@@ -131,5 +131,48 @@ describe('penjualan wajib punya shift', () => {
     expect((await sell(5, T(3), 'c1')).shiftId).toBe(a.id)
     expect((await sell(6, T(3), 'c2')).shiftId).toBe(b.id)
     await expect(sell(7, T(3), 'c3')).rejects.toThrow('Shift belum dibuka')
+  })
+})
+
+describe('melanjutkan shift yang masih terbuka di server', () => {
+  const server: ServerShift = {
+    id: 'srv-1', device_code: 'K1', opened_at: T(2).toISOString(), opening_float: 100000,
+    sales_count: 3, movements_count: 1, returns_count: 1, voids_count: 0,
+  }
+
+  it('pemasangan baru: shift dilanjutkan tanpa mengantre buka shift lagi', async () => {
+    await resumeShift(server, 5, 'K1')
+    expect(await currentShift(5)).toMatchObject({ id: 'srv-1', openingFloat: 100000, openedAt: T(2).toISOString(), status: 'open' })
+    expect(await db.outbox.count()).toBe(0)
+    expect((await sell(5, T(3), 'c1')).shiftId).toBe('srv-1')
+  })
+  it('hitungan saat tutup memuat yang sudah diterima server ditambah yang baru', async () => {
+    await resumeShift(server, 5, 'K1')
+    await sell(5, T(3), 'c1')
+    expect(await closeShift({ userId: 5, countedCash: 0, now: T(10) })).toEqual({ salesCount: 4, movementsCount: 1, returnsCount: 1, voidsCount: 0 })
+  })
+  it('data lokal masih ada: tidak ditimpa, dan shift yang sudah ditutup tetapi belum terkirim tidak dibuka lagi', async () => {
+    const s = await openShift({ userId: 5, deviceCode: 'K1', openingFloat: 100000, now: T(2) })
+    await sell(5, T(3), 'c1')
+    await closeShift({ userId: 5, countedCash: 107000, now: T(10) })
+    await resumeShift({ ...server, id: s.id }, 5, 'K1')
+    expect(await currentShift(5)).toBeUndefined()
+    expect(await db.shifts.count()).toBe(1)
+  })
+  it('shift terbuka di perangkat lain: tidak dilanjutkan dan buka shift ditolak dengan menyebut perangkatnya', async () => {
+    await resumeShift({ ...server, device_code: 'K2' }, 5, 'K1')
+    expect(await currentShift(5)).toBeUndefined()
+    await expect(openShift({ userId: 5, deviceCode: 'K1', openingFloat: 0 })).rejects.toThrow('perangkat K2')
+    expect(await db.outbox.count()).toBe(0)
+  })
+  it('setelah ditutup di perangkat lain, masuk lagi membuka blokirnya', async () => {
+    await resumeShift({ ...server, device_code: 'K2' }, 5, 'K1')
+    await resumeShift(null, 5, 'K1')
+    await expect(openShift({ userId: 5, deviceCode: 'K1', openingFloat: 0 })).resolves.toBeTruthy()
+  })
+  it('server lama tanpa open_shift: tidak mengubah apa pun', async () => {
+    await resumeShift({ ...server, device_code: 'K2' }, 5, 'K1')
+    await resumeShift(undefined, 5, 'K1')
+    await expect(openShift({ userId: 5, deviceCode: 'K1', openingFloat: 0 })).rejects.toThrow('perangkat K2')
   })
 })

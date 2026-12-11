@@ -1,3 +1,4 @@
+import type { ServerShift } from './shifts'
 export class ApiError extends Error {
   status: number
   /** kode dari server, mis. `device_revoked` */
@@ -73,6 +74,8 @@ export interface LoginResult {
   device: { id: number; code: string }
   /** nomor struk/retur terakhir perangkat ini menurut server */
   last_numbers?: string[]
+  /** shift kasir ini yang masih terbuka di server */
+  open_shift?: ServerShift | null
 }
 
 /** Masuk dengan kunci perangkat + nama pengguna + PIN. Pesan galat dari server dipakai apa adanya. */

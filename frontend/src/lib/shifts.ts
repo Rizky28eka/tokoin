@@ -7,6 +7,47 @@ export function currentShift(userId: number): Promise<ShiftRow | undefined> {
   return db.shifts.where('userId').equals(userId).and((s) => s.status === 'open').first()
 }
 
+/** Shift kasir yang masih terbuka menurut server, dikirim saat masuk. */
+export interface ServerShift {
+  id: string
+  device_code: string
+  opened_at: string
+  opening_float: number
+  sales_count: number
+  movements_count: number
+  returns_count: number
+  voids_count: number
+}
+
+const elsewhereKey = (userId: number) => `shiftElsewhere:${userId}`
+
+/**
+ * Samakan perangkat dengan shift terbuka di server. Shift milik perangkat ini yang catatan lokalnya hilang
+ * dibuat ulang (tanpa antrean buka shift). Catatan lokal yang masih ada tidak pernah ditimpa: ia bisa sudah ditutup
+ * dan penutupannya belum terkirim. Shift di perangkat lain tidak bisa dilanjutkan di sini (server menolaknya).
+ * `undefined` = server tidak mengirim apa-apa; `null` = tidak ada shift terbuka.
+ */
+export async function resumeShift(server: ServerShift | null | undefined, userId: number, deviceCode: string): Promise<void> {
+  if (server === undefined) return
+  await db.transaction('rw', db.shifts, db.meta, async () => {
+    await db.meta.delete(elsewhereKey(userId))
+    if (!server) return
+    if (server.device_code !== deviceCode) {
+      await db.meta.put({ key: elsewhereKey(userId), value: server.device_code })
+      return
+    }
+    if ((await db.shifts.get(server.id)) || (await currentShift(userId))) return
+    await db.shifts.add({
+      id: server.id, userId, deviceCode, openedAt: new Date(server.opened_at).toISOString(), openingFloat: server.opening_float,
+      closedAt: null, countedCash: null, status: 'open',
+      resumed: {
+        salesCount: server.sales_count, movementsCount: server.movements_count,
+        returnsCount: server.returns_count, voidsCount: server.voids_count,
+      },
+    })
+  })
+}
+
 export interface OpenInput {
   userId: number
   deviceCode: string
@@ -19,7 +60,11 @@ export async function openShift(input: OpenInput): Promise<ShiftRow> {
   if (!isWhole(input.openingFloat) || input.openingFloat < 0) throw new RangeError('Modal awal harus bilangan bulat ≥ 0')
   const at = (input.now ?? new Date()).toISOString()
 
-  return db.transaction('rw', db.shifts, db.outbox, async () => {
+  return db.transaction('rw', db.shifts, db.outbox, db.meta, async () => {
+    const elsewhere = await db.meta.get(elsewhereKey(input.userId))
+    if (elsewhere) {
+      throw new RangeError(`Shift Anda masih terbuka di perangkat ${elsewhere.value}. Tutup di sana, lalu keluar dan masuk lagi di sini.`)
+    }
     if (await currentShift(input.userId)) throw new RangeError('Shift masih terbuka. Tutup dulu sebelum membuka yang baru.')
     const shift: ShiftRow = {
       id: crypto.randomUUID(), userId: input.userId, deviceCode: input.deviceCode,
@@ -72,10 +117,11 @@ export async function closeShift(input: { userId: number; countedCash: number; n
   return db.transaction('rw', [db.shifts, db.sales, db.movements, db.returns, db.voids, db.outbox], async () => {
     const shift = await currentShift(input.userId)
     if (!shift) throw new RangeError('Tidak ada shift yang terbuka')
-    const salesCount = await db.sales.where('shiftId').equals(shift.id).count()
-    const movementsCount = await db.movements.where('shiftId').equals(shift.id).count()
-    const returnsCount = await db.returns.where('shiftId').equals(shift.id).count()
-    const voidsCount = await db.voids.where('shiftId').equals(shift.id).count()
+    const before = shift.resumed ?? { salesCount: 0, movementsCount: 0, returnsCount: 0, voidsCount: 0 }
+    const salesCount = before.salesCount + (await db.sales.where('shiftId').equals(shift.id).count())
+    const movementsCount = before.movementsCount + (await db.movements.where('shiftId').equals(shift.id).count())
+    const returnsCount = before.returnsCount + (await db.returns.where('shiftId').equals(shift.id).count())
+    const voidsCount = before.voidsCount + (await db.voids.where('shiftId').equals(shift.id).count())
 
     await db.shifts.update(shift.id, { status: 'closed', closedAt: at, countedCash: input.countedCash })
     const row: OutboxRow = {

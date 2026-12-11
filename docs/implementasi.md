@@ -902,8 +902,11 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 
 - U119. Pesanan antar/ambil: (a) belum ada layar Owner untuk zona antar dan jam ambil (diisi lewat `POST /api/delivery-zones` dan `PUT /api/settings`); (b) status "dikemas" dan "diantar" di README belum ada, hanya konfirmasi, siap, selesai; (c) tidak ada kapasitas per jam ambil; (d) laporan penjualan menghitung ongkos antar sebagai bagian omzet; (e) tampilan belum dilihat di peramban nyata.
 
-- U120. Shift yang masih terbuka di server tidak diketahui pemasangan baru (data peramban terhapus, "Lupa PIN", ganti ponsel dengan kunci yang sama): kasir diminta membuka shift lagi, server menolak shift kedua, dan penjualan sesudahnya ikut ditolak.
-  Perlu keputusan: server mengirim shift terbuka saat masuk dan perangkat melanjutkannya, atau Owner bisa menutup paksa shift. Belum ada keduanya.
+- U120. SELESAI (2026-12-11). Shift yang masih terbuka di server tidak diketahui pemasangan baru, sehingga shift kedua dan penjualan sesudahnya ditolak.
+  Sekarang jawaban masuk memuat `open_shift` (modal awal dan jumlah kejadian yang sudah diterima, tanpa nilai penjualan agar hitungan tetap buta). Perangkat yang sama melanjutkannya; hitungan tutup shift ditambah jumlah dari server. Bila shift terbuka di perangkat lain, buka shift ditolak dengan menyebut kode perangkatnya.
+  Konsekuensi: penjualan yang belum terkirim saat data peramban terhapus tetap hilang dan hanya tampak sebagai selisih kas.
+  Bukti: `php artisan test` 689 lulus, 1 dilewati (SQLite; suite MySQL tidak diulang); `npx vitest run` 610 lulus; `vue-tsc` dan `npm run build` exit 0; `npm run test:e2e` 22 lulus, 2 dilewati. Tes peramban "pemasangan baru" gagal bila pemanggilan `resumeShift` dimatikan.
+- U121. Perangkat yang hilang atau rusak saat shiftnya terbuka: kasir tidak bisa membuka shift di perangkat lain, karena belum ada tutup paksa oleh Owner. Perlu keputusan lingkup (siapa boleh menutup, dan berapa hitungan kas yang dicatat).
 
 ## Pertanyaan terbuka
 

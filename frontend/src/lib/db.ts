@@ -120,6 +120,8 @@ export interface ShiftRow {
   closedAt: string | null
   countedCash: number | null
   status: 'open' | 'closed'
+  /** shift dilanjutkan dari server: jumlah kejadian yang sudah diterima server sebelum perangkat ini punya catatannya */
+  resumed?: { salesCount: number; movementsCount: number; returnsCount: number; voidsCount: number }
 }
 
 export interface MovementRow {

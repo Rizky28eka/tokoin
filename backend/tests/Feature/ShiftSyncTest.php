@@ -340,4 +340,34 @@ class ShiftSyncTest extends TestCase
         $this->assertSame(95000, $shift->expectedCash());
         $this->assertSame(0, $shift->variance());
     }
+
+    private function loginAgain(): TestResponse
+    {
+        $this->app['auth']->forgetGuards();
+
+        return $this->withHeader('X-Device-Key', $this->deviceKey)
+            ->postJson('/api/login', ['username' => $this->cashier->username, 'pin' => '123456'])->assertOk();
+    }
+
+    public function test_login_returns_the_cashiers_open_shift_with_the_counts_already_received(): void
+    {
+        $this->cashier->forceFill(['pin' => '123456'])->save();
+        $this->open('s1');
+        $this->sell('j1', 's1', [['method' => 'cash', 'amount' => 7000, 'tendered' => 7000, 'change' => 0]], 1);
+        $this->move('m1', 's1', 'out', 5000);
+
+        $this->assertSame([
+            'id' => 's1', 'device_code' => $this->device->code, 'opened_at' => '2026-12-09T02:00:00+00:00', 'opening_float' => 100000,
+            'sales_count' => 1, 'movements_count' => 1, 'returns_count' => 0, 'voids_count' => 0,
+        ], $this->loginAgain()->json('open_shift'));
+    }
+
+    public function test_login_returns_no_open_shift_once_it_is_closed(): void
+    {
+        $this->cashier->forceFill(['pin' => '123456'])->save();
+        $this->open('s1');
+        $this->close('c1', 's1', 100000);
+
+        $this->loginAgain()->assertJsonPath('open_shift', null);
+    }
 }

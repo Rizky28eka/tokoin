@@ -100,6 +100,7 @@ const doClose = () =>
       <!-- shift terbuka -->
       <template v-else>
         <p class="muted">Dibuka {{ formatDateTime(shift.openedAt) }} · modal {{ formatRupiah(shift.openingFloat) }}</p>
+        <p v-if="shift.resumed" class="muted">Shift ini dilanjutkan dari server. Catatan sebelumnya tidak tampil di perangkat ini, tetapi tetap dihitung.</p>
 
         <form class="move" @submit.prevent="record">
           <h3>Kas masuk / keluar</h3>

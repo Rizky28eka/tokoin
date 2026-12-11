@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label'
 import { ref } from 'vue'
 import { login, type LoginResult } from '../lib/api'
 import { saveLogin, savedDeviceKey, type StoredSession } from '../lib/session'
+import { resumeShift } from '../lib/shifts'
 import { enterWithPin, resetLocal } from '../lib/vault-session'
 
 const emit = defineEmits<{ signedIn: [StoredSession] }>()
@@ -25,6 +26,7 @@ async function finish(r: LoginResult) {
     return
   }
   conflict.value = null
+  await resumeShift(r.open_shift, r.user.id, r.device.code)
   emit('signedIn', saveLogin(deviceKey.value.trim(), r))
 }
 

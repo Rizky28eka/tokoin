@@ -142,3 +142,42 @@ test('papan ketik saja: tambah barang, bayar, Esc menutup dan fokus kembali', as
   await expect(pay).toHaveCount(0)
   await expect(bayar).toBeFocused()
 })
+
+test('pemasangan baru saat shift masih terbuka: shift dilanjutkan, bisa berjualan dan ditutup', async ({ page, browser }) => {
+  // shift bisa sudah terbuka dari tes sebelumnya (dilanjutkan saat masuk) atau dibuka di sini
+  if (await page.getByRole('button', { name: 'Buka shift' }).first().isVisible()) {
+    const opened = page.waitForResponse((r) => r.url().endsWith('/api/sync') && r.request().postData()!.includes('shift_open'))
+    await openShift(page)
+    expect((await (await opened).json()).results[0].status).toBe('acknowledged')
+  }
+
+  const fresh = await browser.newContext() // data peramban kosong, kunci perangkat sama
+  const second = await fresh.newPage()
+  second.on('pageerror', (e) => errors.push(e.message))
+  await second.goto(page.url())
+  await second.getByLabel('Kunci perangkat').fill(seed().deviceKey)
+  await second.getByLabel('Nama pengguna').fill('pemilik')
+  await second.getByLabel('PIN').fill(seed().pin)
+  await second.getByRole('button', { name: 'Masuk' }).click()
+
+  const results: string[] = []
+  second.on('response', async (r) => {
+    if (r.url().endsWith('/api/sync')) results.push(...(await r.json()).results.map((x: { status: string }) => x.status))
+  })
+  await product(second, 'Mie Goreng Indomie').click()
+  await openCart(second)
+  await cart(second).getByRole('button', { name: 'Bayar' }).click()
+  const pay = second.getByRole('dialog', { name: 'Pembayaran' })
+  await pay.getByRole('button', { name: 'Uang pas' }).click()
+  await pay.getByRole('button', { name: 'Simpan penjualan' }).click()
+  await second.getByRole('dialog', { name: 'Struk' }).getByRole('button', { name: 'Selesai' }).click()
+
+  await second.getByRole('button', { name: 'Shift', exact: true }).click()
+  const shift = second.getByRole('dialog', { name: 'Shift' })
+  await expect(shift.getByText('Shift ini dilanjutkan dari server')).toBeVisible()
+  await shift.getByLabel('Uang di laci').fill('103500')
+  await shift.getByRole('button', { name: 'Tutup shift' }).click()
+  await shift.getByRole('button', { name: 'Ya, tutup shift' }).click()
+  await expect.poll(() => results).toEqual(['acknowledged', 'acknowledged']) // penjualan dan tutup shift
+  await fresh.close()
+})
