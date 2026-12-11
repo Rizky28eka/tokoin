@@ -94,6 +94,11 @@ class RoleMatrixTest extends TestCase
             'GET promos' => ['GET', '/api/promos', [], self::SELLERS],
             'POST promos' => ['POST', '/api/promos', [], self::OWNER_ONLY],
             'PATCH promos' => ['PATCH', '/api/promos/999', [], self::OWNER_ONLY],
+            'GET report sales' => ['GET', '/api/reports/sales?from=2026-12-01&to=2026-12-02', [], self::OWNER_MANAGER],
+            'GET report items' => ['GET', '/api/reports/items?from=2026-12-01&to=2026-12-02', [], self::OWNER_MANAGER],
+            'GET report cashiers' => ['GET', '/api/reports/cashiers?from=2026-12-01&to=2026-12-02', [], self::OWNER_MANAGER],
+            'GET report dead stock' => ['GET', '/api/reports/dead-stock', [], self::OWNER_MANAGER],
+            'GET report stock value' => ['GET', '/api/reports/stock-value', [], self::OWNER_ONLY],
             'GET audit-logs' => ['GET', '/api/audit-logs', [], self::OWNER_ONLY],
         ];
     }

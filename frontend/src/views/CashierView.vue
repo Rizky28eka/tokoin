@@ -6,6 +6,7 @@ import HistorySheet from '../components/HistorySheet.vue'
 import OrdersSheet from '../components/OrdersSheet.vue'
 import PaymentSheet, { type PaymentContext } from '../components/PaymentSheet.vue'
 import ReceivablesSheet from '../components/ReceivablesSheet.vue'
+import ReportsSheet from '../components/ReportsSheet.vue'
 import ReceiptSheet from '../components/ReceiptSheet.vue'
 import ReturnSheet from '../components/ReturnSheet.vue'
 import ScanModal from '../components/ScanModal.vue'
@@ -57,6 +58,7 @@ const showShift = ref(false)
 const showReturn = ref(false)
 const showDebt = ref(false)
 const showReceivables = ref(false)
+const showReports = ref(false)
 const showOrders = ref(false)
 // piutang seluruh toko hanya untuk Owner/Manager (server juga menolak peran lain)
 const canSeeReceivables = computed(() => ['owner', 'manager'].includes(props.session.user.role))
@@ -260,6 +262,7 @@ onBeforeUnmount(() => {
           <button v-if="customers.length" class="chip" @click="showDebt = true">Bayar utang</button>
           <button v-if="canSeeReceivables" class="chip" @click="showReceivables = true">Piutang</button>
           <button v-if="canSeeReceivables" class="chip" @click="showOrders = true">Pesanan</button>
+          <button v-if="canSeeReceivables" class="chip" @click="showReports = true">Laporan</button>
           <button class="chip" @click="showShift = true">{{ shift ? 'Shift' : 'Buka shift' }}</button>
           <button class="chip" @click="showHistory = true">Riwayat</button>
           <button v-if="cart.held.length" class="chip" @click="showHeld = !showHeld">Ditahan ({{ cart.held.length }})</button>
@@ -331,6 +334,7 @@ onBeforeUnmount(() => {
     />
     <OrdersSheet v-if="showOrders" :online="online" @close="showOrders = false" />
     <ReceivablesSheet v-if="showReceivables" :online="online" @close="showReceivables = false" />
+    <ReportsSheet v-if="showReports" :online="online" :role="session.user.role" @close="showReports = false" />
     <DebtSheet v-if="showDebt" :customers="customers" :online="online" @paid="debtPaid" @close="showDebt = false" />
     <ShiftSheet
       v-if="showShift"

@@ -139,11 +139,13 @@ class SaleIngestor
                     'tendered' => $pay['tendered'] ?? null, 'change' => $pay['change'] ?? null,
                 ], $payload['payments']));
 
+                // harga pokok per baris dicatat sekarang: biaya rata-rata barang berubah seiring penerimaan, laporan margin butuh nilai saat penjualan
+                $costs = Item::whereIn('id', array_column($payload['lines'], 'itemId'))->pluck('cost', 'id');
                 $sale->lines()->createMany(array_map(fn (array $l) => [
                     'item_id' => $l['itemId'], 'name' => $l['name'], 'unit_id' => $l['unitId'],
                     'qty' => $l['qty'], 'base_qty' => $l['baseQty'], 'unit_price' => $l['unitPrice'],
                     'list_price' => $l['listPrice'], 'subtotal' => $l['subtotal'],
-                    'discount' => $l['discount'], 'promo_discount' => $l['promoDiscount'], 'total' => $l['total'],
+                    'discount' => $l['discount'], 'promo_discount' => $l['promoDiscount'], 'cost_total' => $costs[$l['itemId']] * $l['baseQty'], 'total' => $l['total'],
                 ], $payload['lines']));
 
                 $knownPromos = Promo::whereIn('id', array_column($payload['promos'], 'promoId'))->pluck('id')->all();

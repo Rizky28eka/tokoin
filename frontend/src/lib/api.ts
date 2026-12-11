@@ -26,6 +26,10 @@ export function setSession(s: Session | null): void {
   session = s
 }
 
+export function getSession(): Session | null {
+  return session
+}
+
 export async function apiGet<T>(path: string, fetchImpl: typeof fetch = fetch): Promise<T> {
   if (!session) throw new ApiError(401, 'Belum masuk')
   const res = await fetchImpl(`/api${path}`, {

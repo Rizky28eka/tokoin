@@ -19,6 +19,7 @@ use App\Http\Controllers\PurchaseController;
 use App\Http\Controllers\PurchaseReturnController;
 use App\Http\Controllers\PurchaseSuggestionController;
 use App\Http\Controllers\ReceivableController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\SaleLookupController;
 use App\Http\Controllers\SettingController;
 use App\Http\Controllers\ShiftController;
@@ -64,6 +65,10 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
         Route::get('/customers/{customer}/ledger', [CustomerController::class, 'ledger']);
         Route::post('/customers/{customer}/credit-refunds', [CustomerDebtController::class, 'refundCredit']);
         Route::get('/receivables', [ReceivableController::class, 'index']);
+        Route::get('/reports/sales', [ReportController::class, 'sales']);
+        Route::get('/reports/items', [ReportController::class, 'items']);
+        Route::get('/reports/cashiers', [ReportController::class, 'cashiers']);
+        Route::get('/reports/dead-stock', [ReportController::class, 'deadStock']);
         Route::get('/orders', [OrderController::class, 'index']);
         Route::get('/orders/{order}', [OrderController::class, 'show']);
         Route::post('/orders/{order}/confirm', [OrderStatusController::class, 'confirm']);
@@ -137,6 +142,7 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
         Route::post('/devices', [DeviceController::class, 'store']);
         Route::post('/devices/{device}/revoke', [DeviceController::class, 'revoke']);
 
+        Route::get('/reports/stock-value', [ReportController::class, 'stockValue']);
         Route::get('/audit-logs', [AuditLogController::class, 'index']);
     });
 });

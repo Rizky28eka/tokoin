@@ -112,7 +112,8 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 
 ## Fase 6: Laporan, cadangan, perangkat, pengerasan
 
-- [ ] 6.1 Laporan harian/bulanan, margin, terlaris/lambat, stok mati, kinerja kasir, nilai stok, ekspor CSV/PDF.
+- [x] 6.1 Laporan harian/bulanan, margin, terlaris/lambat, stok mati, kinerja kasir, nilai stok, ekspor CSV/PDF.
+  (API, layar Laporan di aplikasi, CSV dari server, PDF dari perangkat. Tampilan belum dilihat di peramban/perangkat nyata. Lihat U116.)
 - [ ] 6.2 Ringkasan akhir hari ke WhatsApp pemilik.
 - [ ] 6.3 Dasbor pemilik (Quick Stats + tabel bertab status) sesuai Referensi desain.
 - [ ] 6.4 Enkripsi data lokal di perangkat dan penghapusan saat perangkat dicabut.
@@ -306,6 +307,17 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   lain, `tokoin:backup-verify` lulus pada cadangan baik dan GAGAL (kode 1) pada cadangan yang diubah, kunci salah, dan data yang buku besarnya tidak konsisten, basis data hidup tidak disentuh, koneksi bawaan
   dikembalikan, dan `tokoin:backup-decrypt` tidak menimpa berkas. TEMUAN: uji pemulihan MySQL pertama GAGAL (`ERROR 3546 ... GTID_PURGED cannot be changed`): dump bawaan `mysqldump` tidak bisa dipulihkan
   di server ber-GTID; diperbaiki dengan `--set-gtid-purged=OFF` (dilewati untuk MariaDB) dan sejak itu lulus. Jadwal harian `tokoin:backup` terdaftar hanya bila `BACKUP_KEY` terisi.
+- 6.1: `cd backend && vendor/bin/pint --test && php artisan test` -> pint lulus; SQLite 655 tes (654 lulus + 1 dilewati), MySQL (`DB_CONNECTION=mysql ... DB_DATABASE=tokoin_test`) 655 lulus, 5330 asersi.
+  `cd frontend && npx vue-tsc -b && npm test && npm run build` -> tipe bersih, 549 lulus (35 berkas), build hijau. API `GET /api/reports/{sales,items,cashiers,dead-stock}` (Owner dan Manager) dan
+  `/reports/stock-value` (Owner), `?format=csv` untuk semuanya. Yang dibuktikan tes: penjualan harian menurut JAM TOKO (20:00 UTC = 03:00 WIB tercatat di hari berikutnya), hari kosong tetap muncul,
+  penjualan void tidak masuk omzet tetapi dihitung terpisah, retur mengurangi omzet, pengelompokan bulanan, campuran metode bayar; margin barang = omzet bersih - harga pokok (harga pokok per baris dicatat saat
+  penjualan diterima: kolom baru `sale_lines.cost_total`), retur barang bisa-dijual mengembalikan biaya sedangkan retur rusak tidak, barang tanpa penjualan tetap tampil (penjual paling lambat), ringkasan per
+  kategori, penjualan lama tanpa biaya ditandai `cost_incomplete`; Manager TIDAK menerima kolom/nilai biaya dan margin (dites pada isi jawaban mentah), nilai stok khusus Owner (Manager dan Kasir 403, masuk
+  `RoleMatrixTest`); stok mati hanya barang tua yang bertumpuk dan tak laku dalam N hari (barang baru dan yang baru laku tidak termasuk); kinerja kasir (struk, batal, retur, shift, selisih kas); stok negatif
+  tidak dihitung di nilai stok; validasi rentang (terbalik, > 366 hari, format salah, group/days salah) -> 422; CSV ber-BOM UTF-8 dengan sel berawalan `=` dinetralkan agar tidak jadi rumus. Klien: rentang
+  siap pakai (hari ini/7 hari/bulan ini termasuk pergantian bulan dan tahun), kolom biaya hilang otomatis bila server tidak mengirimnya, tabel teks dan PDF A4 berhalaman banyak (potret/lanskap menurut lebar,
+  offset xref diperiksa), unduh CSV membawa token, layar: ganti rentang memuat ulang, terlaris/paling lambat/per kategori, offline menjelaskan sebabnya, galat server tampil, data kosong menonaktifkan unduh.
+  Dua galat ditemukan tes saat menulis ini dan diperbaiki: closure by-reference di laporan kasir, dan laporan kosong yang membuat tabel teks error.
 - 3.1: `cd backend && php artisan test` -> 214 lulus, 1404 asersi; `cd frontend && npm test && npm run build` -> 301 lulus (5 putaran
   berturut-turut tanpa gagal), build hijau. `StockLedger` adalah satu-satunya penulis stok: tiap perubahan = satu baris mutasi
   bertanda (satuan dasar, jenis, rujukan, waktu KEJADIAN, pengguna, perangkat); saldo = jumlah mutasi; `items.stock_qty` hanya
@@ -830,6 +842,8 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 - U114. Uji konkurensi memakai peladen bawaan PHP (8 pekerja) dan MySQL 26.10 lokal, bukan Nginx + PHP-FPM + MySQL 8.4 di VPS; angka latensi dan laju tidak mewakili VPS. Skenario lain yang berebut barang (retur, void, penerimaan barang, opname) sudah ikut terkunci lewat `StockLedger::post`, tetapi urutan kunci antar-barang pada operasi multi-barang selain penjualan belum diuji serentak. Uji ini belum masuk CI (butuh layanan MySQL).
 
 - U115. Cadangan: (a) dienkripsi seluruhnya di memori (batas 512 MB), cukup untuk satu toko tetapi bukan basis data yang sangat besar; (b) salinan ke luar server adalah langkah manual pemilik (contoh `rsync` di `deploy.md`), belum diotomatisasi atau diuji; (c) jadwal 02:00 hanya terbukti terdaftar (`schedule:list`), bukan berjalan sendiri di server; (d) pemulihan ke basis data HIDUP adalah prosedur manual di `deploy.md` yang belum pernah dijalankan di sini (yang diuji ialah pemulihan ke basis data sementara); (e) pengguna MySQL produksi perlu hak CREATE/DROP agar `tokoin:backup-verify` bisa jalan; (f) belum ada pemberitahuan bila cadangan harian gagal (hanya kode keluar penjadwal dan log); (g) diuji dengan `mysqldump` dari MySQL 26.10, bukan 8.4.
+
+- U116. Laporan: (a) layar dan PDF belum dilihat di peramban/ponsel/tablet nyata (hanya tes komponen jsdom dan struktur PDF); PDF hanya ASCII dengan font Courier dan memotong teks lebih dari 30 karakter per kolom; (b) margin per barang memakai omzet baris (setelah diskon baris dan promo) dan TIDAK membagi diskon keranjang manual maupun pembulatan ke barang, jadi total margin barang sedikit lebih besar dari laba kotor sebenarnya bila ada diskon keranjang; (c) agregasi harian dikerjakan di PHP dan dibatasi 366 hari, belum diuji pada puluhan ribu penjualan (laju sinkron diuji di 6.8, bukan laporan); (d) laporan butuh internet (dihitung di server), tidak tersedia offline; (e) piutang dan utang pemasok tetap di layar Piutang/endpoint `payables` masing-masing, belum digabung ke laporan; (f) tidak ada pengelompokan per jam atau per kasir pada laporan penjualan.
 
 ## Pertanyaan terbuka
 
