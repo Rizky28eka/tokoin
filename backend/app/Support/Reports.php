@@ -230,4 +230,91 @@ class Reports
 
         return ['rows' => $rows, 'totals' => ['items' => array_sum(array_column($rows, 'items')), 'qty' => array_sum(array_column($rows, 'qty')), 'value' => array_sum(array_column($rows, 'value'))]];
     }
+
+    /** Persen perubahan dibanding periode sebelumnya, satu desimal; kosong bila pembanding nol (tidak ada dasar untuk persen). */
+    private static function delta(int|float $now, int|float $before): ?float
+    {
+        return $before == 0 ? null : round(($now - $before) / $before * 100, 1);
+    }
+
+    /**
+     * Kartu "Quick Stats" untuk satu hari (jam toko) dibandingkan dengan hari sebelumnya, plus barang terlaris dan campuran pembayaran.
+     * Margin hanya untuk Owner; Manager mendapat kartu Retur sebagai gantinya.
+     *
+     * @return array{date: string, cards: list<array<string, mixed>>, top_items: list<array<string, mixed>>, payments: array<string, int>, new_orders: int}
+     */
+    public static function overview(string $date, bool $withCost): array
+    {
+        $prev = CarbonImmutable::parse($date)->subDay()->format('Y-m-d');
+        $today = self::sales($date, $date, 'day');
+        $before = self::sales($prev, $prev, 'day');
+        $t = $today['totals'];
+        $b = $before['totals'];
+        $avg = fn (array $x) => $x['sales_count'] > 0 ? intdiv($x['net'], $x['sales_count']) : 0;
+
+        $items = self::items($date, $date, $withCost);
+        $cards = [
+            ['key' => 'net', 'label' => 'Omzet hari ini', 'value' => $t['net'], 'fmt' => 'rupiah', 'delta' => self::delta($t['net'], $b['net']), 'caption' => 'dibanding kemarin'],
+            ['key' => 'sales_count', 'label' => 'Jumlah struk', 'value' => $t['sales_count'], 'fmt' => 'int', 'delta' => self::delta($t['sales_count'], $b['sales_count']), 'caption' => 'dibanding kemarin'],
+            ['key' => 'avg_basket', 'label' => 'Rata-rata belanja', 'value' => $avg($t), 'fmt' => 'rupiah', 'delta' => self::delta($avg($t), $avg($b)), 'caption' => 'dibanding kemarin'],
+        ];
+        $cards[] = $withCost
+            ? ['key' => 'margin', 'label' => 'Margin kotor', 'value' => $items['totals']['margin'], 'fmt' => 'rupiah', 'delta' => self::delta($items['totals']['margin'], self::items($prev, $prev, true)['totals']['margin']), 'caption' => 'dibanding kemarin']
+            : ['key' => 'returns', 'label' => 'Retur hari ini', 'value' => $t['returns'], 'fmt' => 'rupiah', 'delta' => self::delta($t['returns'], $b['returns']), 'caption' => 'dibanding kemarin'];
+        $overdue = Receivables::report(CarbonImmutable::now())['totals']['overdue'];
+        $low = Item::where('is_active', true)->where('min_stock', '>', 0)->whereColumn('stock_qty', '<', 'min_stock')->count();
+        $cards[] = ['key' => 'overdue', 'label' => 'Piutang menunggak', 'value' => (int) $overdue, 'fmt' => 'rupiah', 'delta' => null, 'caption' => 'perlu ditagih'];
+        $cards[] = ['key' => 'low_stock', 'label' => 'Stok menipis', 'value' => $low, 'fmt' => 'int', 'delta' => null, 'caption' => 'di bawah stok minimum'];
+
+        $top = collect($items['rows'])->where('qty_sold', '>', 0)->sortByDesc('qty_sold')->take(5)
+            ->map(fn ($r) => ['name' => $r['name'], 'qty_sold' => $r['qty_sold'], 'revenue' => $r['revenue']])->values()->all();
+
+        return ['date' => $date, 'cards' => $cards, 'top_items' => $top, 'payments' => $today['payments'], 'new_orders' => DB::table('orders')->where('status', 'new')->count()];
+    }
+
+    /** Teks ringkasan akhir hari untuk WhatsApp pemilik (pemilik yang menekan kirim; tidak ada pengiriman otomatis). */
+    public static function daySummaryText(string $date, string $shop): string
+    {
+        $o = self::overview($date, true);
+        $c = collect($o['cards'])->keyBy('key');
+        $rp = fn (int $n) => ($n < 0 ? '-' : '').'Rp '.number_format(abs($n), 0, ',', '.');
+        $arrow = fn (?float $d) => $d === null ? '' : ' ('.($d >= 0 ? '+' : '').str_replace('.', ',', (string) $d).'% vs kemarin)';
+
+        [$start, $end] = self::range($date, $date);
+        $variance = 0;
+        $closed = 0;
+        foreach (Shift::whereNotNull('closed_at')->where('closed_at', '>=', $start)->where('closed_at', '<', $end)->get() as $sh) {
+            $closed++;
+            $variance += (int) $sh->variance();
+        }
+
+        $lines = ["*{$shop}: ringkasan {$date}*", '',
+            'Omzet: '.$rp($c['net']['value']).$arrow($c['net']['delta']),
+            "Struk: {$c['sales_count']['value']}".$arrow($c['sales_count']['delta']),
+            'Rata-rata belanja: '.$rp($c['avg_basket']['value']),
+            'Margin kotor: '.$rp($c['margin']['value']),
+        ];
+        if ($o['payments']) {
+            $names = ['cash' => 'Tunai', 'qris' => 'QRIS', 'kasbon' => 'Kasbon'];
+            $lines[] = 'Pembayaran: '.collect($o['payments'])->map(fn ($v, $m) => ($names[$m] ?? $m).' '.$rp($v))->implode(', ');
+        }
+        if ($o['top_items']) {
+            $lines[] = '';
+            $lines[] = 'Terlaris:';
+            foreach ($o['top_items'] as $i => $t) {
+                $lines[] = ($i + 1).". {$t['name']} ({$t['qty_sold']})";
+            }
+        }
+        $lines[] = '';
+        if ($closed > 0) {
+            $lines[] = "Shift ditutup: {$closed}, selisih kas ".$rp($variance);
+        }
+        $lines[] = 'Piutang menunggak: '.$rp($c['overdue']['value']);
+        $lines[] = "Stok menipis: {$c['low_stock']['value']} barang";
+        if ($o['new_orders'] > 0) {
+            $lines[] = "Pesanan baru menunggu: {$o['new_orders']}";
+        }
+
+        return implode("\n", $lines);
+    }
 }

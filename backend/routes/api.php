@@ -65,6 +65,7 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
         Route::get('/customers/{customer}/ledger', [CustomerController::class, 'ledger']);
         Route::post('/customers/{customer}/credit-refunds', [CustomerDebtController::class, 'refundCredit']);
         Route::get('/receivables', [ReceivableController::class, 'index']);
+        Route::get('/reports/overview', [ReportController::class, 'overview']);
         Route::get('/reports/sales', [ReportController::class, 'sales']);
         Route::get('/reports/items', [ReportController::class, 'items']);
         Route::get('/reports/cashiers', [ReportController::class, 'cashiers']);
@@ -142,6 +143,7 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
         Route::post('/devices', [DeviceController::class, 'store']);
         Route::post('/devices/{device}/revoke', [DeviceController::class, 'revoke']);
 
+        Route::get('/reports/day-summary', [ReportController::class, 'daySummary']);
         Route::get('/reports/stock-value', [ReportController::class, 'stockValue']);
         Route::get('/audit-logs', [AuditLogController::class, 'index']);
     });

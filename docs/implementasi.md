@@ -114,8 +114,10 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 
 - [x] 6.1 Laporan harian/bulanan, margin, terlaris/lambat, stok mati, kinerja kasir, nilai stok, ekspor CSV/PDF.
   (API, layar Laporan di aplikasi, CSV dari server, PDF dari perangkat. Tampilan belum dilihat di peramban/perangkat nyata. Lihat U116.)
-- [ ] 6.2 Ringkasan akhir hari ke WhatsApp pemilik.
-- [ ] 6.3 Dasbor pemilik (Quick Stats + tabel bertab status) sesuai Referensi desain.
+- [x] 6.2 Ringkasan akhir hari ke WhatsApp pemilik.
+  (Sesuai README: teks disusun server, pemilik menekan kirim lewat tautan wa.me; TIDAK ada pengiriman otomatis atau API WhatsApp berbayar. Lihat U117.)
+- [x] 6.3 Dasbor pemilik (Quick Stats + tabel bertab status) sesuai Referensi desain.
+  (Enam kartu, tabel pesanan bertab dengan pencarian dan chip status; tampilan belum dilihat di perangkat nyata. Lihat U117.)
 - [ ] 6.4 Enkripsi data lokal di perangkat dan penghapusan saat perangkat dicabut.
 - [x] 6.5 Cadangan harian terenkripsi dengan retensi dan tes pemulihan.
   (Selesai di mesin pengembangan terhadap SQLite dan MySQL sungguhan. Penyalinan ke luar server dan jadwal otomatis di VPS BELUM dicoba. Lihat U115.)
@@ -318,6 +320,14 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   siap pakai (hari ini/7 hari/bulan ini termasuk pergantian bulan dan tahun), kolom biaya hilang otomatis bila server tidak mengirimnya, tabel teks dan PDF A4 berhalaman banyak (potret/lanskap menurut lebar,
   offset xref diperiksa), unduh CSV membawa token, layar: ganti rentang memuat ulang, terlaris/paling lambat/per kategori, offline menjelaskan sebabnya, galat server tampil, data kosong menonaktifkan unduh.
   Dua galat ditemukan tes saat menulis ini dan diperbaiki: closure by-reference di laporan kasir, dan laporan kosong yang membuat tabel teks error.
+- 6.2 dan 6.3: `cd backend && vendor/bin/pint --test && php artisan test` -> pint lulus; SQLite 664 tes (663 lulus + 1 dilewati), MySQL 664 lulus, 5416 asersi. `cd frontend && npx vue-tsc -b && npm test && npm run build` -> tipe bersih,
+  561 lulus (37 berkas), build hijau. Gambar referensi `dashboard-confidency-order-queue.png` dilihat sebelum menulis: baris enam kartu Quick Stats (angka besar, chip delta hijau/merah, keterangan), kotak pencarian, tab status
+  di atas tabel, chip status berwarna. API `GET /api/reports/overview` (Owner dan Manager) dan `GET /api/reports/day-summary` (Owner). Dibuktikan: enam kartu (omzet, struk, rata-rata belanja, margin untuk Owner / retur untuk
+  Manager, piutang menunggak, stok menipis) dengan persen perubahan terhadap KEMARIN yang benar (7.000 vs 5.000 = +40%, margin 1.400 vs 2.000 = -30%) dan kosong (bukan 0%/tak terhingga) bila kemarin nol; Manager tidak menerima kata
+  "margin" sama sekali di jawaban; teks ringkasan memuat omzet+delta, struk, margin, campuran bayar, terlaris, selisih kas shift yang ditutup hari itu, piutang menunggak, stok menipis, pesanan baru; tautan `wa.me` ke
+  `whatsapp_number` pemilik berisi teks yang sama (null bila nomor belum diisi); Manager dan Kasir 403 (masuk `RoleMatrixTest`). Klien: kartu dan chip delta (naik hijau, turun merah, sama abu-abu, tanpa pembanding tanpa chip),
+  tab Semua/Baru/Diproses/Selesai-Batal dengan hitungan yang jumlahnya = semua pesanan, pencarian nama/kode digabung tab, setiap status server punya label dan warna, ringkasan WhatsApp hanya menjadi tautan bila lolos `safeWhatsappUrl`
+  (tautan `javascript:` ditolak, teks tetap bisa disalin), Manager tanpa tombol ringkasan dan tanpa kartu margin, offline dan galat server dijelaskan.
 - 3.1: `cd backend && php artisan test` -> 214 lulus, 1404 asersi; `cd frontend && npm test && npm run build` -> 301 lulus (5 putaran
   berturut-turut tanpa gagal), build hijau. `StockLedger` adalah satu-satunya penulis stok: tiap perubahan = satu baris mutasi
   bertanda (satuan dasar, jenis, rujukan, waktu KEJADIAN, pengguna, perangkat); saldo = jumlah mutasi; `items.stock_qty` hanya
@@ -844,6 +854,8 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 - U115. Cadangan: (a) dienkripsi seluruhnya di memori (batas 512 MB), cukup untuk satu toko tetapi bukan basis data yang sangat besar; (b) salinan ke luar server adalah langkah manual pemilik (contoh `rsync` di `deploy.md`), belum diotomatisasi atau diuji; (c) jadwal 02:00 hanya terbukti terdaftar (`schedule:list`), bukan berjalan sendiri di server; (d) pemulihan ke basis data HIDUP adalah prosedur manual di `deploy.md` yang belum pernah dijalankan di sini (yang diuji ialah pemulihan ke basis data sementara); (e) pengguna MySQL produksi perlu hak CREATE/DROP agar `tokoin:backup-verify` bisa jalan; (f) belum ada pemberitahuan bila cadangan harian gagal (hanya kode keluar penjadwal dan log); (g) diuji dengan `mysqldump` dari MySQL 26.10, bukan 8.4.
 
 - U116. Laporan: (a) layar dan PDF belum dilihat di peramban/ponsel/tablet nyata (hanya tes komponen jsdom dan struktur PDF); PDF hanya ASCII dengan font Courier dan memotong teks lebih dari 30 karakter per kolom; (b) margin per barang memakai omzet baris (setelah diskon baris dan promo) dan TIDAK membagi diskon keranjang manual maupun pembulatan ke barang, jadi total margin barang sedikit lebih besar dari laba kotor sebenarnya bila ada diskon keranjang; (c) agregasi harian dikerjakan di PHP dan dibatasi 366 hari, belum diuji pada puluhan ribu penjualan (laju sinkron diuji di 6.8, bukan laporan); (d) laporan butuh internet (dihitung di server), tidak tersedia offline; (e) piutang dan utang pemasok tetap di layar Piutang/endpoint `payables` masing-masing, belum digabung ke laporan; (f) tidak ada pengelompokan per jam atau per kasir pada laporan penjualan.
+
+- U117. Dasbor dan ringkasan: (a) tidak ada pengiriman otomatis ke WhatsApp (README sengaja memilih tautan wa.me tanpa API berbayar; pengiriman otomatis butuh templat Meta yang disetujui dan kredensial, belum ada); (b) layar belum dilihat di tablet/ponsel nyata dan tidak ada sidebar bergrup seperti gambar (aplikasi ini satu layar kasir dengan lembar-lembar, bukan aplikasi web berbilah sisi); (c) kartu "stok menipis" hanya menghitung barang yang `min_stock`-nya diisi; (d) tabel pesanan memuat 200 pesanan terbaru dari API yang ada, tanpa halaman; (e) dasbor tidak menyegarkan sendiri (tombol Muat ulang), berbeda dari "auto-refreshing" pada gambar.
 
 ## Pertanyaan terbuka
 

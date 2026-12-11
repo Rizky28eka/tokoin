@@ -3,7 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Enums\Role;
+use App\Models\Setting;
 use App\Support\Reports;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -36,6 +38,24 @@ class ReportController extends Controller
         $f = $request->validate(['days' => ['sometimes', 'integer', 'between:7,365']]);
 
         return $this->out($request, 'stok-mati', fn () => Reports::deadStock($f['days'] ?? 60, $this->isOwner($request)));
+    }
+
+    public function overview(Request $request): JsonResponse
+    {
+        $f = $request->validate(['date' => ['sometimes', 'date_format:Y-m-d']]);
+
+        return response()->json(Reports::overview($f['date'] ?? now(Setting::current()['timezone'])->format('Y-m-d'), $this->isOwner($request)));
+    }
+
+    /** Teks ringkasan akhir hari + tautan wa.me ke nomor pemilik (pengaturan whatsapp_number). Hanya Owner: memuat margin. */
+    public function daySummary(Request $request): JsonResponse
+    {
+        $f = $request->validate(['date' => ['sometimes', 'date_format:Y-m-d']]);
+        $settings = Setting::current();
+        $text = Reports::daySummaryText($f['date'] ?? now($settings['timezone'])->format('Y-m-d'), $settings['shop_name']);
+        $phone = $settings['whatsapp_number'];
+
+        return response()->json(['text' => $text, 'whatsapp_url' => $phone ? 'https://wa.me/'.$phone.'?text='.rawurlencode($text) : null]);
     }
 
     public function stockValue(Request $request): Response

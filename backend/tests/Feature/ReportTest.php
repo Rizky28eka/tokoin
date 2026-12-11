@@ -4,9 +4,12 @@ namespace Tests\Feature;
 
 use App\Enums\Role;
 use App\Models\Category;
+use App\Models\Customer;
 use App\Models\Item;
 use App\Models\Sale;
 use App\Models\Unit;
+use App\Support\Ledger;
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\Concerns\SignsIn;
@@ -268,5 +271,80 @@ class ReportTest extends TestCase
         ] as $uri) {
             $this->report('owner', $uri)->assertStatus(422);
         }
+    }
+
+    private function seedOverviewData(): void
+    {
+        $this->seedSales();
+        DB::table('sales')->where('total', 5000)->update(['sold_at' => '2026-12-08 05:00:00']); // teh (qris, biaya 3.000) menjadi penjualan kemarin
+        DB::table('items')->where('id', $this->mie->id)->update(['min_stock' => 10, 'stock_qty' => 3]);
+        $c = Customer::create(['name' => 'Bu Sari']);
+        Ledger::opening($c->id, 50000, 'open:'.$c->id, now(), $this->cashierId, null, CarbonImmutable::parse('2026-11-01'));
+    }
+
+    public function test_overview_cards_compare_with_yesterday_and_owner_gets_margin(): void
+    {
+        $this->seedOverviewData();
+
+        $r = $this->report('owner', '/api/reports/overview?date=2026-12-09')->assertOk();
+
+        $cards = collect($r->json('cards'))->keyBy('key');
+        $this->assertSame(['net', 'sales_count', 'avg_basket', 'margin', 'overdue', 'low_stock'], $cards->keys()->all());
+        $this->assertSame(7000, $cards['net']['value']);
+        $this->assertEquals(40.0, $cards['net']['delta'], '7.000 dari 5.000 kemarin');
+        $this->assertSame(1, $cards['sales_count']['value']);
+        $this->assertEquals(0.0, $cards['sales_count']['delta'], '1 struk hari ini, 1 kemarin');
+        $this->assertSame(1400, $cards['margin']['value']);
+        $this->assertEquals(-30.0, $cards['margin']['delta'], '1.400 dari 2.000 kemarin');
+        $this->assertSame(50000, $cards['overdue']['value']);
+        $this->assertSame(1, $cards['low_stock']['value']);
+        $this->assertSame(['Mie Goreng'], array_column($r->json('top_items'), 'name'));
+    }
+
+    public function test_delta_is_null_when_yesterday_had_nothing_to_compare(): void
+    {
+        $this->seedSales();
+
+        $cards = collect($this->report('owner', '/api/reports/overview?date=2026-12-09')->json('cards'))->keyBy('key');
+
+        $this->assertNull($cards['net']['delta'], 'kemarin nol: tidak ada dasar persen');
+    }
+
+    public function test_manager_overview_has_no_margin_and_shows_returns_instead(): void
+    {
+        $this->seedOverviewData();
+
+        $r = $this->report('manager', '/api/reports/overview?date=2026-12-09')->assertOk();
+
+        $this->assertSame(['net', 'sales_count', 'avg_basket', 'returns', 'overdue', 'low_stock'], array_column($r->json('cards'), 'key'));
+        $this->assertStringNotContainsString('margin', $r->getContent());
+        $this->report('cashier', '/api/reports/overview')->assertForbidden();
+    }
+
+    public function test_day_summary_text_and_whatsapp_link_for_the_owner(): void
+    {
+        $this->seedOverviewData();
+        $this->report('owner', '/api/reports/day-summary?date=2026-12-09')->assertOk()->assertJsonPath('whatsapp_url', null);
+
+        $this->as('owner')->putJson('/api/settings', ['whatsapp_number' => '6281234567890', 'shop_name' => 'Toko Bu Tini'])->assertOk();
+        $r = $this->report('owner', '/api/reports/day-summary?date=2026-12-09')->assertOk();
+
+        $text = $r->json('text');
+        foreach (['*Toko Bu Tini: ringkasan 2026-12-09*', 'Omzet: Rp 7.000 (+40% vs kemarin)', 'Struk: 1', 'Margin kotor: Rp 1.400', '1. Mie Goreng (2)', 'Piutang menunggak: Rp 50.000', 'Stok menipis: 1 barang'] as $want) {
+            $this->assertStringContainsString($want, $text);
+        }
+        $this->assertSame('https://wa.me/6281234567890?text='.rawurlencode($text), $r->json('whatsapp_url'));
+        $this->report('manager', '/api/reports/day-summary')->assertForbidden();
+    }
+
+    public function test_day_summary_reports_cash_variance_of_shifts_closed_that_day(): void
+    {
+        $this->seedSales();
+        $this->sync([['id' => 'close-1', 'type' => 'shift_close', 'payload' => ['shift_id' => 'open-1', 'closed_at' => '2026-12-09T10:00:00.000Z', 'counted_cash' => 100000,
+            'sales_count' => 4, 'movements_count' => 0, 'returns_count' => 0, 'voids_count' => 0, 'cashier_id' => $this->cashierId]]]);
+
+        $text = $this->report('owner', '/api/reports/day-summary?date=2026-12-09')->json('text');
+
+        $this->assertStringContainsString('Shift ditutup: 1, selisih kas -Rp ', $text, 'laci dihitung 100.000 padahal seharusnya lebih (modal + tunai): kurang');
     }
 }
