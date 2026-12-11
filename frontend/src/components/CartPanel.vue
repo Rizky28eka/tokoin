@@ -34,6 +34,7 @@ function onQty(i: number, e: Event) {
         <div class="meta muted">
           <span class="money">{{ formatRupiah(cart.result.lines[i].unitPrice) }}</span>
           <span v-if="cart.result.lines[i].tierApplied" class="tier">Harga grosir</span>
+          <span v-if="cart.result.lines[i].promoDiscount > 0" class="tier">Promo -{{ formatRupiah(cart.result.lines[i].promoDiscount) }}</span>
           <select v-if="l.item.conversions.length" :value="l.unitId" :aria-label="`Satuan ${l.item.name}`" @change="cart.setUnit(i, Number(($event.target as HTMLSelectElement).value))">
             <option v-for="u in unitsOf(i)" :key="u" :value="u">{{ units[u] ?? `satuan ${u}` }}</option>
           </select>
@@ -51,6 +52,7 @@ function onQty(i: number, e: Event) {
     <footer>
       <dl>
         <div><dt>Subtotal</dt><dd class="money">{{ formatRupiah(cart.result.subtotal) }}</dd></div>
+        <div v-for="pr in cart.result.appliedPromos" :key="pr.promoId" class="promo"><dt>Promo {{ pr.name }}</dt><dd class="money">-{{ formatRupiah(pr.amount) }}</dd></div>
         <div v-if="cart.result.rounding !== 0"><dt>Pembulatan</dt><dd class="money">{{ formatRupiah(cart.result.rounding) }}</dd></div>
         <div class="total"><dt>Total</dt><dd class="money">{{ formatRupiah(cart.result.total) }}</dd></div>
       </dl>

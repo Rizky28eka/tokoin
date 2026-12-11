@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { calculateCart, type CartResult, type Discount } from '../lib/cart'
+import { localTimeOf, type Promo } from '../lib/promo'
 import { db, type LocalItem, type SaleRecord, type StoredCart } from '../lib/db'
 import type { PaymentRecord } from '../lib/payments'
 import { finalizeSale } from '../lib/sales'
@@ -29,6 +30,9 @@ export const useCartsStore = defineStore('carts', () => {
   const carts = ref<CartDoc[]>([first])
   const activeId = ref<string>(first.id)
   const rounding = ref<0 | 100 | 500>(0)
+  /** promo yang diunduh perangkat; jendela hari/jam diperiksa terhadap `clock` */
+  const promos = ref<Promo[]>([])
+  const clock = ref(Date.now())
 
   const active = computed(() => carts.value.find((c) => c.id === activeId.value)!)
   const held = computed(() => carts.value.filter((c) => c.status === 'held'))
@@ -37,6 +41,8 @@ export const useCartsStore = defineStore('carts', () => {
       lines: active.value.lines.map((l) => ({ item: l.item, unitId: l.unitId, qty: l.qty, discount: l.discount })),
       customerGroupId: active.value.customerGroupId,
       rounding: rounding.value,
+      promos: promos.value,
+      at: localTimeOf(new Date(clock.value)),
     }),
   )
 
@@ -142,6 +148,11 @@ export const useCartsStore = defineStore('carts', () => {
     await persist(cart)
   }
 
+  /** Maju­kan jam yang dipakai promo (dipanggil berkala oleh layar kasir dan saat bayar). */
+  function refreshClock(at: number = Date.now()): void {
+    clock.value = at
+  }
+
   let checkingOut = false
 
   /**
@@ -163,6 +174,7 @@ export const useCartsStore = defineStore('carts', () => {
     try {
       const old = active.value
       if (old.lines.length === 0) return null
+      refreshClock(ctx.now?.getTime()) // promo dinilai pada saat penjualan, bukan saat layar terakhir diperbarui
       await persist(old) // pastikan baris keranjang terbaru ada di basis data lokal
       const sale = await finalizeSale({
         cartId: old.id,
@@ -187,5 +199,5 @@ export const useCartsStore = defineStore('carts', () => {
     }
   }
 
-  return { carts, active, held, result, rounding, init, addItem, setQty, setUnit, removeLine, hold, resume, discard, checkout }
+  return { carts, active, held, result, rounding, promos, refreshClock, init, addItem, setQty, setUnit, removeLine, hold, resume, discard, checkout }
 })

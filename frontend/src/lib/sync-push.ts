@@ -31,9 +31,11 @@ export function toServerPayload(s: SaleRecord) {
     subtotal: s.subtotal,
     line_discounts: s.lineDiscounts,
     cart_discount: s.cartDiscount,
+    promo_discount: s.promoDiscount ?? 0,
+    promos: s.promos ?? [],
     rounding: s.rounding,
     total: s.total,
-    lines: s.lines,
+    lines: s.lines.map((l) => ({ ...l, promoDiscount: l.promoDiscount ?? 0 })),
     payments: s.payments,
   }
 }

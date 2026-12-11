@@ -31,6 +31,8 @@ export interface CartItem {
 
 export type Discount = { type: 'percent'; value: number } | { type: 'amount'; value: number }
 
+import { evaluatePromos, localTimeOf, type AppliedPromo, type LocalTime, type Promo } from './promo'
+
 export interface CartLine {
   item: CartItem
   unitId: number
@@ -44,6 +46,10 @@ export interface Cart {
   discount?: Discount
   /** pembulatan total: 0 (tidak), 100 atau 500 */
   rounding?: 0 | 100 | 500
+  /** promo yang diunduh perangkat; kosong = tanpa promo */
+  promos?: Promo[]
+  /** saat penjualan menurut jam toko, untuk jendela hari/jam promo; bawaan: sekarang */
+  at?: LocalTime
 }
 
 export interface LineResult {
@@ -58,6 +64,8 @@ export interface LineResult {
   tierApplied: boolean
   subtotal: number
   discount: number
+  /** potongan promo pada baris ini (terpisah dari diskon manual) */
+  promoDiscount: number
   total: number
 }
 
@@ -66,6 +74,9 @@ export interface CartResult {
   subtotal: number
   lineDiscounts: number
   cartDiscount: number
+  /** semua potongan promo (baris + keranjang); tidak masuk batas diskon manual kasir */
+  promoDiscount: number
+  appliedPromos: AppliedPromo[]
   /** selisih pembulatan sebagai baris tersendiri (bisa negatif) */
   rounding: number
   total: number
@@ -146,18 +157,48 @@ export function calculateCart(cart: Cart): CartResult {
       tierApplied,
       subtotal,
       discount,
+      promoDiscount: 0,
       total: subtotal - discount,
     }
   })
 
+  // Promo dihitung setelah harga bertingkat dan diskon manual baris, sebelum diskon manual keranjang dan pembulatan.
+  const promo = evaluatePromos(
+    lines.map((l, i) => ({
+      itemId: l.itemId,
+      unitId: l.unitId,
+      baseUnitId: cart.lines[i].item.baseUnitId,
+      unitPrice: l.unitPrice,
+      qty: l.qty,
+      subtotal: l.subtotal,
+      discount: l.discount,
+    })),
+    cart.promos ?? [],
+    cart.at ?? localTimeOf(new Date()),
+  )
+  lines.forEach((l, i) => {
+    l.promoDiscount = promo.lineAmounts[i]
+    l.total = l.subtotal - l.discount - l.promoDiscount
+  })
+
   const subtotal = lines.reduce((s, l) => s + l.subtotal, 0)
   const lineDiscounts = lines.reduce((s, l) => s + l.discount, 0)
-  const afterLines = subtotal - lineDiscounts
+  const promoDiscount = promo.lineAmounts.reduce((s, n) => s + n, 0) + promo.cartAmount
+  const afterLines = subtotal - lineDiscounts - promoDiscount
   const cartDiscount = discountAmount(afterLines, cart.discount)
   const beforeRounding = afterLines - cartDiscount
   const total = roundTo(beforeRounding, cart.rounding ?? 0)
 
-  return { lines, subtotal, lineDiscounts, cartDiscount, rounding: total - beforeRounding, total }
+  return {
+    lines,
+    subtotal,
+    lineDiscounts,
+    cartDiscount,
+    promoDiscount,
+    appliedPromos: promo.applied,
+    rounding: total - beforeRounding,
+    total,
+  }
 }
 
 /** Persentase diskon total terhadap subtotal (0–100), untuk memeriksa batas per peran. */

@@ -7,6 +7,7 @@ import {
   unitPriceFor,
   type CartItem,
 } from './cart'
+import type { Promo } from './promo'
 
 const PCS = 1
 const PACK = 2
@@ -198,5 +199,59 @@ describe('batas diskon per peran', () => {
       discount: { type: 'percent', value: 3 },
     })
     expect(needsManagerApproval(r, 5)).toBe(true) // ±5,9%
+  })
+})
+
+describe('promo di keranjang', () => {
+  const promo = (over: Partial<Promo>): Promo => ({
+    id: 1, name: 'Beli 2 gratis 1', type: 'buy_x_get_y', itemId: 1, unitId: null, stackable: false, startsOn: null, endsOn: null, days: [],
+    timeFrom: null, timeTo: null, buyQty: 2, freeQty: 1, bundleQty: null, bundlePrice: null, price: null, minAmount: null,
+    discountType: null, discountValue: null, maxDiscount: null, ...over,
+  })
+  const at = { date: '2026-12-09', dow: 3, minutes: 600 }
+
+  it('potongan promo dikurangkan dari total baris dan keranjang, terpisah dari diskon manual', () => {
+    const r = calculateCart({ lines: [line(3)], promos: [promo({})], at })
+    expect(r.subtotal).toBe(10500)
+    expect(r.lines[0].promoDiscount).toBe(3500)
+    expect(r.lines[0].total).toBe(7000)
+    expect(r.lineDiscounts).toBe(0)
+    expect(r.promoDiscount).toBe(3500)
+    expect(r.appliedPromos).toEqual([{ promoId: 1, name: 'Beli 2 gratis 1', amount: 3500 }])
+    expect(r.total).toBe(7000)
+  })
+
+  it('promo tidak masuk persentase diskon manual, jadi tidak memerlukan PIN manajer', () => {
+    const r = calculateCart({ lines: [line(3)], promos: [promo({})], at })
+    expect(needsManagerApproval(r, 5)).toBe(false)
+  })
+
+  it('diskon manual keranjang dihitung dari sisa setelah promo, lalu dibulatkan', () => {
+    const r = calculateCart({ lines: [line(3)], promos: [promo({})], at, discount: { type: 'percent', value: 10 }, rounding: 500 })
+    // 10.500 - 3.500 = 7.000; diskon 10% = 700; 6.300 dibulatkan ke 6.500
+    expect(r.cartDiscount).toBe(700)
+    expect(r.rounding).toBe(200)
+    expect(r.total).toBe(6500)
+  })
+
+  it('promo belanja minimum menurunkan total dan tercatat sebagai potongan keranjang', () => {
+    const spend = promo({ id: 4, name: 'Hemat', type: 'min_spend', itemId: null, minAmount: 10000, discountType: 'amount', discountValue: 1000, buyQty: null, freeQty: null })
+    const r = calculateCart({ lines: [line(3)], promos: [spend], at })
+    expect(r.lines[0].promoDiscount).toBe(0)
+    expect(r.promoDiscount).toBe(1000)
+    expect(r.total).toBe(9500)
+  })
+
+  it('tanpa promo hasilnya sama seperti sebelumnya', () => {
+    const r = calculateCart({ lines: [line(3)] })
+    expect(r.promoDiscount).toBe(0)
+    expect(r.appliedPromos).toEqual([])
+    expect(r.total).toBe(10500)
+  })
+
+  it('promo di luar jendela jam tidak berlaku', () => {
+    const happy = promo({ type: 'time_price', price: 3000, buyQty: null, freeQty: null, timeFrom: '14:00', timeTo: '17:00' })
+    expect(calculateCart({ lines: [line(2)], promos: [happy], at }).promoDiscount).toBe(0)
+    expect(calculateCart({ lines: [line(2)], promos: [happy], at: { ...at, minutes: 15 * 60 } }).promoDiscount).toBe(1000)
   })
 })

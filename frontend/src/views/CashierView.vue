@@ -24,7 +24,7 @@ import { pushOutbox } from '../lib/sync-push'
 import { attachKeyboardScanner } from '../lib/scan-buffer'
 import { rankItems } from '../lib/search'
 import type { StoredSession } from '../lib/session'
-import { loadLookups, DEFAULT_SETTINGS, type Settings } from '../lib/sync-lookups'
+import { loadLookups, loadPromos, DEFAULT_SETTINGS, type Settings } from '../lib/sync-lookups'
 import { pullCustomers } from '../lib/sync-customers'
 import { pullItems } from '../lib/sync-items'
 import { useCartsStore } from '../stores/carts'
@@ -199,6 +199,7 @@ async function sync() {
     units.value = l.units
     settings.value = l.settings
     cart.rounding = l.settings.rounding
+    cart.promos = await loadPromos()
     await reload()
   } catch (e) {
     if ((e as { status?: number }).status === 401) emit('logout')
@@ -207,6 +208,8 @@ async function sync() {
     syncing.value = false
   }
 }
+
+let clockTimer: ReturnType<typeof setInterval> | undefined
 
 const setOnline = () => {
   online.value = navigator.onLine
@@ -221,6 +224,8 @@ onMounted(async () => {
     settings.value = l.settings
     cart.rounding = l.settings.rounding
   }
+  cart.promos = await loadPromos().catch(() => [])
+  clockTimer = setInterval(() => cart.refreshClock(), 30_000)
   await cart.init()
   await loadShift()
   detach = attachKeyboardScanner(onScan)
@@ -230,6 +235,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   detach?.()
+  if (clockTimer) clearInterval(clockTimer)
   window.removeEventListener('online', setOnline)
   window.removeEventListener('offline', setOnline)
 })

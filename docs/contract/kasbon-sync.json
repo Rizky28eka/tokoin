@@ -1,5 +1,5 @@
 {
-  "_catatan": "Kontrak penjualan kasbon. Dipakai tes klien (toServerPayload) dan tes server (POST /api/sync). Pelanggan id 1 dengan batas kasbon 100000 dibuat oleh tes server. Ubah di sini bila kontrak berubah.",
+  "_catatan": "Kontrak penjualan kasbon. Dipakai tes klien (toServerPayload) dan tes server (POST /api/sync). Pelanggan id 1 dengan batas kasbon 100000 dibuat oleh tes server. Ubah di sini bila kontrak berubah. Klien selalu mengirim promo_discount, promos, dan promoDiscount per baris (0 / kosong bila tanpa promo); penjualan tersimpan lama tanpa field itu dikirim sebagai 0.",
   "sale": {
     "id": "fixture-kasbon-1",
     "receiptNo": "TKN-K1-20261209-0002",
@@ -68,7 +68,8 @@
         "listPrice": 3500,
         "subtotal": 35000,
         "discount": 0,
-        "total": 35000
+        "total": 35000,
+        "promoDiscount": 0
       }
     ],
     "payments": [
@@ -83,6 +84,8 @@
         "amount": 30000
       }
     ],
-    "shift_id": "fixture-shift-1"
+    "shift_id": "fixture-shift-1",
+    "promo_discount": 0,
+    "promos": []
   }
 }

@@ -65,6 +65,8 @@ export interface SaleLineRecord {
   listPrice: number
   subtotal: number
   discount: number
+  /** potongan promo pada baris; kosong pada penjualan lama (anggap 0) */
+  promoDiscount?: number
   total: number
 }
 
@@ -90,6 +92,10 @@ export interface SaleRecord {
   subtotal: number
   lineDiscounts: number
   cartDiscount: number
+  /** semua potongan promo (baris + keranjang); kosong pada penjualan lama (anggap 0) */
+  promoDiscount?: number
+  /** rincian per promo; jumlahnya = promoDiscount */
+  promos?: { promoId: number; name: string; amount: number }[]
   rounding: number
   total: number
   /** jumlah semua `amount` = total (kecuali total nol); lihat recordsAreConsistent */

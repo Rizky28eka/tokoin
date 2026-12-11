@@ -91,12 +91,15 @@ export function renderReceipt({ sale, cashierName, units, shop, issueNo }: Recei
     out.push(...wrap(l.name || `Barang ${l.itemId}`, w))
     out.push(...pair(`  ${l.qty} ${units[l.unitId] ?? 'pcs'} x ${num(l.unitPrice)}`, num(l.subtotal), w))
     if (l.discount > 0) out.push(...pair('  Diskon', `-${num(l.discount)}`, w))
+    if ((l.promoDiscount ?? 0) > 0) out.push(...pair('  Promo', `-${num(l.promoDiscount!)}`, w))
   }
   out.push(rule)
 
   out.push(...pair('Subtotal', num(sale.subtotal), w))
   const disc = sale.lineDiscounts + sale.cartDiscount
   if (disc > 0) out.push(...pair('Diskon', `-${num(disc)}`, w))
+  // nama tiap promo ikut tercetak agar pelanggan tahu potongan itu dari mana
+  for (const pr of sale.promos ?? []) out.push(...pair(`Promo ${pr.name}`.slice(0, Math.max(8, w - 12)), `-${num(pr.amount)}`, w))
   // selisih pembulatan selalu baris tersendiri, bukan disembunyikan di total
   if (sale.rounding !== 0) out.push(...pair('Pembulatan', `${sale.rounding < 0 ? '-' : '+'}${num(Math.abs(sale.rounding))}`, w))
   out.push(...pair('TOTAL', num(sale.total), w))

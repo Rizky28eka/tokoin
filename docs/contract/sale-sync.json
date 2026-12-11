@@ -1,5 +1,5 @@
 {
-  "_catatan": "Kontrak sinkron penjualan. Dipakai tes klien (toServerPayload) dan tes server (POST /api/sync). Ubah di sini bila kontrak berubah.",
+  "_catatan": "Kontrak sinkron penjualan. Dipakai tes klien (toServerPayload) dan tes server (POST /api/sync). Ubah di sini bila kontrak berubah. Klien selalu mengirim promo_discount, promos, dan promoDiscount per baris (0 / kosong bila tanpa promo); penjualan tersimpan lama tanpa field itu dikirim sebagai 0.",
   "sale": {
     "id": "fixture-sale-1",
     "receiptNo": "TKN-K1-20261209-0001",
@@ -63,7 +63,8 @@
         "listPrice": 3500,
         "subtotal": 42000,
         "discount": 1260,
-        "total": 40740
+        "total": 40740,
+        "promoDiscount": 0
       }
     ],
     "payments": [
@@ -78,6 +79,8 @@
         "change": 9400
       }
     ],
-    "shift_id": "fixture-shift-1"
+    "shift_id": "fixture-shift-1",
+    "promo_discount": 0,
+    "promos": []
   }
 }

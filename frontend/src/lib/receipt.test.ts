@@ -129,3 +129,22 @@ describe('struk kasbon', () => {
     expect(render(sale({ customerName: 'Bu Sari' }))).not.toContain('Pelanggan')
   })
 })
+
+describe('promo di struk', () => {
+  it('menampilkan potongan promo per baris dan per promo, terpisah dari diskon', () => {
+    const out = render(sale({
+      lines: [{ itemId: 1, name: 'Mie Goreng', unitId: 1, qty: 3, baseQty: 3, unitPrice: 3500, listPrice: 3500, subtotal: 10500, discount: 0, promoDiscount: 3500, total: 7000 }],
+      subtotal: 10500, promoDiscount: 3500, promos: [{ promoId: 9, name: 'Beli 2 gratis 1', amount: 3500 }], total: 7000,
+      payments: [{ method: 'cash', amount: 7000, tendered: 10000, change: 3000 }],
+    }))
+    const l = lines(out)
+    expect(l.some((x) => /^\s+Promo\s+-3\.500$/.test(x))).toBe(true)
+    expect(l.some((x) => x.startsWith('Promo Beli 2') && x.endsWith('-3.500'))).toBe(true)
+    expect(l.every((x) => x.length <= 32)).toBe(true)
+    expect(l.some((x) => x.startsWith('Diskon'))).toBe(false)
+  })
+
+  it('penjualan lama tanpa promo tercetak seperti biasa', () => {
+    expect(lines(render()).some((x) => x.includes('Promo'))).toBe(false)
+  })
+})

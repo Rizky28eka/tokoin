@@ -1,5 +1,6 @@
 import { apiGet } from './api'
 import { db } from './db'
+import type { Promo } from './promo'
 
 export interface Settings {
   shop_name: string
@@ -40,6 +41,12 @@ async function cache<T>(key: string, fetcher: () => Promise<T>): Promise<T | nul
     const stored = await db.meta.get(key)
     return stored ? (JSON.parse(stored.value) as T) : null
   }
+}
+
+/** Promo yang masih berlaku: dari server bila bisa, kalau tidak dari salinan terakhir di perangkat (kosong bila belum pernah ada). */
+export async function loadPromos(fetchImpl?: typeof fetch): Promise<Promo[]> {
+  const res = await cache('promos', () => apiGet<{ promos: Promo[] }>('/promos', fetchImpl))
+  return res?.promos ?? []
 }
 
 /** Satuan dan pengaturan toko: diambil dari server bila bisa, kalau tidak dari salinan terakhir di perangkat. */

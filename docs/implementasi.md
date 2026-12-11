@@ -64,7 +64,9 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   penjualan baru yang terpisah (tanpa saling-hitung otomatis). (Dipindah: kredit toko -> 4.3; dampak ke stok -> 3.1/3.6,
   karena pelanggan dan stok server belum ada.)
 - [x] 2.6 Void hanya sebelum shift ditutup dan dengan PIN; masuk log audit.
-- [ ] 2.7 Promo: beli X gratis Y, harga paket, harga jam tertentu, diskon belanja minimum; tidak menumpuk kecuali diatur.
+- [x] 2.7 Promo: beli X gratis Y, harga paket, harga jam tertentu, diskon belanja minimum; tidak menumpuk kecuali diatur.
+  (Selesai di sisi API, mesin hitung, keranjang, struk, dan sinkron. Layar pengelolaan promo untuk Owner BELUM ada: promo dibuat lewat
+  `POST /api/promos`, sama seperti barang yang diimpor lewat API. Lihat U107.)
 
 ## Fase 3: Stok
 
@@ -257,6 +259,18 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   berlaku token, batas shift penjualan (server), batas shift (klien).
   BELUM ADA: layar peninjauan void/penolakan untuk Owner (hanya log audit via API); pengembalian QRIS pada void hanya diingatkan
   ke kasir, tidak ada konfirmasi pengembaliannya; token disimpan di perangkat sampai tersinkron (sekali pakai dan kedaluwarsa).
+- 2.7: `cd backend && vendor/bin/pint --test && php artisan test` -> pint lulus, 615 lulus, 5025 asersi; `cd frontend && npm test && npm run build` ->
+  526 lulus, build hijau. Mesin promo ada di dua tempat (`frontend/src/lib/promo.ts`, `backend/app/Support/Promos.php`) dan keduanya
+  lulus 36 vektor bersama `docs/contract/promo-vectors.json` (jenis, jendela tanggal/hari/jam termasuk lewat tengah malam, satuan,
+  menumpuk atau tidak, batas potongan, pembulatan persen). Server: Owner membuat/mengubah promo (validasi per jenis, harga promo harus
+  di bawah harga normal, paket harus lebih murah daripada satuan), penjual membaca yang masih berlaku, peran lain 403 (masuk
+  `RoleMatrixTest`); penjualan dengan promo diterima bila aritmetika konsisten, ditolak bila total/rincian/potongan per baris tidak
+  cocok, dan DITANDAI `promo_mismatch` (tetap diterima) bila promo yang diklaim tidak ada, di luar jamnya pada saat penjualan, atau
+  nilainya tidak sama dengan hitungan ulang server. Potongan promo tidak dihitung ke batas diskon manual kasir. Klien lama tanpa field
+  promo tetap bisa sinkron. Kontrak `sale-sync.json` dan `kasbon-sync.json` diperbarui (klien selalu mengirim `promo_discount`,
+  `promos`, `promoDiscount`). Keputusan sementara untuk aturan menumpuk (komentar di `promo.ts`): promo tidak menumpuk tidak berlaku pada
+  baris berdiskon manual; satu promo tidak menumpuk terbesar per baris, promo menumpuk ditambahkan; belanja minimum tidak menumpuk
+  tidak berlaku bila ada promo baris. Pertanyaan 20 dan 21.
 - 3.1: `cd backend && php artisan test` -> 214 lulus, 1404 asersi; `cd frontend && npm test && npm run build` -> 301 lulus (5 putaran
   berturut-turut tanpa gagal), build hijau. `StockLedger` adalah satu-satunya penulis stok: tiap perubahan = satu baris mutasi
   bertanda (satuan dasar, jenis, rujukan, waktu KEJADIAN, pengguna, perangkat); saldo = jumlah mutasi; `items.stock_qty` hanya
@@ -768,6 +782,11 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 - U105. Masa tahan sama untuk semua pesanan (bukan per pesanan) dan tidak bisa diperpanjang; pesanan yang diambil telat harus dibuat ulang.
 - U106. Tidak ada deteksi pesanan ganda dari pelanggan yang sama (nomor sama, isi sama, `client_id` berbeda) selain batas 3 per jam per nomor.
 
+- U107. Tidak ada layar pengelolaan promo untuk Owner; promo dibuat dan dinonaktifkan lewat API saja. Tampilan promo di keranjang dan struk (teks "Promo -...") belum dilihat di perangkat sungguhan.
+- U108. Jam promo memakai jam perangkat (klien) dan zona waktu `timezone` di pengaturan (server, bawaan Asia/Jakarta). Perangkat dengan jam salah bisa menerapkan promo di luar jamnya; server hanya menandai `promo_mismatch`, tidak menolak, dan belum ada layar peninjauan penjualan bertanda.
+- U109. Promo hanya diuji pada SQLite; migrasi `create_promos` belum dijalankan di MySQL 8.4.
+- U110. Promo tidak mengenal grup pelanggan, batas pemakaian per hari/pelanggan, atau kode kupon; hanya empat jenis yang ada.
+
 ## Pertanyaan terbuka
 
 1. Pencatatan "perangkat terdaftar": apakah kasir boleh masuk dari perangkat mana pun dengan PIN, atau hanya perangkat
@@ -864,3 +883,6 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 66. Konfirmasi ditolak bila stok yang bisa dijanjikan kurang. Apakah Owner perlu bisa memaksa (mis. barang akan datang hari ini), atau konfirmasi sebagian?
 67. Kasir tetap bisa menjual barang yang sedang ditahan pesanan. Apakah kasir perlu diperingatkan atau dicegah menjual barang yang ditahan?
 68. Pelanggan sebaiknya bisa melihat status pesanannya sendiri (kode + nomor telepon), atau cukup lewat pesan WhatsApp dari Owner?
+20. Aturan menumpuk promo (keputusan sementara, lihat 2.7): sesuai kebiasaan toko? Misalnya, apakah promo tidak menumpuk memang tidak boleh
+    berlaku pada baris yang sudah diberi diskon manual oleh kasir?
+21. Jendela jam promo memakai zona waktu toko (`timezone`, bawaan Asia/Jakarta). Benar untuk lokasi toko ini?

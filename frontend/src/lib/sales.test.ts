@@ -5,6 +5,7 @@ import { calculateCart } from './cart'
 import { db, type LocalItem } from './db'
 import type { PaymentRecord } from './payments'
 import { finalizeSale, formatReceiptNo, pendingCount } from './sales'
+import type { Promo } from './promo'
 import { useCartsStore } from '../stores/carts'
 
 const mie: LocalItem = {
@@ -218,5 +219,45 @@ describe('checkout lewat store', () => {
     await reopened.init()
     expect((await db.sales.get(sale!.id))?.receiptNo).toBe('TKN-A3-20261209-0001')
     expect(await pendingCount()).toBe(1)
+  })
+})
+
+describe('penjualan dengan promo', () => {
+  const b2g1: Promo = {
+    id: 9, name: 'Beli 2 gratis 1', type: 'buy_x_get_y', itemId: 1, unitId: null, stackable: false, startsOn: null, endsOn: null, days: [],
+    timeFrom: null, timeTo: null, buyQty: 2, freeQty: 1, bundleQty: null, bundlePrice: null, price: null, minAmount: null,
+    discountType: null, discountValue: null, maxDiscount: null,
+  }
+
+  it('potongan promo dan rinciannya tersimpan di penjualan dan ikut terkirim ke server', async () => {
+    await db.carts.put({ id: 'cp', status: 'active', label: '', customerGroupId: null, lines: [{ itemId: 1, unitId: 1, qty: 3 }], updatedAt: 0 })
+    const result = calculateCart({ lines: [{ item: mie, unitId: 1, qty: 3 }], promos: [b2g1], at: { date: '2026-12-09', dow: 3, minutes: 600 } })
+    const sale = await finalizeSale({ cartId: 'cp', result, payments: exact(result.total), lineNames: { 1: 'Mie Goreng' }, customerGroupId: null, deviceCode: 'A3', cashierId: 5, cashierName: 'Sari', now: DAY })
+
+    expect(sale.total).toBe(7000)
+    expect(sale.promoDiscount).toBe(3500)
+    expect(sale.lineDiscounts).toBe(0)
+    expect(sale.lines[0].promoDiscount).toBe(3500)
+    expect(sale.promos).toEqual([{ promoId: 9, name: 'Beli 2 gratis 1', amount: 3500 }])
+    const { toServerPayload } = await import('./sync-push')
+    const payload = toServerPayload(sale)
+    expect(payload.promo_discount).toBe(3500)
+    expect(payload.promos).toEqual(sale.promos)
+    expect(payload.lines[0].promoDiscount).toBe(3500)
+  })
+
+  it('checkout lewat store menilai promo pada jam penjualan, bukan jam layar terakhir', async () => {
+    setActivePinia(createPinia())
+    const cart = useCartsStore()
+    await cart.init()
+    const happy: Promo = { ...b2g1, id: 10, name: 'Happy hour', type: 'time_price', buyQty: null, freeQty: null, price: 3000, timeFrom: '14:00', timeTo: '17:00' }
+    cart.promos = [happy]
+    cart.refreshClock(new Date(2026, 11, 9, 10, 0).getTime()) // layar terakhir diperbarui sebelum jam promo
+    await cart.addItem(mie)
+    expect(cart.result.total).toBe(3500)
+
+    const sale = await cart.checkout({ deviceCode: 'A3', cashierId: 5, cashierName: 'Sari', now: new Date(2026, 11, 9, 15, 0), payments: [{ method: 'cash', amount: 3000, tendered: 3000, change: 0 }] })
+    expect(sale?.total).toBe(3000)
+    expect(sale?.promos).toEqual([{ promoId: 10, name: 'Happy hour', amount: 500 }])
   })
 })
