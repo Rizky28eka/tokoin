@@ -1,3 +1,7 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+/* Token warna lama (dipakai komponen yang belum dipindah) dipetakan ke nama token shadcn, sehingga keduanya satu tampilan. */
 :root {
   --ink: #0b0b0c;
   --muted: #6e6e73;
@@ -5,6 +9,21 @@
   --bg: #f6f6f7;
   --card: #fff;
   --accent: #0b0b0c;
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --card-foreground: var(--ink);
+  --popover: var(--card);
+  --popover-foreground: var(--ink);
+  --primary: #0b0b0c;
+  --primary-foreground: #fff;
+  --secondary: var(--bg);
+  --secondary-foreground: var(--ink);
+  --muted-foreground: #6e6e73;
+  --accent-foreground: #fff;
+  --destructive: var(--danger);
+  --border: var(--line);
+  --input: var(--line);
+  --ring: #2563eb;
   --ok: #138a4b;
   --warn: #b45309;
   --danger: #c0262d;
@@ -15,19 +34,50 @@
   color-scheme: light;
   -webkit-font-smoothing: antialiased;
 }
-* { box-sizing: border-box; }
-body { margin: 0; min-height: 100dvh; }
-button, input, select { font: inherit; color: inherit; }
-button { cursor: pointer; border: 0; background: none; padding: 0; }
-button:disabled { cursor: not-allowed; opacity: 0.45; }
-:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
-.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-.pill { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; }
-.pill.ghost { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
-.pill.wide { width: 100%; min-height: 56px; }
-.chip { min-height: 40px; padding: 0 18px; border-radius: 999px; background: var(--card); font-weight: 500; white-space: nowrap; }
-.chip.on { background: var(--accent); color: #fff; }
-.icon-btn { width: 44px; height: 44px; border-radius: 50%; background: var(--card); display: grid; place-items: center; }
-.muted { color: var(--muted); }
-.money { font-variant-numeric: tabular-nums; }
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--bg);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--bg);
+  --color-accent-foreground: var(--foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+}
+
+/* Gaya lama ditaruh di dalam layer: tanpa ini aturan global (mis. `button { padding: 0 }`) mengalahkan utilitas Tailwind pada komponen shadcn. */
+@layer base {
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100dvh; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; padding: 0; }
+  button:disabled { cursor: not-allowed; opacity: 0.45; }
+  :focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
+
+@layer components {
+  .pill { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; }
+  .pill.ghost { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
+  .pill.wide { width: 100%; min-height: 56px; }
+  .chip { min-height: 40px; padding: 0 18px; border-radius: 999px; background: var(--card); font-weight: 500; white-space: nowrap; }
+  .chip.on { background: var(--accent); color: #fff; }
+  .icon-btn { width: 44px; height: 44px; border-radius: 50%; background: var(--card); display: grid; place-items: center; }
+  .muted { color: var(--muted); }
+  .money { font-variant-numeric: tabular-nums; }
+}
