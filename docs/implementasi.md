@@ -117,7 +117,8 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 - [ ] 6.3 Dasbor pemilik (Quick Stats + tabel bertab status) sesuai Referensi desain.
 - [ ] 6.4 Enkripsi data lokal di perangkat dan penghapusan saat perangkat dicabut.
 - [ ] 6.5 Cadangan harian terenkripsi dengan retensi dan tes pemulihan.
-- [ ] 6.6 Pengerasan: header keamanan, CORS ketat, `APP_DEBUG=false`, log tanpa data sensitif, tinjauan dependensi.
+- [x] 6.6 Pengerasan: header keamanan, CORS ketat, `APP_DEBUG=false`, log tanpa data sensitif, tinjauan dependensi.
+  (Sisi server selesai. Header untuk halaman aplikasi yang disajikan Nginx ada di `docs/deploy.md` (6.7). Lihat U111 dan U112.)
 - [ ] 6.7 `docs/deploy.md`: Nginx + PHP-FPM + MySQL, `.env` produksi, worker antrean, scheduler, cadangan, pemulihan.
 - [ ] 6.8 Uji beban dan uji konkurensi (dua perangkat menjual barang terakhir, tutup shift ganda, unggah ganda).
 
@@ -271,6 +272,13 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   `promos`, `promoDiscount`). Keputusan sementara untuk aturan menumpuk (komentar di `promo.ts`): promo tidak menumpuk tidak berlaku pada
   baris berdiskon manual; satu promo tidak menumpuk terbesar per baris, promo menumpuk ditambahkan; belanja minimum tidak menumpuk
   tidak berlaku bila ada promo baris. Pertanyaan 69 dan 70.
+- 6.6: `cd backend && vendor/bin/pint --test && php artisan test && composer audit` -> pint lulus, 623 lulus, 5076 asersi, "No security vulnerability
+  advisories found"; `cd frontend && npm audit --omit=dev` -> 0 kerentanan. Header di setiap jawaban API (`SecurityHeaders`: nosniff, X-Frame-Options DENY,
+  Referrer-Policy no-referrer, CSP `default-src 'none'`, HSTS hanya lewat HTTPS, `Cache-Control: no-store` untuk jawaban berautentikasi); CORS
+  (`config/cors.php`) tanpa asal asing secara bawaan dan tanpa `*`, hanya header yang dipakai klien; `php artisan tokoin:preflight` menolak (kode 1)
+  konfigurasi produksi yang tidak aman (debug menyala, bukan https, LOG_LEVEL=debug, CORS `*`, sqlite, kunci kosong) dan lulus pada konfigurasi aman;
+  tes memeriksa PIN dan token tidak masuk daftar flash galat, log audit, maupun `storage/logs/laravel.log` setelah login gagal dan persetujuan.
+  CI kini menjalankan pint, `composer audit`, dan `npm audit --omit=dev`.
 - 3.1: `cd backend && php artisan test` -> 214 lulus, 1404 asersi; `cd frontend && npm test && npm run build` -> 301 lulus (5 putaran
   berturut-turut tanpa gagal), build hijau. `StockLedger` adalah satu-satunya penulis stok: tiap perubahan = satu baris mutasi
   bertanda (satuan dasar, jenis, rujukan, waktu KEJADIAN, pengguna, perangkat); saldo = jumlah mutasi; `items.stock_qty` hanya
@@ -786,6 +794,9 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 - U108. Jam promo memakai jam perangkat (klien) dan zona waktu `timezone` di pengaturan (server, bawaan Asia/Jakarta). Perangkat dengan jam salah bisa menerapkan promo di luar jamnya; server hanya menandai `promo_mismatch`, tidak menolak, dan belum ada layar peninjauan penjualan bertanda.
 - U109. Promo hanya diuji pada SQLite; migrasi `create_promos` belum dijalankan di MySQL 8.4.
 - U110. Promo tidak mengenal grup pelanggan, batas pemakaian per hari/pelanggan, atau kode kupon; hanya empat jenis yang ada.
+
+- U111. `npm audit` (termasuk dependensi pengembangan) masih melaporkan kerentanan tingkat sedang pada `glob`/`minimatch` yang ditarik `workbox-build` (vite-plugin-pwa) dan `@vue/test-utils` (js-beautify). Hanya alat bangun dan uji, bukan kode yang berjalan di peramban (`--omit=dev` bersih); perbaikan otomatis (`npm audit fix --force`) mengubah versi besar `vite-plugin-pwa`, jadi sengaja tidak dijalankan. Perlu ditinjau ulang saat ada rilis perbaikan yang kompatibel.
+- U112. Pengerasan hanya terbukti terhadap permintaan uji dalam proses; header jawaban dari Nginx sungguhan, HTTPS/HSTS di belakang proxy (perlu TrustProxies agar `isSecure()` benar), dan perilaku CORS di peramban nyata belum dicoba. Pembatasan hak DELETE/UPDATE pada tabel `audit_logs` di MySQL (U dari 0.3-0.6) belum dikerjakan.
 
 ## Pertanyaan terbuka
 

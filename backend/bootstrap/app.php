@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsureDeviceActive;
 use App\Http\Middleware\EnsureRole;
+use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -16,6 +17,8 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->append(SecurityHeaders::class);
+
         $middleware->alias([
             'role' => EnsureRole::class,
             'device.active' => EnsureDeviceActive::class,
@@ -27,6 +30,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: EnsureRole::class);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // PIN dan token tidak pernah ikut tersimpan di sesi kilat saat validasi gagal
+        $exceptions->dontFlash(['pin', 'pin_confirmation', 'current_pin', 'password', 'token', 'credit_approval_token', 'approval_token', 'pin_approval']);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
