@@ -120,6 +120,8 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 - [x] 6.3 Dasbor pemilik (Quick Stats + tabel bertab status) sesuai Referensi desain.
   (Enam kartu, tabel pesanan bertab dengan pencarian dan chip status; tampilan belum dilihat di perangkat nyata. Lihat U117.)
 - [x] 6.4 Enkripsi data lokal di perangkat dan penghapusan saat perangkat dicabut.
+  (PERBAIKAN 2026-12-11: di Chrome sungguhan pembacaan lewat kursor melempar `TypeError: Illegal invocation`, sehingga status shift tidak terbaca, kasir melihat "gagal disimpan"
+  padahal tersimpan, dan penjualan tidak terkirim. Lolos dari semua tes karena fake-indexeddb tidak memeriksa objek host. Diperbaiki (`wrapCursor`), ditambah tes tiruan objek host, dan dicoba di Chrome.)
   (Terbukti pada IndexedDB tiruan (fake-indexeddb) dan jsdom; BELUM dicoba di peramban/ponsel sungguhan. Kekuatannya dibatasi panjang PIN. Baca U118 sebelum mengandalkannya.)
 - [x] 6.5 Cadangan harian terenkripsi dengan retensi dan tes pemulihan.
   (Selesai di mesin pengembangan terhadap SQLite dan MySQL sungguhan. Penyalinan ke luar server dan jadwal otomatis di VPS BELUM dicoba. Lihat U115.)

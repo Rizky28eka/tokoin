@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import AppSheet from './AppSheet.vue'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { onMounted, ref } from 'vue'
 import { formatRupiah } from '../lib/money'
 import { changeOrder, fetchInbox, fetchOrder, isUnauthorized, type Inbox, type OrderAction, type OrderDetail } from '../lib/orders-inbox'
@@ -76,11 +80,11 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="scrim" role="dialog" aria-modal="true" aria-label="Pesanan masuk">
-    <div class="sheet">
+  <AppSheet label="Pesanan masuk" @close="emit('close')">
+    <div class="sheet grid content-start gap-3">
       <header>
         <h2>Pesanan masuk</h2>
-        <button class="link" @click="emit('close')">Tutup</button>
+        <Button class="link text-muted-foreground h-11 px-2 underline" @click="emit('close')" variant="link">Tutup</Button>
       </header>
 
       <p v-if="loading" class="muted" role="status">Memuat…</p>
@@ -92,18 +96,18 @@ onMounted(load)
         <p v-if="!inbox.data.length" class="muted">Belum ada pesanan.</p>
         <ul class="orders" aria-label="Daftar pesanan">
           <li v-for="o in inbox.data" :key="o.id">
-            <button class="row" @click="show(o.id)">
-              <span class="top"><strong>{{ o.code }}</strong><span class="chip-s" :class="o.status">{{ STATUS[o.status] ?? o.status }}</span></span>
+            <Button class="row h-auto w-full justify-between rounded-xl px-2 py-2 text-left font-normal whitespace-normal" @click="show(o.id)" variant="ghost">
+              <span class="top"><strong>{{ o.code }}</strong><Badge variant="secondary" class="chip-s" :class="o.status">{{ STATUS[o.status] ?? o.status }}</Badge></span>
               <span>{{ o.customer_name }} · {{ o.lines }} barang · <span class="money">{{ formatRupiah(o.total) }}</span></span>
               <span class="muted small">{{ when(o.created_at) }}</span>
-            </button>
+            </Button>
           </li>
         </ul>
       </template>
 
       <template v-if="open">
-        <button class="link" @click="back">← Semua pesanan</button>
-        <p class="code">{{ open.code }} <span class="chip-s" :class="open.status">{{ STATUS[open.status] ?? open.status }}</span></p>
+        <Button class="link text-muted-foreground h-11 px-2 underline" @click="back" variant="link">← Semua pesanan</Button>
+        <p class="code">{{ open.code }} <Badge variant="secondary" class="chip-s" :class="open.status">{{ STATUS[open.status] ?? open.status }}</Badge></p>
         <p v-if="open.reserved" class="muted small">Stok ditahan sampai {{ when(open.expires_at ?? '') }}.</p>
         <p v-else-if="open.status === 'new' && open.expires_at" class="muted small">Belum dijawab; kedaluwarsa {{ when(open.expires_at) }}.</p>
         <p v-if="open.has_shortfall" class="warn" role="alert">Stok kini kurang dari yang dijanjikan (mis. terjual di kasir). Periksa baris bertanda sebelum menandai siap.</p>
@@ -122,28 +126,25 @@ onMounted(load)
         <p v-if="open.cancel_reason" class="note">Alasan batal: {{ open.cancel_reason }}</p>
 
         <div v-if="['new', 'confirmed', 'ready'].includes(open.status)" class="actions">
-          <button v-if="open.status === 'new'" class="pill" :disabled="busy" @click="act('confirm')">Konfirmasi</button>
-          <button v-if="['confirmed', 'ready'].includes(open.status)" class="pill" :disabled="busy" data-sell @click="emit('sell', open)">Jadikan penjualan</button>
-          <button v-if="open.status === 'confirmed'" class="pill" :disabled="busy" @click="act('ready')">Tandai siap</button>
-          <button v-if="!cancelling" class="pill ghost" :disabled="busy" @click="cancelling = true">Batalkan</button>
+          <Button v-if="open.status === 'new'" class="pill h-12 rounded-full px-5 font-semibold" :disabled="busy" @click="act('confirm')">Konfirmasi</Button>
+          <Button v-if="['confirmed', 'ready'].includes(open.status)" class="pill h-12 rounded-full px-5 font-semibold" :disabled="busy" data-sell @click="emit('sell', open)">Jadikan penjualan</Button>
+          <Button v-if="open.status === 'confirmed'" class="pill h-12 rounded-full px-5 font-semibold" :disabled="busy" @click="act('ready')">Tandai siap</Button>
+          <Button v-if="!cancelling" class="pill ghost h-12 rounded-full px-5 font-semibold bg-card" :disabled="busy" @click="cancelling = true" variant="outline">Batalkan</Button>
         </div>
         <form v-if="cancelling" class="cancel" @submit.prevent="act('cancel')">
           <label><span class="muted">Alasan pembatalan (dikirim ke pelanggan lewat pesan Anda)</span>
-            <input v-model="reason" maxlength="150" aria-label="Alasan pembatalan" /></label>
-          <button class="pill" :disabled="busy">Batalkan pesanan</button>
+            <Input v-model="reason" maxlength="150" aria-label="Alasan pembatalan" class="bg-background h-12" /></label>
+          <Button class="pill h-12 rounded-full px-5 font-semibold" :disabled="busy">Batalkan pesanan</Button>
         </form>
       </template>
     </div>
-  </div>
+  </AppSheet>
 </template>
 
 <style scoped>
-.scrim { position: fixed; inset: 0; background: rgb(0 0 0 / 0.5); display: grid; align-items: end; z-index: 28; }
-.sheet { background: var(--card); border-radius: 28px 28px 0 0; padding: 20px; display: grid; gap: 12px; max-width: 560px; width: 100%; margin: 0 auto; max-height: 94dvh; overflow: auto; align-content: start; }
 header { display: flex; justify-content: space-between; align-items: center; }
 h2 { margin: 0; font-size: 20px; }
 p { margin: 0; }
-.link { color: var(--muted); text-decoration: underline; min-height: 44px; padding: 0 8px; text-align: left; }
 .small { font-size: 13px; }
 .orders, .lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .row { display: grid; gap: 2px; text-align: left; width: 100%; background: var(--bg); border-radius: 16px; padding: 12px 14px; }

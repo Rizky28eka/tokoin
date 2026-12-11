@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import AppSheet from './AppSheet.vue'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { computed, onMounted, ref } from 'vue'
 import type { SaleRecord } from '../lib/db'
 import { encodeEscPos } from '../lib/escpos'
@@ -94,11 +97,11 @@ const whatsapp = () =>
 </script>
 
 <template>
-  <div class="scrim" role="dialog" aria-modal="true" aria-label="Struk">
-    <div class="sheet">
+  <AppSheet label="Struk" @close="emit('close')">
+    <div class="sheet grid content-start gap-3">
       <header>
         <h2>Struk</h2>
-        <button class="link" @click="emit('close')">Selesai</button>
+        <Button class="link text-muted-foreground h-11 px-2 underline" @click="emit('close')" variant="link">Selesai</Button>
       </header>
 
       <p v-if="sale.status === 'void'" class="voided" role="status">Penjualan ini dibatalkan (VOID).</p>
@@ -108,29 +111,26 @@ const whatsapp = () =>
       <pre class="paper" aria-label="Isi struk">{{ text }}</pre>
 
       <div class="actions">
-        <button v-if="canPrint" class="pill" :disabled="busy" @click="print">Cetak</button>
-        <button class="pill ghost" :disabled="busy" @click="pdf">PDF</button>
+        <Button v-if="canPrint" class="pill h-12 rounded-full px-5 font-semibold" :disabled="busy" @click="print">Cetak</Button>
+        <Button class="pill ghost h-12 rounded-full px-5 font-semibold bg-card" :disabled="busy" @click="pdf" variant="outline">PDF</Button>
       </div>
 
       <form class="wa" @submit.prevent="whatsapp">
-        <input v-model="phone" inputmode="tel" placeholder="Nomor WhatsApp pelanggan" aria-label="Nomor WhatsApp pelanggan" />
-        <button class="pill ghost" :disabled="busy">WhatsApp</button>
+        <Input v-model="phone" inputmode="tel" placeholder="Nomor WhatsApp pelanggan" aria-label="Nomor WhatsApp pelanggan" class="bg-background h-12" />
+        <Button class="pill ghost h-12 rounded-full px-5 font-semibold bg-card" :disabled="busy" variant="outline">WhatsApp</Button>
       </form>
 
-      <button v-if="canVoid && sale.status === 'completed'" class="pill ghost wide void-btn" @click="emit('void')">Batalkan penjualan (void)</button>
+      <Button v-if="canVoid && sale.status === 'completed'" class="pill ghost wide void-btn h-12 rounded-full px-5 font-semibold h-14 w-full bg-card" @click="emit('void')" variant="outline">Batalkan penjualan (void)</Button>
 
       <p v-if="message" role="status" class="ok">{{ message }}</p>
       <p v-if="error" role="alert" class="error">{{ error }}</p>
     </div>
-  </div>
+  </AppSheet>
 </template>
 
 <style scoped>
-.scrim { position: fixed; inset: 0; background: rgb(0 0 0 / 0.5); display: grid; align-items: end; z-index: 28; }
-.sheet { background: var(--card); border-radius: 28px 28px 0 0; padding: 20px; display: grid; gap: 12px; max-width: 560px; width: 100%; margin: 0 auto; max-height: 94dvh; overflow: auto; }
 header { display: flex; justify-content: space-between; align-items: center; }
 h2 { margin: 0; font-size: 20px; }
-.link { color: var(--muted); text-decoration: underline; min-height: 44px; padding: 0 8px; }
 .change { margin: 0; font-size: 22px; background: #e8f6ee; color: var(--ok); border-radius: 14px; padding: 10px 14px; display: flex; justify-content: space-between; }
 .note { margin: 0; font-size: 13px; }
 .voided { margin: 0; background: #fde8e8; color: var(--danger); border-radius: 14px; padding: 10px 14px; font-weight: 700; }

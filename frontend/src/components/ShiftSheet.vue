@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import AppSheet from './AppSheet.vue'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { onMounted, ref } from 'vue'
 import { db, type MovementRow, type ShiftRow } from '../lib/db'
 import { formatDateTime } from '../lib/receipt'
@@ -70,17 +73,17 @@ const doClose = () =>
 </script>
 
 <template>
-  <div class="scrim" role="dialog" aria-modal="true" aria-label="Shift">
-    <div class="sheet">
+  <AppSheet label="Shift" @close="emit('close')">
+    <div class="sheet grid content-start gap-3">
       <header>
         <h2>Shift</h2>
-        <button class="link" @click="emit('close')">Tutup jendela</button>
+        <Button class="link text-muted-foreground h-11 px-2 underline" @click="emit('close')" variant="link">Tutup jendela</Button>
       </header>
 
       <!-- sudah ditutup -->
       <section v-if="closed">
         <p role="status" class="ok">Shift ditutup dan terkunci. Selisih kas dilaporkan ke pemilik.</p>
-        <button class="pill wide" @click="emit('close')">Selesai</button>
+        <Button class="pill wide h-12 rounded-full px-5 font-semibold h-14 w-full" @click="emit('close')">Selesai</Button>
       </section>
 
       <!-- belum ada shift: buka -->
@@ -88,10 +91,10 @@ const doClose = () =>
         <p class="muted">Penjualan hanya bisa dicatat saat shift terbuka. Hitung uang di laci sekarang.</p>
         <label>
           <span>Modal awal (uang di laci)</span>
-          <input v-model="floatText" inputmode="numeric" placeholder="0" aria-label="Modal awal" />
+          <Input v-model="floatText" inputmode="numeric" placeholder="0" aria-label="Modal awal" class="bg-background h-12" />
         </label>
         <p v-if="error" role="alert" class="error">{{ error }}</p>
-        <button class="pill wide">Buka shift</button>
+        <Button class="pill wide h-12 rounded-full px-5 font-semibold h-14 w-full">Buka shift</Button>
       </form>
 
       <!-- shift terbuka -->
@@ -101,12 +104,12 @@ const doClose = () =>
         <form class="move" @submit.prevent="record">
           <h3>Kas masuk / keluar</h3>
           <div class="seg" role="group" aria-label="Jenis kas">
-            <button type="button" class="chip" :class="{ on: type === 'out' }" @click="type = 'out'">Keluar</button>
-            <button type="button" class="chip" :class="{ on: type === 'in' }" @click="type = 'in'">Masuk</button>
+            <Button type="button" class="chip h-10 rounded-full px-4" :class="{ on: type === 'out' }" @click="type = 'out'" :variant="type === 'out' ? 'default' : 'outline'">Keluar</Button>
+            <Button type="button" class="chip h-10 rounded-full px-4" :class="{ on: type === 'in' }" @click="type = 'in'" :variant="type === 'in' ? 'default' : 'outline'">Masuk</Button>
           </div>
-          <input v-model="amountText" inputmode="numeric" placeholder="Jumlah" aria-label="Jumlah kas" />
-          <input v-model="reason" placeholder="Alasan (mis. bayar kurir)" aria-label="Alasan kas" maxlength="200" />
-          <button class="pill ghost">Catat</button>
+          <Input v-model="amountText" inputmode="numeric" placeholder="Jumlah" aria-label="Jumlah kas" class="bg-background h-12" />
+          <Input v-model="reason" placeholder="Alasan (mis. bayar kurir)" aria-label="Alasan kas" maxlength="200" class="bg-background h-12" />
+          <Button class="pill ghost h-12 rounded-full px-5 font-semibold bg-card" variant="outline">Catat</Button>
         </form>
 
         <ul v-if="movements.length" class="list" aria-label="Kas shift ini">
@@ -119,12 +122,12 @@ const doClose = () =>
         <form class="end" @submit.prevent="askClose">
           <h3>Tutup shift</h3>
           <p class="muted">Hitung semua uang di laci lalu isi jumlahnya. Jumlah yang seharusnya sengaja tidak ditampilkan.</p>
-          <input v-model="countedText" inputmode="numeric" placeholder="Uang di laci" aria-label="Uang di laci" :disabled="confirming" />
-          <button v-if="!confirming" class="pill">Tutup shift</button>
+          <Input v-model="countedText" inputmode="numeric" placeholder="Uang di laci" aria-label="Uang di laci" :disabled="confirming" class="bg-background h-12" />
+          <Button v-if="!confirming" class="pill h-12 rounded-full px-5 font-semibold">Tutup shift</Button>
           <div v-else class="confirm" role="alertdialog" aria-label="Konfirmasi tutup shift">
             <p>Shift akan terkunci dan tidak bisa dibuka lagi. Lanjutkan?</p>
-            <button type="button" class="pill ghost" @click="confirming = false">Batal</button>
-            <button type="button" class="pill" @click="doClose">Ya, tutup shift</button>
+            <Button type="button" class="pill ghost h-12 rounded-full px-5 font-semibold bg-card" @click="confirming = false" variant="outline">Batal</Button>
+            <Button type="button" class="pill h-12 rounded-full px-5 font-semibold" @click="doClose">Ya, tutup shift</Button>
           </div>
         </form>
 
@@ -132,12 +135,10 @@ const doClose = () =>
         <p v-if="error" role="alert" class="error">{{ error }}</p>
       </template>
     </div>
-  </div>
+  </AppSheet>
 </template>
 
 <style scoped>
-.scrim { position: fixed; inset: 0; background: rgb(0 0 0 / 0.5); display: grid; align-items: end; z-index: 27; }
-.sheet { background: var(--card); border-radius: 28px 28px 0 0; padding: 20px; display: grid; gap: 14px; max-width: 560px; width: 100%; margin: 0 auto; max-height: 94dvh; overflow: auto; }
 header { display: flex; justify-content: space-between; align-items: center; }
 h2, h3 { margin: 0; }
 h2 { font-size: 20px; }
@@ -145,8 +146,6 @@ h3 { font-size: 16px; }
 p { margin: 0; }
 form { display: grid; gap: 10px; }
 label { display: grid; gap: 6px; font-weight: 500; font-size: 14px; }
-input { min-height: 52px; border-radius: 16px; border: 1px solid var(--line); padding: 0 16px; background: var(--bg); }
-.link { color: var(--muted); text-decoration: underline; min-height: 44px; padding: 0 8px; }
 .seg { display: flex; gap: 8px; }
 .seg .chip { background: var(--bg); }
 .seg .chip.on { background: var(--accent); }

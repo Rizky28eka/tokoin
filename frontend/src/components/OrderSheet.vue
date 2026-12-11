@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import AppSheet from './AppSheet.vue'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { computed, ref, watch } from 'vue'
 import { cartTotal, MAX_QTY, setQty, toOrderLines, type CartLine } from '../lib/order-cart'
 import { formatRupiah } from '../lib/money'
@@ -59,11 +65,11 @@ const waUrl = computed(() => safeWhatsappUrl(done.value?.whatsapp_url ?? null))
 </script>
 
 <template>
-  <div class="scrim" role="dialog" aria-modal="true" aria-label="Pesanan">
-    <div class="sheet">
+  <AppSheet label="Pesanan" @close="emit('close')">
+    <div class="sheet grid content-start gap-3">
       <header>
         <h2>{{ done ? 'Pesanan tercatat' : 'Keranjang' }}</h2>
-        <button class="link" @click="emit('close')">{{ done ? 'Selesai' : 'Tutup' }}</button>
+        <Button class="link text-muted-foreground h-11 px-2 underline" @click="emit('close')" variant="link">{{ done ? 'Selesai' : 'Tutup' }}</Button>
       </header>
 
       <template v-if="done">
@@ -91,33 +97,35 @@ const waUrl = computed(() => safeWhatsappUrl(done.value?.whatsapp_url ?? null))
               <span class="muted small">{{ l.unit }} · {{ formatRupiah(l.unitPrice) }}</span>
             </div>
             <div class="stepper">
-              <button type="button" class="icon-btn" :aria-label="`Kurangi ${l.name}`" @click="step(l, -1)">−</button>
+              <Button type="button" class="icon-btn size-11 rounded-full text-xl" :aria-label="`Kurangi ${l.name}`" @click="step(l, -1)" variant="secondary">−</Button>
               <span class="qty" :aria-label="`Jumlah ${l.name}`">{{ l.qty }}</span>
-              <button type="button" class="icon-btn" :aria-label="`Tambah ${l.name}`" :disabled="l.qty >= MAX_QTY" @click="step(l, 1)">+</button>
+              <Button type="button" class="icon-btn size-11 rounded-full text-xl" :aria-label="`Tambah ${l.name}`" :disabled="l.qty >= MAX_QTY" @click="step(l, 1)" variant="secondary">+</Button>
             </div>
           </li>
         </ul>
         <fieldset v-if="lines.length && (slots.length || zones.length)" class="how">
           <legend>Pengambilan</legend>
-          <label v-if="zones.length" class="check"><input v-model="how.mode" type="radio" value="pickup" aria-label="Ambil di toko" /><span>Ambil di toko</span></label>
-          <label v-if="zones.length" class="check"><input v-model="how.mode" type="radio" value="delivery" aria-label="Antar ke alamat" /><span>Antar ke alamat</span></label>
+          <RadioGroup v-if="zones.length" v-model="how.mode" class="gap-2">
+            <label class="check"><RadioGroupItem value="pickup" aria-label="Ambil di toko" /><span>Ambil di toko</span></label>
+            <label class="check"><RadioGroupItem value="delivery" aria-label="Antar ke alamat" /><span>Antar ke alamat</span></label>
+          </RadioGroup>
           <template v-if="how.mode === 'pickup' && slots.length">
             <label><span>Tanggal ambil</span>
-              <select v-model="how.date" aria-label="Tanggal ambil"><option v-for="d in dates" :key="d" :value="d">{{ d }}</option></select></label>
+              <NativeSelect v-model="how.date" aria-label="Tanggal ambil" class="bg-background h-11"><NativeSelectOption v-for="d in dates" :key="d" :value="d">{{ d }}</NativeSelectOption></NativeSelect></label>
             <label><span>Jam ambil</span>
-              <select v-model="how.slot" aria-label="Jam ambil">
-                <option value="" disabled>Pilih jam</option>
-                <option v-for="s in availableSlots" :key="s" :value="s">{{ s.replace('-', ' sampai ') }}</option>
-              </select></label>
+              <NativeSelect v-model="how.slot" aria-label="Jam ambil" class="bg-background h-11">
+                <NativeSelectOption value="" disabled>Pilih jam</NativeSelectOption>
+                <NativeSelectOption v-for="s in availableSlots" :key="s" :value="s">{{ s.replace('-', ' sampai ') }}</NativeSelectOption>
+              </NativeSelect></label>
             <p v-if="!availableSlots.length" class="muted small">Tidak ada jam ambil tersisa hari ini; pilih tanggal lain.</p>
           </template>
           <template v-if="how.mode === 'delivery'">
             <label><span>Zona antar</span>
-              <select v-model="how.zoneId" aria-label="Zona antar">
-                <option :value="null" disabled>Pilih zona</option>
-                <option v-for="z in zones" :key="z.id" :value="z.id">{{ z.name }} (ongkos {{ formatRupiah(z.fee) }})</option>
-              </select></label>
-            <label><span>Alamat lengkap</span><input v-model="how.address" maxlength="200" autocomplete="street-address" aria-label="Alamat antar" /></label>
+              <NativeSelect v-model="how.zoneId" aria-label="Zona antar" class="bg-background h-11">
+                <NativeSelectOption :value="null" disabled>Pilih zona</NativeSelectOption>
+                <NativeSelectOption v-for="z in zones" :key="z.id" :value="z.id">{{ z.name }} (ongkos {{ formatRupiah(z.fee) }})</NativeSelectOption>
+              </NativeSelect></label>
+            <label><span>Alamat lengkap</span><Input v-model="how.address" maxlength="200" autocomplete="street-address" aria-label="Alamat antar" class="bg-background h-12" /></label>
           </template>
         </fieldset>
         <p v-if="lines.length && fee > 0" class="total small-total"><span>Ongkos antar</span><span class="money">{{ formatRupiah(fee) }}</span></p>
@@ -125,31 +133,28 @@ const waUrl = computed(() => safeWhatsappUrl(done.value?.whatsapp_url ?? null))
         <p v-if="lines.length" class="muted small">Harga akhir dihitung toko saat pesanan dikirim.</p>
 
         <template v-if="lines.length">
-          <label><span>Nama</span><input v-model="name" maxlength="100" autocomplete="name" aria-label="Nama" /></label>
-          <label><span>Nomor WhatsApp</span><input v-model="phone" inputmode="tel" maxlength="30" autocomplete="tel" placeholder="0812xxxxxxx" aria-label="Nomor WhatsApp" /></label>
-          <label><span>Catatan (boleh kosong)</span><input v-model="note" maxlength="200" aria-label="Catatan" /></label>
+          <label><span>Nama</span><Input v-model="name" maxlength="100" autocomplete="name" aria-label="Nama" class="bg-background h-12" /></label>
+          <label><span>Nomor WhatsApp</span><Input v-model="phone" inputmode="tel" maxlength="30" autocomplete="tel" placeholder="0812xxxxxxx" aria-label="Nomor WhatsApp" class="bg-background h-12" /></label>
+          <label><span>Catatan (boleh kosong)</span><Input v-model="note" maxlength="200" aria-label="Catatan" class="bg-background h-12" /></label>
           <!-- honeypot: tidak terlihat dan tidak bisa difokuskan oleh manusia -->
           <input v-model="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true" name="website" />
           <label class="check">
-            <input v-model="consent" type="checkbox" aria-label="Setuju nama dan nomor dipakai untuk memproses pesanan" />
+            <Checkbox v-model="consent" aria-label="Setuju nama dan nomor dipakai untuk memproses pesanan" />
             <span>Saya setuju toko memakai nama dan nomor saya untuk memproses pesanan ini.</span>
           </label>
         </template>
 
         <p v-if="error" class="error" role="alert">{{ error }}</p>
-        <button v-if="lines.length" class="pill wide" :disabled="busy">{{ busy ? 'Mengirim…' : 'Kirim pesanan' }}</button>
+        <Button v-if="lines.length" class="pill wide h-12 rounded-full px-5 font-semibold h-14 w-full" :disabled="busy">{{ busy ? 'Mengirim…' : 'Kirim pesanan' }}</Button>
       </form>
     </div>
-  </div>
+  </AppSheet>
 </template>
 
 <style scoped>
-.scrim { position: fixed; inset: 0; background: rgb(0 0 0 / 0.5); display: grid; align-items: end; z-index: 30; }
-.sheet { background: var(--card); border-radius: 28px 28px 0 0; padding: 20px; display: grid; gap: 12px; max-width: 560px; width: 100%; margin: 0 auto; max-height: 94dvh; overflow: auto; align-content: start; }
 header { display: flex; justify-content: space-between; align-items: center; }
 h2 { margin: 0; font-size: 20px; }
 p { margin: 0; }
-.link { color: var(--muted); text-decoration: underline; min-height: 44px; padding: 0 8px; }
 .form { display: grid; gap: 12px; }
 .lines { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .lines li { display: flex; justify-content: space-between; gap: 10px; align-items: center; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
@@ -157,15 +162,12 @@ p { margin: 0; }
 .what strong { overflow-wrap: anywhere; }
 .small { font-size: 12px; }
 .stepper { display: flex; align-items: center; gap: 8px; }
-.stepper .icon-btn { background: var(--bg); font-size: 22px; }
 .qty { min-width: 28px; text-align: center; font-weight: 600; }
 .total { display: flex; justify-content: space-between; font-size: 18px; font-weight: 700; }
 .code { font-size: 28px; font-weight: 800; letter-spacing: 1px; text-align: center; background: var(--bg); border-radius: 16px; padding: 14px; user-select: all; }
 label { display: grid; gap: 6px; font-weight: 500; font-size: 14px; }
 fieldset.how { border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; display: grid; gap: 10px; margin: 0; }
-select { min-height: 48px; border-radius: 14px; border: 1px solid var(--line); padding: 0 14px; background: var(--bg); width: 100%; }
 .small-total { font-size: 14px; font-weight: 500; }
-input:not([type='checkbox']):not([type='radio']) { min-height: 48px; border-radius: 14px; border: 1px solid var(--line); padding: 0 14px; background: var(--bg); width: 100%; }
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .check { display: flex; gap: 10px; align-items: start; font-weight: 400; }
 .error { color: var(--danger); font-size: 14px; }

@@ -324,6 +324,27 @@ function keepFields(t: DBCoreTable, rule: readonly string[] | 'indexed'): string
   return [...new Set(paths)]
 }
 
+/**
+ * Kursor dengan `value` terdekripsi. Anggota lain diteruskan ke kursor ASLI dengan `this` yang asli: di peramban sungguhan kursor adalah objek
+ * IDBCursor, dan memanggil metodenya lewat turunan (`Object.create`) melempar "Illegal invocation" (fake-indexeddb tidak memeriksanya).
+ */
+export function wrapCursor(c: DBCoreCursor, unlock: <T>(v: T) => T): DBCoreCursor {
+  return {
+    get trans() { return c.trans },
+    get key() { return c.key },
+    get primaryKey() { return c.primaryKey },
+    get value() { return unlock(c.value) },
+    get done() { return c.done },
+    continue: (key?: unknown) => c.continue(key),
+    continuePrimaryKey: (key: unknown, primaryKey: unknown) => c.continuePrimaryKey(key, primaryKey),
+    advance: (n: number) => c.advance(n),
+    start: (onNext: () => void) => c.start(onNext),
+    stop: (value?: unknown) => c.stop(value),
+    next: () => c.next().then((n) => wrapCursor(n, unlock)),
+    fail: (error: Error) => c.fail(error),
+  }
+}
+
 /** Middleware DBCore: enkripsi saat menulis, dekripsi saat membaca. Sinkron, jadi aman di dalam transaksi IndexedDB. */
 function vaultMiddleware(dek: Uint8Array): Middleware<DBCore> {
   return {
@@ -348,8 +369,7 @@ function vaultMiddleware(dek: Uint8Array): Middleware<DBCore> {
             get: (req) => t.get(req).then(unlock),
             getMany: (req) => t.getMany(req).then((r) => r.map(unlock)),
             query: (req) => t.query(req).then((r) => (req.values ? { ...r, result: r.result.map(unlock) } : r)),
-            openCursor: (req) =>
-              t.openCursor(req).then((c): DBCoreCursor | null => (c && req.values ? Object.create(c, { value: { get: () => unlock(c.value) } }) : c)),
+            openCursor: (req) => t.openCursor(req).then((c) => (c && req.values ? wrapCursor(c, unlock) : c)),
           }
         },
       }

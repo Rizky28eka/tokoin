@@ -1219,7 +1219,7 @@ describe('CashierView: bayar utang', () => {
     expect(payCalls).toHaveLength(0)
     expect(w.find('[role="alert"]').text()).toContain('melebihi utang')
 
-    await w.find('input[aria-label="Simpan kelebihan sebagai kredit toko"]').setValue(true)
+    await w.find('[role=checkbox][aria-label="Simpan kelebihan sebagai kredit toko"]').trigger('click')
     await click(w, 'Catat pembayaran')
 
     expect(payCalls[0].body).toMatchObject({ amount: 50000, keep_credit: true })

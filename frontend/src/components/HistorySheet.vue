@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppSheet from './AppSheet.vue'
+import { Button } from '@/components/ui/button'
 import { onMounted, ref } from 'vue'
 import { db, type SaleRecord } from '../lib/db'
 import { formatDateTime } from '../lib/receipt'
@@ -13,31 +15,28 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="scrim" role="dialog" aria-modal="true" aria-label="Riwayat penjualan">
-    <div class="sheet">
+  <AppSheet label="Riwayat penjualan" @close="emit('close')">
+    <div class="sheet grid content-start gap-3">
       <header>
         <h2>Riwayat penjualan</h2>
-        <button class="link" @click="emit('close')">Tutup</button>
+        <Button class="link text-muted-foreground h-11 px-2 underline" @click="emit('close')" variant="link">Tutup</Button>
       </header>
       <p v-if="!sales.length" class="muted">Belum ada penjualan di perangkat ini.</p>
       <ul v-else>
         <li v-for="s in sales" :key="s.id">
-          <button @click="emit('open', s)">
+          <Button @click="emit('open', s)" variant="ghost" class="h-auto w-full justify-between rounded-xl px-2 py-2 text-left font-normal whitespace-normal">
             <span><strong>{{ s.receiptNo }}</strong><br /><span class="muted">{{ formatDateTime(s.createdAt) }}</span></span>
             <span class="money">{{ formatRupiah(s.total) }}</span>
-          </button>
+          </Button>
         </li>
       </ul>
     </div>
-  </div>
+  </AppSheet>
 </template>
 
 <style scoped>
-.scrim { position: fixed; inset: 0; background: rgb(0 0 0 / 0.5); display: grid; align-items: end; z-index: 26; }
-.sheet { background: var(--card); border-radius: 28px 28px 0 0; padding: 20px; display: grid; gap: 12px; max-width: 560px; width: 100%; margin: 0 auto; max-height: 80dvh; overflow: auto; }
 header { display: flex; justify-content: space-between; align-items: center; }
 h2 { margin: 0; font-size: 20px; }
-.link { color: var(--muted); text-decoration: underline; min-height: 44px; padding: 0 8px; }
 ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 li button { width: 100%; display: flex; justify-content: space-between; align-items: center; text-align: left; background: var(--bg); border-radius: 16px; padding: 12px 14px; min-height: 56px; }
 p { margin: 0; }

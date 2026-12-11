@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import AppSheet from './AppSheet.vue'
+import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Input } from '@/components/ui/input'
 import { computed, ref, watch } from 'vue'
 import { fetchOpenItems, payDebt, type OpenItems } from '../lib/debts'
 import { pushOutbox } from '../lib/sync-push'
@@ -66,21 +70,21 @@ async function submit() {
 </script>
 
 <template>
-  <div class="scrim" role="dialog" aria-modal="true" aria-label="Bayar utang">
-    <form class="sheet" @submit.prevent="submit">
+  <AppSheet label="Bayar utang" @close="emit('close')">
+    <form class="sheet grid content-start gap-3" @submit.prevent="submit">
       <header>
         <h2>Bayar utang</h2>
-        <button type="button" class="link" @click="emit('close')">Tutup</button>
+        <Button type="button" class="link text-muted-foreground h-11 px-2 underline" @click="emit('close')" variant="link">Tutup</Button>
       </header>
 
       <p v-if="!online" class="warn" role="alert">Pembayaran utang dicatat langsung di server (tunai masuk laci shift). Butuh sinyal internet.</p>
 
       <label>
         <span class="muted">Pelanggan</span>
-        <input v-model="query" aria-label="Cari pelanggan" autocomplete="off" placeholder="Ketik nama pelanggan" />
+        <Input v-model="query" aria-label="Cari pelanggan" autocomplete="off" placeholder="Ketik nama pelanggan" class="bg-background h-12" />
       </label>
       <ul v-if="!picked || picked.name !== query" class="people">
-        <li v-for="c in matches" :key="c.id"><button type="button" class="chip" @click="pick(c)">{{ c.name }}</button></li>
+        <li v-for="c in matches" :key="c.id"><Button type="button" class="chip bg-card h-10 rounded-full px-4" @click="pick(c)" variant="outline">{{ c.name }}</Button></li>
         <li v-if="!matches.length" class="muted">Tidak ada pelanggan yang cocok.</li>
       </ul>
 
@@ -96,34 +100,30 @@ async function submit() {
 
         <label>
           <span class="muted">Jumlah dibayar</span>
-          <input v-model="amount" inputmode="numeric" aria-label="Jumlah dibayar" />
+          <Input v-model="amount" inputmode="numeric" aria-label="Jumlah dibayar" class="bg-background h-12" />
         </label>
         <div class="methods" role="radiogroup" aria-label="Metode">
-          <button type="button" class="chip" :class="{ on: method === 'cash' }" role="radio" :aria-checked="method === 'cash'" @click="method = 'cash'">Tunai</button>
-          <button type="button" class="chip" :class="{ on: method === 'qris' }" role="radio" :aria-checked="method === 'qris'" @click="method = 'qris'">QRIS</button>
+          <Button type="button" class="chip h-10 rounded-full px-4" :class="{ on: method === 'cash' }" role="radio" :aria-checked="method === 'cash'" @click="method = 'cash'" :variant="method === 'cash' ? 'default' : 'outline'">Tunai</Button>
+          <Button type="button" class="chip h-10 rounded-full px-4" :class="{ on: method === 'qris' }" role="radio" :aria-checked="method === 'qris'" @click="method = 'qris'" :variant="method === 'qris' ? 'default' : 'outline'">QRIS</Button>
         </div>
         <label v-if="excess > 0" class="check">
-          <input v-model="keepCredit" type="checkbox" aria-label="Simpan kelebihan sebagai kredit toko" />
+          <Checkbox v-model="keepCredit" aria-label="Simpan kelebihan sebagai kredit toko" />
           <span>Simpan kelebihan {{ formatRupiah(excess) }} sebagai kredit toko (dipakai otomatis untuk kasbon berikutnya)</span>
         </label>
       </template>
 
       <p v-if="error" role="alert" class="error">{{ error }}</p>
-      <button class="pill wide" :disabled="busy || !online || !picked || !open">{{ busy ? 'Mencatat…' : 'Catat pembayaran' }}</button>
+      <Button class="pill wide h-12 rounded-full px-5 font-semibold h-14 w-full" :disabled="busy || !online || !picked || !open">{{ busy ? 'Mencatat…' : 'Catat pembayaran' }}</Button>
     </form>
-  </div>
+  </AppSheet>
 </template>
 
 <style scoped>
-.scrim { position: fixed; inset: 0; background: rgb(0 0 0 / 0.5); display: grid; align-items: end; z-index: 28; }
-.sheet { background: var(--card); border-radius: 28px 28px 0 0; padding: 20px; display: grid; gap: 12px; max-width: 560px; width: 100%; margin: 0 auto; max-height: 94dvh; overflow: auto; }
 header { display: flex; justify-content: space-between; align-items: center; }
 h2 { margin: 0; font-size: 20px; }
 p { margin: 0; }
-.link { color: var(--muted); text-decoration: underline; min-height: 44px; padding: 0 8px; }
 .warn { background: #fff4e5; color: var(--warn); border-radius: 14px; padding: 10px 14px; font-size: 14px; }
 label { display: grid; gap: 6px; font-weight: 500; font-size: 14px; }
-input:not([type='checkbox']) { min-height: 52px; border-radius: 16px; border: 1px solid var(--line); padding: 0 16px; background: var(--bg); width: 100%; }
 .people, .items { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .items { display: grid; gap: 4px; font-size: 14px; }
 .items li { display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); }

@@ -19,14 +19,14 @@ function open() {
 async function contact(w: ReturnType<typeof open>) {
   await w.find('input[aria-label="Nama"]').setValue('Sari')
   await w.find('input[aria-label="Nomor WhatsApp"]').setValue('081234567890')
-  await w.find('input[type=checkbox]').setValue(true)
+  await w.find('[role=checkbox]').trigger('click')
 }
 
 describe('pilihan pengambilan di katalog', () => {
   it('antar: ongkos tampil di perkiraan total; yang dikirim hanya zona dan alamat', async () => {
     const w = open()
     await contact(w)
-    await w.find('input[aria-label="Antar ke alamat"]').setValue(true)
+    await w.find('[role=radio][aria-label="Antar ke alamat"]').trigger('click')
     await w.find('select[aria-label="Zona antar"]').setValue(3)
     await w.find('input[aria-label="Alamat antar"]').setValue('Jl. Melati 3')
     expect(w.text()).toContain('Rp 12.000')

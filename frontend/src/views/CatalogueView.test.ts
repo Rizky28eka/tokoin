@@ -204,7 +204,7 @@ describe('CatalogueView: keranjang dan pesanan', () => {
   const fill = async (w: Awaited<ReturnType<typeof mountView>>, name = 'Bu Sari', phone = '081234567890') => {
     await w.find('input[aria-label="Nama"]').setValue(name)
     await w.find('input[aria-label="Nomor WhatsApp"]').setValue(phone)
-    await w.find('input[type="checkbox"]').setValue(true)
+    await w.find('[role=checkbox]').trigger('click')
   }
   let orderCalls: Record<string, unknown>[] = []
   let orderHandler: () => Response | Promise<Response>

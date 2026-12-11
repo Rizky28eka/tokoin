@@ -1,4 +1,10 @@
 <script setup lang="ts">
+import AppSheet from './AppSheet.vue'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { computed, onMounted, ref } from 'vue'
 import { formatCell } from '../lib/reports'
 import { countByTab, deltaText, deltaTone, fetchDaySummary, fetchOverview, filterOrders, ORDER_TABS, STATUS_LABEL, STATUS_TONE, type Overview, type OrderTab } from '../lib/dashboard'
@@ -64,14 +70,14 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="scrim" role="dialog" aria-modal="true" aria-label="Dasbor">
-    <div class="sheet">
+  <AppSheet label="Dasbor" class="max-w-[980px]" @close="emit('close')">
+    <div class="sheet grid content-start gap-3">
       <header>
         <h2>Dasbor</h2>
         <div class="head-actions">
-          <button v-if="role === 'owner'" class="pill ghost" @click="summary">Ringkasan ke WhatsApp</button>
-          <button class="pill ghost" :disabled="loading" @click="load">Muat ulang</button>
-          <button class="link" @click="emit('close')">Tutup</button>
+          <Button v-if="role === 'owner'" class="pill ghost h-12 rounded-full px-5 font-semibold bg-card" @click="summary" variant="outline">Ringkasan ke WhatsApp</Button>
+          <Button class="pill ghost h-12 rounded-full px-5 font-semibold bg-card" :disabled="loading" @click="load" variant="outline">Muat ulang</Button>
+          <Button class="link text-muted-foreground h-11 px-2 underline" @click="emit('close')" variant="link">Tutup</Button>
         </div>
       </header>
 
@@ -83,48 +89,48 @@ onMounted(load)
         <pre>{{ summaryText }}</pre>
         <div class="actions">
           <a v-if="summaryUrl" class="pill" :href="summaryUrl" target="_blank" rel="noopener noreferrer">Buka WhatsApp</a>
-          <button class="pill ghost" @click="copy">Salin teks</button>
+          <Button class="pill ghost h-12 rounded-full px-5 font-semibold bg-card" @click="copy" variant="outline">Salin teks</Button>
         </div>
       </section>
 
       <section v-if="overview" aria-label="Quick Stats">
         <h3>Quick Stats <span class="muted small">{{ overview.date }}</span></h3>
         <div class="cards">
-          <article v-for="c in overview.cards" :key="c.key" class="card" :data-card="c.key">
+          <Card v-for="c in overview.cards" :key="c.key" class="card" :data-card="c.key">
             <p class="label">{{ c.label }}</p>
             <p class="value money">{{ c.fmt === 'rupiah' ? formatRupiah(c.value) : formatCell(c.value, 'int') }}</p>
             <p class="delta">
               <span v-if="deltaText(c.delta)" class="chip-delta" :class="deltaTone(c.delta)">{{ deltaTone(c.delta) === 'up' ? '▲' : deltaTone(c.delta) === 'down' ? '▼' : '=' }} {{ deltaText(c.delta) }}</span>
               <span class="muted small">{{ c.caption }}</span>
             </p>
-          </article>
+          </Card>
         </div>
       </section>
 
       <section v-if="overview" aria-label="Pesanan">
         <div class="bar">
           <h3>Pesanan</h3>
-          <input v-model="query" type="search" placeholder="Cari nama atau kode…" aria-label="Cari pesanan" />
+          <Input v-model="query" type="search" placeholder="Cari nama atau kode…" aria-label="Cari pesanan" class="bg-background h-12" />
         </div>
         <div class="tabs" role="tablist" aria-label="Status pesanan">
-          <button v-for="t in ORDER_TABS" :key="t.key" role="tab" class="chip" :class="{ on: tab === t.key }" :aria-selected="tab === t.key" @click="tab = t.key">
+          <Button v-for="t in ORDER_TABS" :key="t.key" role="tab" class="chip h-10 rounded-full px-4" :class="{ on: tab === t.key }" :aria-selected="tab === t.key" @click="tab = t.key" :variant="tab === t.key ? 'default' : 'outline'">
             {{ t.label }} <span class="count">{{ countByTab(orders, t.key) }}</span>
-          </button>
+          </Button>
         </div>
         <p v-if="!rows.length" class="muted">Tidak ada pesanan.</p>
         <div v-else class="scroll">
-          <table>
-            <thead><tr><th>Pesanan</th><th>Pelanggan</th><th class="num">Total</th><th>Status</th><th>Masuk</th></tr></thead>
-            <tbody>
-              <tr v-for="o in rows" :key="o.id">
-                <td>{{ o.code }}<span class="muted small"> · {{ o.lines }} barang</span></td>
-                <td>{{ o.customer_name }}</td>
-                <td class="num">{{ formatRupiah(o.total) }}</td>
-                <td><span class="status" :class="STATUS_TONE[o.status] ?? 'wait'">{{ STATUS_LABEL[o.status] ?? o.status }}</span></td>
-                <td>{{ time(o.created_at) }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <Table>
+            <TableHeader><TableRow><TableHead>Pesanan</TableHead><TableHead>Pelanggan</TableHead><TableHead class="num">Total</TableHead><TableHead>Status</TableHead><TableHead>Masuk</TableHead></TableRow></TableHeader>
+            <TableBody>
+              <TableRow v-for="o in rows" :key="o.id">
+                <TableCell>{{ o.code }}<span class="muted small"> · {{ o.lines }} barang</span></TableCell>
+                <TableCell>{{ o.customer_name }}</TableCell>
+                <TableCell class="num">{{ formatRupiah(o.total) }}</TableCell>
+                <TableCell><Badge variant="secondary" class="status" :class="STATUS_TONE[o.status] ?? 'wait'">{{ STATUS_LABEL[o.status] ?? o.status }}</Badge></TableCell>
+                <TableCell>{{ time(o.created_at) }}</TableCell>
+              </TableRow>
+            </TableBody>
+          </Table>
         </div>
       </section>
 
@@ -135,19 +141,16 @@ onMounted(load)
         </ol>
       </section>
     </div>
-  </div>
+  </AppSheet>
 </template>
 
 <style scoped>
-.scrim { position: fixed; inset: 0; background: rgb(0 0 0 / 0.5); display: grid; align-items: end; z-index: 28; }
-.sheet { background: var(--card); border-radius: 28px 28px 0 0; padding: 20px; display: grid; gap: 16px; max-width: 980px; width: 100%; margin: 0 auto; max-height: 94dvh; overflow: auto; align-content: start; }
 header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
 .head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 h2, h3 { margin: 0; }
 h2 { font-size: 20px; }
 h3 { font-size: 16px; }
 p { margin: 0; }
-.link { color: var(--muted); text-decoration: underline; min-height: 44px; padding: 0 8px; }
 .small { font-size: 13px; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-top: 8px; }
 .card { background: var(--bg, #f6f6f8); border: 1px solid var(--line); border-radius: 18px; padding: 14px; display: grid; gap: 6px; }
@@ -160,11 +163,8 @@ p { margin: 0; }
 .chip-delta.flat { background: #eee; color: var(--muted); }
 .bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
-.chip.on { background: var(--ink); color: #fff; }
 .count { opacity: 0.7; margin-left: 4px; }
 .scroll { overflow-x: auto; }
-table { border-collapse: collapse; width: 100%; font-size: 14px; }
-th, td { padding: 8px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 .status { border-radius: 999px; padding: 2px 10px; font-size: 13px; }
 .status.ok { background: #e3f6ea; color: #137a3a; }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { formatRupiah } from '../lib/money'
@@ -37,9 +38,9 @@ function onQty(i: number, e: Event) {
           <span class="money">{{ formatRupiah(cart.result.lines[i].unitPrice) }}</span>
           <span v-if="cart.result.lines[i].tierApplied" class="tier">Harga grosir</span>
           <span v-if="cart.result.lines[i].promoDiscount > 0" class="tier">Promo -{{ formatRupiah(cart.result.lines[i].promoDiscount) }}</span>
-          <select v-if="l.item.conversions.length" :value="l.unitId" :aria-label="`Satuan ${l.item.name}`" @change="cart.setUnit(i, Number(($event.target as HTMLSelectElement).value))">
-            <option v-for="u in unitsOf(i)" :key="u" :value="u">{{ units[u] ?? `satuan ${u}` }}</option>
-          </select>
+          <NativeSelect v-if="l.item.conversions.length" :model-value="l.unitId" :aria-label="`Satuan ${l.item.name}`" @change="cart.setUnit(i, Number(($event.target as HTMLSelectElement).value))" class="bg-background h-11">
+            <NativeSelectOption v-for="u in unitsOf(i)" :key="u" :value="u">{{ units[u] ?? `satuan ${u}` }}</NativeSelectOption>
+          </NativeSelect>
           <span v-else>/ {{ units[l.item.baseUnitId] ?? 'pcs' }}</span>
         </div>
         <div class="stepper">
@@ -77,7 +78,6 @@ li { display: grid; gap: 6px; padding-bottom: 14px; border-bottom: 1px solid var
 .top { display: flex; justify-content: space-between; gap: 12px; }
 .meta { display: flex; gap: 8px; align-items: center; font-size: 14px; flex-wrap: wrap; }
 .tier { background: #e8f6ee; color: var(--ok); border-radius: 999px; padding: 0 10px; font-size: 12px; font-weight: 600; }
-select { border: 1px solid var(--line); border-radius: 12px; min-height: 36px; padding: 0 8px; background: var(--bg); }
 .stepper { display: flex; align-items: center; gap: 8px; }
 footer { display: grid; gap: 12px; margin-top: auto; }
 dl { margin: 0; display: grid; gap: 6px; }

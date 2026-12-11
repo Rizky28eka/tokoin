@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import AppSheet from './AppSheet.vue'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { computed, ref } from 'vue'
 import type { ReturnRecord } from '../lib/db'
 import { formatRupiah } from '../lib/money'
@@ -91,16 +95,16 @@ const label = (m: Method) => METHOD_LABEL[m]
 </script>
 
 <template>
-  <div class="scrim" role="dialog" aria-modal="true" aria-label="Retur">
-    <div class="sheet">
+  <AppSheet label="Retur" @close="emit('close')">
+    <div class="sheet grid content-start gap-3">
       <header>
         <h2>Retur barang</h2>
-        <button class="link" @click="emit('close')">Tutup</button>
+        <Button class="link text-muted-foreground h-11 px-2 underline" @click="emit('close')" variant="link">Tutup</Button>
       </header>
 
       <form class="find" @submit.prevent="search">
-        <input v-model="receiptNo" placeholder="Nomor struk, mis. TKN-K1-20261209-0001" aria-label="Nomor struk" autocapitalize="characters" />
-        <button class="pill ghost" :disabled="busy">Cari</button>
+        <Input v-model="receiptNo" placeholder="Nomor struk, mis. TKN-K1-20261209-0001" aria-label="Nomor struk" autocapitalize="characters" class="bg-background h-12" />
+        <Button class="pill ghost h-12 rounded-full px-5 font-semibold bg-card" :disabled="busy" variant="outline">Cari</Button>
       </form>
 
       <template v-if="view">
@@ -116,13 +120,13 @@ const label = (m: Method) => METHOD_LABEL[m]
               <span class="muted">dibeli {{ l.qty }}<span v-if="l.returnedQty"> · sudah diretur {{ l.returnedQty }}</span></span>
             </div>
             <div class="stepper">
-              <button class="icon-btn" :aria-label="`Kurangi retur ${l.name}`" :disabled="picks[i].qty === 0" @click="step(i, -1)">−</button>
+              <Button class="icon-btn size-11 rounded-full text-xl" :aria-label="`Kurangi retur ${l.name}`" :disabled="picks[i].qty === 0" @click="step(i, -1)" variant="secondary">−</Button>
               <span class="qty" :aria-label="`Jumlah retur ${l.name}`">{{ picks[i].qty }}</span>
-              <button class="icon-btn" :aria-label="`Tambah retur ${l.name}`" :disabled="picks[i].qty >= l.qty - l.returnedQty" @click="step(i, 1)">+</button>
-              <select v-if="picks[i].qty > 0" v-model="picks[i].condition" :aria-label="`Kondisi ${l.name}`">
-                <option value="resellable">Bisa dijual lagi</option>
-                <option value="damaged">Rusak</option>
-              </select>
+              <Button class="icon-btn size-11 rounded-full text-xl" :aria-label="`Tambah retur ${l.name}`" :disabled="picks[i].qty >= l.qty - l.returnedQty" @click="step(i, 1)" variant="secondary">+</Button>
+              <NativeSelect v-if="picks[i].qty > 0" v-model="picks[i].condition" :aria-label="`Kondisi ${l.name}`" class="bg-background h-11">
+                <NativeSelectOption value="resellable">Bisa dijual lagi</NativeSelectOption>
+                <NativeSelectOption value="damaged">Rusak</NativeSelectOption>
+              </NativeSelect>
               <span v-if="l.qty - l.returnedQty === 0" class="muted">sudah habis diretur</span>
             </div>
           </li>
@@ -135,7 +139,7 @@ const label = (m: Method) => METHOD_LABEL[m]
 
         <label v-if="canSplit && plan && plan.total > 0" class="split">
           <span class="muted">Bagian tunai (sisanya QRIS, lalu potong utang kasbon)</span>
-          <input :value="cashText ?? String(defaultCash)" inputmode="numeric" aria-label="Bagian tunai" @input="cashText = ($event.target as HTMLInputElement).value" />
+          <Input :model-value="cashText ?? String(defaultCash)" inputmode="numeric" aria-label="Bagian tunai" @input="cashText = ($event.target as HTMLInputElement).value" class="bg-background h-12" />
         </label>
 
         <ul v-if="problems.length" class="errors" role="alert">
@@ -145,18 +149,15 @@ const label = (m: Method) => METHOD_LABEL[m]
 
       <p v-if="error" role="alert" class="error">{{ error }}</p>
 
-      <button v-if="view" class="pill wide" :disabled="!ready || busy" @click="submit">Proses retur</button>
+      <Button v-if="view" class="pill wide h-12 rounded-full px-5 font-semibold h-14 w-full" :disabled="!ready || busy" @click="submit">Proses retur</Button>
     </div>
-  </div>
+  </AppSheet>
 </template>
 
 <style scoped>
-.scrim { position: fixed; inset: 0; background: rgb(0 0 0 / 0.5); display: grid; align-items: end; z-index: 27; }
-.sheet { background: var(--card); border-radius: 28px 28px 0 0; padding: 20px; display: grid; gap: 12px; max-width: 560px; width: 100%; margin: 0 auto; max-height: 94dvh; overflow: auto; }
 header { display: flex; justify-content: space-between; align-items: center; }
 h2 { margin: 0; font-size: 20px; }
 p { margin: 0; }
-.link { color: var(--muted); text-decoration: underline; min-height: 44px; padding: 0 8px; }
 .find { display: flex; gap: 8px; }
 .find input, .split input { flex: 1; min-height: 52px; border-radius: 16px; border: 1px solid var(--line); padding: 0 16px; background: var(--bg); min-width: 0; width: 100%; }
 .note { font-size: 13px; }
@@ -164,9 +165,7 @@ p { margin: 0; }
 .lines li { display: grid; gap: 6px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
 .top { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .stepper { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.stepper .icon-btn { background: var(--bg); font-size: 22px; }
 .qty { min-width: 32px; text-align: center; font-weight: 600; }
-select { border: 1px solid var(--line); border-radius: 12px; min-height: 40px; padding: 0 8px; background: var(--bg); }
 .sum { margin: 0; display: grid; gap: 4px; }
 .sum div { display: flex; justify-content: space-between; }
 dt, dd { margin: 0; }

@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import AppSheet from './AppSheet.vue'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { computed, ref, watch } from 'vue'
 import { requestCreditApproval } from '../lib/approvals'
 import { creditCheck, viewCustomer } from '../lib/credit'
@@ -158,11 +161,11 @@ const needsApprovalAtConfirm = computed(() => {
 </script>
 
 <template>
-  <div class="scrim" role="dialog" aria-modal="true" aria-label="Pembayaran">
-    <div class="sheet">
+  <AppSheet label="Pembayaran" @close="emit('close')">
+    <div class="sheet grid content-start gap-3">
       <header>
         <h2>Pembayaran</h2>
-        <button class="link" @click="emit('close')">Batal</button>
+        <Button class="link text-muted-foreground h-11 px-2 underline" @click="emit('close')" variant="link">Batal</Button>
       </header>
 
       <dl class="sum">
@@ -176,33 +179,33 @@ const needsApprovalAtConfirm = computed(() => {
         <li v-for="(p, i) in s.payments" :key="i">
           <span>{{ label(p) }}<span v-if="p.method === 'cash' && p.change" class="muted"> · diterima {{ formatRupiah(p.tendered!) }}</span></span>
           <span class="money">{{ formatRupiah(p.amount) }}</span>
-          <button class="link" :aria-label="`Hapus pembayaran ${i + 1}`" @click="inputs.splice(i, 1)">Hapus</button>
+          <Button class="link text-muted-foreground h-11 px-2 underline" :aria-label="`Hapus pembayaran ${i + 1}`" @click="inputs.splice(i, 1)" variant="link">Hapus</Button>
         </li>
       </ul>
 
       <template v-if="s.remaining > 0">
         <p class="muted label">Tunai diterima</p>
         <div class="quick">
-          <button v-for="q in suggestions" :key="q" class="chip" @click="add('cash', q)">
+          <Button v-for="q in suggestions" :key="q" class="chip bg-card h-10 rounded-full px-4" @click="add('cash', q)" variant="outline">
             {{ q === s.remaining ? 'Uang pas' : formatRupiah(q) }}
-          </button>
+          </Button>
         </div>
         <form class="custom" @submit.prevent="addCustom">
-          <input v-model="custom" inputmode="numeric" placeholder="Jumlah lain" aria-label="Jumlah tunai diterima" />
-          <button class="pill ghost">Tunai</button>
+          <Input v-model="custom" inputmode="numeric" placeholder="Jumlah lain" aria-label="Jumlah tunai diterima" class="bg-background h-12" />
+          <Button class="pill ghost h-12 rounded-full px-5 font-semibold bg-card" variant="outline">Tunai</Button>
         </form>
 
-        <button v-if="qris && !qrisOpen" class="pill ghost wide" @click="openQris">QRIS</button>
-        <button v-if="customers.length && !kasbonUsed && !kasbonOpen" class="pill ghost wide" @click="openKasbon">Kasbon</button>
+        <Button v-if="qris && !qrisOpen" class="pill ghost wide h-12 rounded-full px-5 font-semibold h-14 w-full bg-card" @click="openQris" variant="outline">QRIS</Button>
+        <Button v-if="customers.length && !kasbonUsed && !kasbonOpen" class="pill ghost wide h-12 rounded-full px-5 font-semibold h-14 w-full bg-card" @click="openKasbon" variant="outline">Kasbon</Button>
 
         <section v-if="kasbonOpen" class="kasbon" aria-label="Kasbon">
           <label>
             <span class="muted">Pelanggan</span>
-            <input v-model="customerQuery" aria-label="Cari pelanggan" autocomplete="off" placeholder="Ketik nama pelanggan" />
+            <Input v-model="customerQuery" aria-label="Cari pelanggan" autocomplete="off" placeholder="Ketik nama pelanggan" class="bg-background h-12" />
           </label>
           <ul v-if="!picked || picked.name !== customerQuery" class="people">
             <li v-for="c in matches" :key="c.id">
-              <button class="chip" @click="pickCustomer(c)">{{ c.name }}</button>
+              <Button class="chip bg-card h-10 rounded-full px-4" @click="pickCustomer(c)" variant="outline">{{ c.name }}</Button>
             </li>
             <li v-if="!matches.length" class="muted">Tidak ada pelanggan yang cocok.</li>
           </ul>
@@ -213,11 +216,11 @@ const needsApprovalAtConfirm = computed(() => {
             </p>
             <label>
               <span class="muted">Jumlah kasbon</span>
-              <input v-model="kasbonAmount" inputmode="numeric" aria-label="Jumlah kasbon" />
+              <Input v-model="kasbonAmount" inputmode="numeric" aria-label="Jumlah kasbon" class="bg-background h-12" />
             </label>
-            <button v-if="pickedView.available > 0 && pickedView.available < s.remaining" class="chip" @click="useAvailable">
+            <Button v-if="pickedView.available > 0 && pickedView.available < s.remaining" class="chip bg-card h-10 rounded-full px-4" @click="useAvailable" variant="outline">
               Pakai sisa batas ({{ formatRupiah(pickedView.available) }})
-            </button>
+            </Button>
 
             <ul v-if="check && !check.ok" class="problems" role="alert">
               <li v-for="m in check.messages" :key="m">{{ m }}</li>
@@ -227,9 +230,9 @@ const needsApprovalAtConfirm = computed(() => {
               <p v-if="approval" class="ok" role="status">Disetujui oleh {{ approval.approverName }}.</p>
               <div v-else-if="online" class="approve">
                 <p class="muted note">Butuh persetujuan PIN Owner atau Manager.</p>
-                <input v-model="approverName" aria-label="Nama pengguna penyetuju" autocomplete="off" autocapitalize="none" placeholder="Nama pengguna penyetuju" />
-                <input v-model="approverPin" type="password" inputmode="numeric" aria-label="PIN penyetuju" autocomplete="off" placeholder="PIN penyetuju" />
-                <button class="pill ghost" :disabled="approving" @click="askApproval">{{ approving ? 'Memeriksa…' : 'Minta persetujuan' }}</button>
+                <Input v-model="approverName" aria-label="Nama pengguna penyetuju" autocomplete="off" autocapitalize="none" placeholder="Nama pengguna penyetuju" class="bg-background h-12" />
+                <Input v-model="approverPin" type="password" inputmode="numeric" aria-label="PIN penyetuju" autocomplete="off" placeholder="PIN penyetuju" class="bg-background h-12" />
+                <Button class="pill ghost h-12 rounded-full px-5 font-semibold bg-card" :disabled="approving" @click="askApproval" variant="outline">{{ approving ? 'Memeriksa…' : 'Minta persetujuan' }}</Button>
                 <p v-if="approvalError" role="alert" class="error">{{ approvalError }}</p>
               </div>
               <p v-else class="muted note" role="alert">
@@ -237,7 +240,7 @@ const needsApprovalAtConfirm = computed(() => {
               </p>
             </template>
 
-            <button class="pill wide" :disabled="!typedAmount || (needsApproval && !approval)" @click="confirmKasbon">Pakai kasbon</button>
+            <Button class="pill wide h-12 rounded-full px-5 font-semibold h-14 w-full" :disabled="!typedAmount || (needsApproval && !approval)" @click="confirmKasbon">Pakai kasbon</Button>
           </template>
         </section>
 
@@ -245,28 +248,25 @@ const needsApprovalAtConfirm = computed(() => {
           <img v-if="qrisImage" :src="qrisImage" alt="Kode QRIS toko" />
           <label>
             <span class="muted">Jumlah QRIS</span>
-            <input v-model="qrisAmount" inputmode="numeric" aria-label="Jumlah QRIS" />
+            <Input v-model="qrisAmount" inputmode="numeric" aria-label="Jumlah QRIS" class="bg-background h-12" />
           </label>
           <p class="muted note">Pastikan pembayaran sudah masuk di aplikasi toko sebelum menekan tombol di bawah.</p>
-          <button class="pill wide" @click="confirmQris">Pembayaran sudah masuk</button>
+          <Button class="pill wide h-12 rounded-full px-5 font-semibold h-14 w-full" @click="confirmQris">Pembayaran sudah masuk</Button>
         </section>
       </template>
 
       <p v-if="error" role="alert" class="error">{{ error }}</p>
 
-      <button class="pill wide" :disabled="!s.valid || busy" @click="confirm">
+      <Button class="pill wide h-12 rounded-full px-5 font-semibold h-14 w-full" :disabled="!s.valid || busy" @click="confirm">
         {{ s.valid ? 'Simpan penjualan' : `Kurang ${formatRupiah(s.remaining)}` }}
-      </button>
+      </Button>
     </div>
-  </div>
+  </AppSheet>
 </template>
 
 <style scoped>
-.scrim { position: fixed; inset: 0; background: rgb(0 0 0 / 0.5); display: grid; align-items: end; z-index: 25; }
-.sheet { background: var(--card); border-radius: 28px 28px 0 0; padding: 20px; display: grid; gap: 12px; max-width: 560px; width: 100%; margin: 0 auto; max-height: 92dvh; overflow: auto; }
 header { display: flex; justify-content: space-between; align-items: center; }
 h2 { margin: 0; font-size: 20px; }
-.link { color: var(--muted); text-decoration: underline; min-height: 44px; padding: 0 8px; }
 .sum { margin: 0; display: grid; gap: 4px; }
 .sum div { display: flex; justify-content: space-between; }
 dt, dd { margin: 0; }

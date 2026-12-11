@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import AppSheet from './AppSheet.vue'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { ref } from 'vue'
 import type { SaleRecord, VoidRecord } from '../lib/db'
 import { formatRupiah } from '../lib/money'
@@ -40,11 +43,11 @@ async function submit() {
 </script>
 
 <template>
-  <div class="scrim" role="dialog" aria-modal="true" aria-label="Void penjualan">
-    <form class="sheet" @submit.prevent="submit">
+  <AppSheet label="Void penjualan" @close="emit('close')">
+    <form class="sheet grid content-start gap-3" @submit.prevent="submit">
       <header>
         <h2>Batalkan penjualan</h2>
-        <button type="button" class="link" @click="emit('close')">Tutup</button>
+        <Button type="button" class="link text-muted-foreground h-11 px-2 underline" @click="emit('close')" variant="link">Tutup</Button>
       </header>
 
       <p class="warn">
@@ -54,32 +57,28 @@ async function submit() {
 
       <label>
         <span>Alasan</span>
-        <input v-model="reason" maxlength="200" placeholder="mis. salah input barang" aria-label="Alasan void" />
+        <Input v-model="reason" maxlength="200" placeholder="mis. salah input barang" aria-label="Alasan void" class="bg-background h-12" />
       </label>
       <label>
         <span>Nama pengguna penyetuju</span>
-        <input v-model="approver" autocomplete="off" autocapitalize="none" aria-label="Nama pengguna penyetuju" />
+        <Input v-model="approver" autocomplete="off" autocapitalize="none" aria-label="Nama pengguna penyetuju" class="bg-background h-12" />
       </label>
       <label>
         <span>PIN penyetuju</span>
-        <input v-model="pin" type="password" inputmode="numeric" autocomplete="off" aria-label="PIN penyetuju" />
+        <Input v-model="pin" type="password" inputmode="numeric" autocomplete="off" aria-label="PIN penyetuju" class="bg-background h-12" />
       </label>
 
       <p v-if="error" role="alert" class="error">{{ error }}</p>
-      <button class="pill wide" :disabled="busy">{{ busy ? 'Memeriksa…' : 'Minta persetujuan dan batalkan' }}</button>
+      <Button class="pill wide h-12 rounded-full px-5 font-semibold h-14 w-full" :disabled="busy">{{ busy ? 'Memeriksa…' : 'Minta persetujuan dan batalkan' }}</Button>
     </form>
-  </div>
+  </AppSheet>
 </template>
 
 <style scoped>
-.scrim { position: fixed; inset: 0; background: rgb(0 0 0 / 0.5); display: grid; align-items: end; z-index: 30; }
-.sheet { background: var(--card); border-radius: 28px 28px 0 0; padding: 20px; display: grid; gap: 12px; max-width: 560px; width: 100%; margin: 0 auto; max-height: 94dvh; overflow: auto; }
 header { display: flex; justify-content: space-between; align-items: center; }
 h2 { margin: 0; font-size: 20px; }
 p { margin: 0; }
-.link { color: var(--muted); text-decoration: underline; min-height: 44px; padding: 0 8px; }
 .warn { background: #fff4e5; color: var(--warn); border-radius: 14px; padding: 10px 14px; font-size: 14px; }
 label { display: grid; gap: 6px; font-weight: 500; font-size: 14px; }
-input { min-height: 52px; border-radius: 16px; border: 1px solid var(--line); padding: 0 16px; background: var(--bg); }
 .error { color: var(--danger); font-size: 14px; }
 </style>

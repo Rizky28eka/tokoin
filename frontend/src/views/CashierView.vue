@@ -186,7 +186,8 @@ async function checkout(payments: PaymentRecord[], ctx: PaymentContext = { custo
       await refreshCounts()
       if (online.value) void push()
     }
-  } catch {
+  } catch (e) {
+    console.error("DBGSAVE", (e as Error)?.name, (e as Error)?.message, (e as Error)?.stack)
     say('Penjualan gagal disimpan. Keranjang masih utuh, coba lagi.')
   } finally {
     saving.value = false
@@ -264,7 +265,7 @@ onBeforeUnmount(() => {
           <p class="muted">
             {{ session.user.name }} ·
             <span :class="online ? 'is-online' : 'off'">{{ online ? 'Online' : 'Offline' }}</span>
-            <button class="link" :disabled="syncing || !online" @click="sync">{{ syncing ? 'Menyinkron…' : 'Sinkron' }}</button>
+            <Button class="link text-muted-foreground h-11 px-2 underline" :disabled="syncing || !online" @click="sync" variant="link">{{ syncing ? 'Menyinkron…' : 'Sinkron' }}</Button>
             <span v-if="pending" class="pending" role="status">{{ pending }} penjualan belum terkirim</span>
             <span v-if="rejected" class="pending bad" role="alert">{{ rejected }} penjualan ditolak server</span>
           </p>
@@ -285,15 +286,15 @@ onBeforeUnmount(() => {
 
       <ul v-if="showHeld && cart.held.length" class="held">
         <li v-for="h in cart.held" :key="h.id">
-          <button class="chip" @click="cart.resume(h.id).then(() => (showHeld = false))">
+          <Button class="chip bg-card h-10 rounded-full px-4" @click="cart.resume(h.id).then(() => (showHeld = false))" variant="outline">
             {{ h.label }} · {{ h.lines.reduce((n, l) => n + l.qty, 0) }} barang
-          </button>
+          </Button>
         </li>
       </ul>
 
       <p v-if="!shift" class="banner" role="status">
         Shift belum dibuka.
-        <button class="link" @click="showShift = true">Buka shift</button>
+        <Button class="link text-muted-foreground h-11 px-2 underline" @click="showShift = true" variant="link">Buka shift</Button>
       </p>
 
       <form class="search" role="search" @submit.prevent="onEnter">
@@ -313,14 +314,14 @@ onBeforeUnmount(() => {
 
       <ul class="grid">
         <li v-for="i in shown" :key="i.id">
-          <button class="product" :class="{ expired: expiryState(i).state === 'blocked' }" @click="add(i)">
+          <Button class="product h-auto items-stretch justify-start whitespace-normal font-normal" :class="{ expired: expiryState(i).state === 'blocked' }" @click="add(i)" variant="ghost">
             <strong>{{ i.name }}</strong>
             <span class="price money">{{ formatRupiah(i.price) }}</span>
             <span v-if="expiryState(i).state === 'blocked'" class="stock out">Kedaluwarsa</span>
             <span v-else class="stock" :class="stockLabel(displayStock(i, stockDelta), i.minStock).level">{{ stockLabel(displayStock(i, stockDelta), i.minStock).text }}</span>
             <span class="go" aria-hidden="true">+</span>
             <span class="sr-only">Tambah ke keranjang</span>
-          </button>
+          </Button>
         </li>
       </ul>
     </main>
@@ -401,7 +402,6 @@ h1 { margin: 0; font-size: 26px; letter-spacing: -0.4px; }
 .bar p { margin: 2px 0 0; font-size: 14px; }
 .is-online { color: var(--ok); font-weight: 600; }
 .off { color: var(--warn); font-weight: 600; }
-.link { color: var(--muted); text-decoration: underline; margin-left: 8px; min-height: 32px; }
 .pending { margin-left: 8px; background: #fff4e5; color: var(--warn); border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
 .pending.bad { background: #fde8e8; color: var(--danger); }
 .banner { margin: 0; background: #fff4e5; color: var(--warn); border-radius: 16px; padding: 10px 14px; font-weight: 600; }

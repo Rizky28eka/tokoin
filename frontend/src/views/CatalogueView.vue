@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import OrderSheet from '../components/OrderSheet.vue'
 import { CatalogueError, fetchCatalogue, safeColor, safeImageUrl, type Catalogue, type CatalogueItem } from '../lib/catalogue'
@@ -91,22 +95,22 @@ onBeforeUnmount(() => clearTimeout(debounce))
     </header>
 
     <form class="search" role="search" @submit.prevent="restart">
-      <input v-model="query" type="search" maxlength="50" placeholder="Cari produk" aria-label="Cari produk" autocomplete="off" />
+      <Input v-model="query" type="search" maxlength="50" placeholder="Cari produk" aria-label="Cari produk" autocomplete="off" class="bg-background h-12" />
     </form>
 
     <div v-if="data?.categories.length" class="chips" role="tablist" aria-label="Kategori">
-      <button class="chip" :class="{ on: category === null }" role="tab" :aria-selected="category === null" @click="category = null">Semua</button>
-      <button
+      <Button class="chip h-10 rounded-full px-4" :class="{ on: category === null }" role="tab" :aria-selected="category === null" @click="category = null" :variant="category === null ? 'default' : 'outline'">Semua</Button>
+      <Button
         v-for="c in data.categories"
         :key="c.id"
-        class="chip"
+        class="chip h-10 rounded-full px-4"
         :class="{ on: category === c.id }"
         role="tab"
         :aria-selected="category === c.id"
-        @click="category = c.id"
+        @click="category = c.id" :variant="category === c.id ? 'default' : 'outline'"
       >
         {{ c.name }}
-      </button>
+      </Button>
     </div>
 
     <p v-if="error" class="error" role="alert">{{ error }}</p>
@@ -123,22 +127,22 @@ onBeforeUnmount(() => clearTimeout(debounce))
         <ul v-if="i.packs.length" class="packs" aria-label="Pilihan kemasan">
           <li v-for="p in i.packs" :key="`${p.unit}-${p.factor}`" class="muted small">{{ p.unit }} isi {{ p.factor }} · {{ formatRupiah(p.price) }}</li>
         </ul>
-        <span class="status" :class="i.available ? 'ok' : 'out'">{{ i.available ? 'Tersedia' : 'Habis' }}</span>
+        <Badge variant="secondary" class="status" :class="i.available ? 'ok' : 'out'">{{ i.available ? 'Tersedia' : 'Habis' }}</Badge>
         <div v-if="ordersOpen && i.available" class="buy">
-          <select v-if="i.packs.length" v-model="unitChoice[i.public_id]" :aria-label="`Satuan ${i.name}`">
-            <option :value="undefined">{{ i.unit }}</option>
-            <option v-for="p in i.packs" :key="p.unit ?? p.factor" :value="p.unit ?? ''">{{ p.unit }} (isi {{ p.factor }})</option>
-          </select>
-          <button class="pill add" :aria-label="`Tambah ${i.name} ke keranjang`" @click="add(i)">Tambah</button>
+          <NativeSelect v-if="i.packs.length" v-model="unitChoice[i.public_id]" :aria-label="`Satuan ${i.name}`" class="bg-background h-11">
+            <NativeSelectOption :value="undefined">{{ i.unit }}</NativeSelectOption>
+            <NativeSelectOption v-for="p in i.packs" :key="p.unit ?? p.factor" :value="p.unit ?? ''">{{ p.unit }} (isi {{ p.factor }})</NativeSelectOption>
+          </NativeSelect>
+          <Button class="pill add h-12 rounded-full px-5 font-semibold" :aria-label="`Tambah ${i.name} ke keranjang`" @click="add(i)">Tambah</Button>
         </div>
       </li>
     </ul>
 
-    <button v-if="hasMore" class="pill wide" :disabled="loading" @click="more">{{ loading ? 'Memuat…' : 'Muat lebih banyak' }}</button>
+    <Button v-if="hasMore" class="pill wide h-12 rounded-full px-5 font-semibold h-14 w-full" :disabled="loading" @click="more">{{ loading ? 'Memuat…' : 'Muat lebih banyak' }}</Button>
 
-    <button v-if="ordersOpen || cart.length" class="cart-bar pill wide" @click="showCart = true">
+    <Button v-if="ordersOpen || cart.length" class="cart-bar pill wide h-12 rounded-full px-5 font-semibold h-14 w-full" @click="showCart = true">
       Keranjang · {{ cartCount(cart) }} · {{ formatRupiah(cartTotal(cart)) }}
-    </button>
+    </Button>
     <OrderSheet v-if="showCart" v-model:lines="cart" :shop="data?.shop" @placed="orderPlaced" @close="showCart = false" />
   </div>
 </template>
@@ -149,7 +153,6 @@ onBeforeUnmount(() => clearTimeout(debounce))
 .logo { width: 48px; height: 48px; border-radius: 14px; object-fit: cover; background: var(--card); }
 h1 { margin: 0; font-size: 26px; letter-spacing: -0.4px; }
 p { margin: 0; }
-.search input { width: 100%; min-height: 52px; border-radius: 999px; border: 1px solid var(--line); padding: 0 20px; background: var(--card); }
 .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
 .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .card { background: var(--card); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -165,7 +168,6 @@ p { margin: 0; }
 .status.out { background: var(--bg); color: var(--muted); }
 .error { color: var(--danger); }
 .buy { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
-.buy select { border: 1px solid var(--line); border-radius: 12px; min-height: 40px; padding: 0 8px; background: var(--bg); max-width: 100%; }
 .add { min-height: 40px; padding: 0 16px; }
 .cart-bar { position: sticky; bottom: 12px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.18); }
 @media (min-width: 640px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

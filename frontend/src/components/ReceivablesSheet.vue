@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppSheet from './AppSheet.vue'
+import { Button } from '@/components/ui/button'
 import { computed, onMounted, ref } from 'vue'
 import { formatRupiah } from '../lib/money'
 import { BUCKET_LABEL, BUCKETS, fetchReceivables, markReminded, safeWhatsappUrl, type ReceivableRow, type ReceivablesReport } from '../lib/receivables'
@@ -56,11 +58,11 @@ onMounted(load)
 </script>
 
 <template>
-  <div class="scrim" role="dialog" aria-modal="true" aria-label="Piutang">
-    <div class="sheet">
+  <AppSheet label="Piutang" @close="emit('close')">
+    <div class="sheet grid content-start gap-3">
       <header>
         <h2>Piutang</h2>
-        <button class="link" @click="emit('close')">Tutup</button>
+        <Button class="link text-muted-foreground h-11 px-2 underline" @click="emit('close')" variant="link">Tutup</Button>
       </header>
 
       <p v-if="loading" class="muted" role="status">Memuat…</p>
@@ -97,23 +99,20 @@ onMounted(load)
             <div v-if="r.message" class="actions">
               <a v-if="safeWhatsappUrl(r.whatsapp_url)" class="pill ghost" :href="safeWhatsappUrl(r.whatsapp_url)!" target="_blank" rel="noopener noreferrer">Ingatkan lewat WhatsApp</a>
               <span v-else class="muted small">Belum ada nomor telepon.</span>
-              <button class="pill ghost" @click="copy(r)">Salin pesan</button>
-              <button class="pill ghost" @click="sent(r)">Tandai terkirim</button>
+              <Button class="pill ghost h-12 rounded-full px-5 font-semibold bg-card" @click="copy(r)" variant="outline">Salin pesan</Button>
+              <Button class="pill ghost h-12 rounded-full px-5 font-semibold bg-card" @click="sent(r)" variant="outline">Tandai terkirim</Button>
             </div>
           </li>
         </ul>
       </template>
     </div>
-  </div>
+  </AppSheet>
 </template>
 
 <style scoped>
-.scrim { position: fixed; inset: 0; background: rgb(0 0 0 / 0.5); display: grid; align-items: end; z-index: 28; }
-.sheet { background: var(--card); border-radius: 28px 28px 0 0; padding: 20px; display: grid; gap: 12px; max-width: 560px; width: 100%; margin: 0 auto; max-height: 94dvh; overflow: auto; align-content: start; }
 header { display: flex; justify-content: space-between; align-items: center; }
 h2 { margin: 0; font-size: 20px; }
 p { margin: 0; }
-.link { color: var(--muted); text-decoration: underline; min-height: 44px; padding: 0 8px; }
 .small { font-size: 13px; }
 .buckets { margin: 0; display: grid; gap: 4px; }
 .buckets div { display: flex; justify-content: space-between; }

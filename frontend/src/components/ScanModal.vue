@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import AppSheet from './AppSheet.vue'
+import { Button } from '@/components/ui/button'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { startCameraScan } from '../lib/camera-scanner'
 
@@ -18,19 +20,17 @@ onBeforeUnmount(() => stop?.())
 </script>
 
 <template>
-  <div class="scrim" role="dialog" aria-modal="true" aria-label="Pindai barcode">
-    <div class="sheet">
+  <AppSheet label="Pindai barcode" @close="emit('close')">
+    <div class="sheet grid content-start gap-3">
       <video ref="video" playsinline muted />
       <p v-if="error" role="alert" class="error">{{ error }}</p>
       <p v-else class="muted">Arahkan kamera ke barcode. Barang masuk keranjang otomatis.</p>
-      <button class="pill wide" @click="emit('close')">Selesai</button>
+      <Button class="pill wide h-12 rounded-full px-5 font-semibold h-14 w-full" @click="emit('close')">Selesai</Button>
     </div>
-  </div>
+  </AppSheet>
 </template>
 
 <style scoped>
-.scrim { position: fixed; inset: 0; background: rgb(0 0 0 / 0.5); display: grid; align-items: end; z-index: 20; }
-.sheet { background: var(--card); border-radius: 28px 28px 0 0; padding: 20px; display: grid; gap: 14px; max-width: 560px; width: 100%; margin: 0 auto; }
 video { width: 100%; aspect-ratio: 4/3; background: #000; border-radius: 20px; object-fit: cover; }
 p { margin: 0; text-align: center; }
 .error { color: var(--danger); }
