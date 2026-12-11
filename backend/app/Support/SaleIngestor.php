@@ -99,6 +99,10 @@ class SaleIngestor
 
         try {
             $sale = DB::transaction(function () use ($clientId, $payload, $user, $device, &$flags, $shift) {
+                // Semua barang penjualan ini dikunci sekaligus dalam urutan id, sebelum apa pun ditulis: dua penjualan yang memuat barang yang sama
+                // dalam urutan berbeda tidak bisa saling menunggu (deadlock). Urutan kunci: barang (menurut id) lalu pelanggan.
+                Item::whereIn('id', array_unique(array_column($payload['lines'], 'itemId')))->orderBy('id')->lockForUpdate()->pluck('id');
+
                 $soldAt = Time::utc($payload['created_at']);
                 $kasbon = (int) collect($payload['payments'])->where('method', 'kasbon')->sum('amount');
                 $customer = null;
@@ -169,7 +173,7 @@ class SaleIngestor
                 }
 
                 return $sale;
-            });
+            }, 3); // bila MySQL tetap memilih korban deadlock, ulangi: operasi ini idempoten dan tidak punya efek di luar transaksi
         } catch (UniqueConstraintViolationException) {
             // Dua unggahan serentak dengan kunci sama, atau nomor struk dipakai penjualan lain.
             $winner = Sale::where('client_id', $clientId)->first();

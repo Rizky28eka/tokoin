@@ -121,7 +121,8 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   (Sisi server selesai. Header untuk halaman aplikasi yang disajikan Nginx ada di `docs/deploy.md` (6.7). Lihat U111 dan U112.)
 - [x] 6.7 `docs/deploy.md`: Nginx + PHP-FPM + MySQL, `.env` produksi, worker antrean, scheduler, cadangan, pemulihan.
   (Dokumen ditulis dan langkah yang bisa dijalankan di sini dibuktikan terhadap MySQL. Nginx/HTTPS/VPS BELUM dicoba, bagian cadangan menunggu 6.5. Lihat U113.)
-- [ ] 6.8 Uji beban dan uji konkurensi (dua perangkat menjual barang terakhir, tutup shift ganda, unggah ganda).
+- [x] 6.8 Uji beban dan uji konkurensi (dua perangkat menjual barang terakhir, tutup shift ganda, unggah ganda).
+  (Dijalankan terhadap MySQL lokal lewat HTTP dengan peladen bawaan PHP, bukan Nginx/PHP-FPM di VPS. Lihat U114.)
 
 ## Bukti
 
@@ -287,6 +288,16 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   `tokoin:preflight` (kode keluar 0), `schedule:list` (tokoin:expire-orders tiap 15 menit), `tokoin:ledger-check` dan `tokoin:stock-check` (kode keluar 0). Bagian `TRUSTED_PROXIES`
   baru: dibaca lewat `config/app.php` agar tetap bekerja setelah `config:cache` (tes: header `X-Forwarded-Proto` hanya dipercaya dari proxy yang terdaftar). Perintah akun pertama
   (`tokoin:create-owner`, `tokoin:create-device`) dicek sesuai `--help`-nya. Bagian pekerja antrean menyatakan apa adanya: tidak ada pekerjaan yang diantrekan di kode.
+- 6.8: `cd backend && DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=33077 DB_DATABASE=tokoin_concurrency DB_USERNAME=root DB_PASSWORD= CONCURRENCY_ALLOW_WIPE=yes php tests/Concurrency/concurrency.php --sales=200 --workers=8`
+  -> kode keluar 0, 24 pemeriksaan ok (skrip menolak jalan kecuali basis datanya berakhiran `_test`/`_concurrency`, karena menjalankan `migrate:fresh`). Skenario lewat HTTP
+  sungguhan dengan curl_multi: A unggahan ganda (12 kiriman sama sekaligus -> 1 diterima, 11 duplicate, stok turun sekali); B dua perangkat menjual barang terakhir
+  (keduanya diterima, stok -1, tepat satu bendera stok negatif); C tutup shift ganda (id sama dan id berbeda -> tepat satu berhasil, hitungan kas tidak ditimpa); C2 buka shift
+  ganda untuk kasir yang sama (tepat satu); D pembayaran utang ganda (utang turun sekali); E beban 200 penjualan lewat 8 pekerja (semua diterima, 158.7/dtk, p50 50 ms,
+  p95 107 ms, maks 172 ms) lalu `tokoin:stock-check` dan `tokoin:ledger-check` lulus. MERAH SEBELUM PERBAIKAN (lari pertama, kode yang sama tanpa perbaikan): 11 pemeriksaan gagal,
+  118 deadlock MySQL 1213 pada `update items set stock_qty` (117 dari 200 penjualan dan salah satu dari dua penjualan barang terakhir menjadi HTTP 500), tutup shift dengan id sama
+  diakui 6 kali, tutup shift dengan id berbeda diakui 4 kali (penutupan saling menimpa), dan kasir bisa membuka beberapa shift. Perbaikan: `StockLedger::post` mengunci baris barang
+  lebih dulu; `SaleIngestor` mengunci semua barang penjualan dalam urutan id sebelum menulis dan mengulang transaksi sampai 3 kali bila tetap terkena deadlock; `ShiftIngestor` membuka
+  dan menutup shift di dalam transaksi dengan kunci baris. Setelah perbaikan: pint lulus, `php artisan test` 624 lulus di SQLite dan 624 lulus di MySQL.
 - 3.1: `cd backend && php artisan test` -> 214 lulus, 1404 asersi; `cd frontend && npm test && npm run build` -> 301 lulus (5 putaran
   berturut-turut tanpa gagal), build hijau. `StockLedger` adalah satu-satunya penulis stok: tiap perubahan = satu baris mutasi
   bertanda (satuan dasar, jenis, rujukan, waktu KEJADIAN, pengguna, perangkat); saldo = jumlah mutasi; `items.stock_qty` hanya
@@ -807,6 +818,8 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 - U112. Pengerasan hanya terbukti terhadap permintaan uji dalam proses; header jawaban dari Nginx sungguhan, HTTPS/HSTS di belakang proxy (perlu TrustProxies agar `isSecure()` benar), dan perilaku CORS di peramban nyata belum dicoba. Pembatasan hak DELETE/UPDATE pada tabel `audit_logs` di MySQL (U dari 0.3-0.6) belum dikerjakan.
 
 - U113. `docs/deploy.md` belum dijalankan di server: konfigurasi Nginx (dan `nginx -t`), CSP/Permissions-Policy aplikasi di peramban, sertifikat HTTPS, PHP-FPM, cron penjadwal, dan MySQL 8.4 (yang diuji 26.10) belum dicoba. Bagian Cadangan kosong sampai 6.5.
+
+- U114. Uji konkurensi memakai peladen bawaan PHP (8 pekerja) dan MySQL 26.10 lokal, bukan Nginx + PHP-FPM + MySQL 8.4 di VPS; angka latensi dan laju tidak mewakili VPS. Skenario lain yang berebut barang (retur, void, penerimaan barang, opname) sudah ikut terkunci lewat `StockLedger::post`, tetapi urutan kunci antar-barang pada operasi multi-barang selain penjualan belum diuji serentak. Uji ini belum masuk CI (butuh layanan MySQL).
 
 ## Pertanyaan terbuka
 

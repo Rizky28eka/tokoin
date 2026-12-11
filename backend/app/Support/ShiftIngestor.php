@@ -8,6 +8,7 @@ use App\Models\Shift;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
 /**
@@ -40,21 +41,27 @@ class ShiftIngestor
             return $this->reject(['Shift ini bukan milik perangkat ini.']);
         }
 
-        $other = Shift::where('user_id', $user->id)->whereNull('closed_at')->first();
-        if ($other) {
-            return $this->reject(['Kasir ini sudah punya shift yang terbuka.']);
-        }
-
         try {
-            Shift::create([
-                'client_id' => $id, 'user_id' => $user->id, 'device_id' => $device->id,
-                'opened_at' => Time::utc($p['opened_at']), 'opening_float' => $p['opening_float'],
-            ]);
+            // Kunci baris kasir lalu periksa ulang: dua permintaan serentak dengan id berbeda tidak boleh sama-sama lolos pemeriksaan
+            // "sudah punya shift terbuka" (tidak ada batasan unik di basis data untuk aturan ini).
+            return DB::transaction(function () use ($id, $p, $user, $device) {
+                User::whereKey($user->id)->lockForUpdate()->value('id');
+                if (Shift::where('client_id', $id)->exists()) {
+                    return ['status' => 'duplicate'];
+                }
+                if (Shift::where('user_id', $user->id)->whereNull('closed_at')->exists()) {
+                    return $this->reject(['Kasir ini sudah punya shift yang terbuka.']);
+                }
+                Shift::create([
+                    'client_id' => $id, 'user_id' => $user->id, 'device_id' => $device->id,
+                    'opened_at' => Time::utc($p['opened_at']), 'opening_float' => $p['opening_float'],
+                ]);
+
+                return ['status' => 'acknowledged'];
+            });
         } catch (UniqueConstraintViolationException) {
             return ['status' => 'duplicate'];
         }
-
-        return ['status' => 'acknowledged'];
     }
 
     /** @return array{status: string, errors?: list<string>} */
@@ -120,34 +127,40 @@ class ShiftIngestor
             return $this->reject($v->errors()->all());
         }
 
-        $shift = Shift::where('client_id', $p['shift_id'])->first();
-        if (! $shift) {
-            return $this->retry();
-        }
-        if ($shift->isClosed()) {
-            return $this->reject(['Shift ini sudah ditutup dan terkunci.']);
-        }
-        if ($errors = $this->ownership($shift, $p['cashier_id'], $user, $device, $p['closed_at'])) {
-            return $this->reject($errors);
-        }
+        // Kunci baris shift lalu periksa ulang: dua penutupan serentak (id sama atau beda) tidak boleh sama-sama lolos dan saling menimpa hitungan kas.
+        return DB::transaction(function () use ($id, $p, $user, $device) {
+            $shift = Shift::where('client_id', $p['shift_id'])->lockForUpdate()->first();
+            if (! $shift) {
+                return $this->retry();
+            }
+            if ($shift->close_client_id === $id) {
+                return ['status' => 'duplicate'];
+            }
+            if ($shift->isClosed()) {
+                return $this->reject(['Shift ini sudah ditutup dan terkunci.']);
+            }
+            if ($errors = $this->ownership($shift, $p['cashier_id'], $user, $device, $p['closed_at'])) {
+                return $this->reject($errors);
+            }
 
-        // Kejadian yang sudah tiba tetapi bertanggal setelah penutupan: tidak mungkin di perangkat yang sehat.
-        $closedAt = Time::utc($p['closed_at']);
-        $late = $shift->sales()->where('sold_at', '>', $closedAt)->exists()
-            || $shift->movements()->where('created_at', '>', $closedAt)->exists();
+            // Kejadian yang sudah tiba tetapi bertanggal setelah penutupan: tidak mungkin di perangkat yang sehat.
+            $closedAt = Time::utc($p['closed_at']);
+            $late = $shift->sales()->where('sold_at', '>', $closedAt)->exists()
+                || $shift->movements()->where('created_at', '>', $closedAt)->exists();
 
-        $shift->forceFill([
-            'close_client_id' => $id,
-            'closed_at' => $closedAt,
-            'counted_cash' => $p['counted_cash'],
-            'claimed_sales' => $p['sales_count'],
-            'claimed_movements' => $p['movements_count'],
-            'claimed_returns' => $p['returns_count'],
-            'claimed_voids' => $p['voids_count'],
-            'flags' => $late ? ['activity_after_close'] : null,
-        ])->save();
+            $shift->forceFill([
+                'close_client_id' => $id,
+                'closed_at' => $closedAt,
+                'counted_cash' => $p['counted_cash'],
+                'claimed_sales' => $p['sales_count'],
+                'claimed_movements' => $p['movements_count'],
+                'claimed_returns' => $p['returns_count'],
+                'claimed_voids' => $p['voids_count'],
+                'flags' => $late ? ['activity_after_close'] : null,
+            ])->save();
 
-        return ['status' => 'acknowledged'];
+            return ['status' => 'acknowledged'];
+        });
     }
 
     /** @return list<string> */

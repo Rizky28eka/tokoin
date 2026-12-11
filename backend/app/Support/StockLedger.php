@@ -32,6 +32,11 @@ class StockLedger
         }
 
         return DB::transaction(function () use ($itemId, $quantity, $type, $ref, $occurredAt, $userId, $deviceId, $reason) {
+            // Kunci baris barang LEBIH DULU. Tanpa ini, INSERT mutasi mengambil kunci bersama lewat foreign key ke `items`, lalu UPDATE saldo
+            // meminta kunci eksklusif: dua penjualan serentak untuk barang yang sama saling menunggu (deadlock MySQL 1213, terbukti di
+            // tests/Concurrency/concurrency.php).
+            Item::whereKey($itemId)->lockForUpdate()->value('id');
+
             try {
                 // savepoint: pelanggaran unik tidak boleh membatalkan transaksi pemanggil
                 DB::transaction(fn () => StockMovement::create([
