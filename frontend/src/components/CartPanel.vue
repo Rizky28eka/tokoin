@@ -53,6 +53,7 @@ function onQty(i: number, e: Event) {
       <dl>
         <div><dt>Subtotal</dt><dd class="money">{{ formatRupiah(cart.result.subtotal) }}</dd></div>
         <div v-for="pr in cart.result.appliedPromos" :key="pr.promoId" class="promo"><dt>Promo {{ pr.name }}</dt><dd class="money">-{{ formatRupiah(pr.amount) }}</dd></div>
+        <div v-if="cart.result.deliveryFee > 0"><dt>Ongkos antar</dt><dd class="money">{{ formatRupiah(cart.result.deliveryFee) }}</dd></div>
         <div v-if="cart.result.rounding !== 0"><dt>Pembulatan</dt><dd class="money">{{ formatRupiah(cart.result.rounding) }}</dd></div>
         <div class="total"><dt>Total</dt><dd class="money">{{ formatRupiah(cart.result.total) }}</dd></div>
       </dl>

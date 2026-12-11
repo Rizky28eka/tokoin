@@ -81,6 +81,8 @@
     ],
     "shift_id": "fixture-shift-1",
     "promo_discount": 0,
-    "promos": []
+    "promos": [],
+    "delivery_fee": 0,
+    "order_id": null
   }
 }

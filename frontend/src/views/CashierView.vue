@@ -4,6 +4,7 @@ import CartPanel from '../components/CartPanel.vue'
 import DebtSheet from '../components/DebtSheet.vue'
 import HistorySheet from '../components/HistorySheet.vue'
 import OrdersSheet from '../components/OrdersSheet.vue'
+import type { OrderDetail } from '../lib/orders-inbox'
 import PaymentSheet, { type PaymentContext } from '../components/PaymentSheet.vue'
 import ReceivablesSheet from '../components/ReceivablesSheet.vue'
 import DashboardSheet from '../components/DashboardSheet.vue'
@@ -215,6 +216,13 @@ async function sync() {
 
 let clockTimer: ReturnType<typeof setInterval> | undefined
 
+async function sellOrder(order: OrderDetail) {
+  const problem = await cart.loadOrder(order)
+  if (problem) return say(problem)
+  showOrders.value = false
+  say(`Pesanan ${order.code} masuk keranjang. Terima pembayaran untuk menutupnya.`)
+}
+
 const setOnline = () => {
   online.value = navigator.onLine
   if (online.value) void sync()
@@ -335,7 +343,7 @@ onBeforeUnmount(() => {
       @confirm="checkout"
       @close="paying = false"
     />
-    <OrdersSheet v-if="showOrders" :online="online" @close="showOrders = false" />
+    <OrdersSheet v-if="showOrders" :online="online" @close="showOrders = false" @sell="sellOrder" />
     <ReceivablesSheet v-if="showReceivables" :online="online" @close="showReceivables = false" />
     <DashboardSheet v-if="showDashboard" :online="online" :role="session.user.role" @close="showDashboard = false" />
     <ReportsSheet v-if="showReports" :online="online" :role="session.user.role" @close="showReports = false" />

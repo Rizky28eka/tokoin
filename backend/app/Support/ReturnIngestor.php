@@ -145,7 +145,7 @@ class ReturnIngestor
     {
         $errors = [];
         $lines = $sale->lines()->orderBy('id')->get()->values();
-        $alloc = Refund::allocate($lines->map(fn ($l) => (int) $l->total)->all(), (int) $sale->total);
+        $alloc = Refund::allocate($lines->map(fn ($l) => (int) $l->total)->all(), (int) $sale->total - (int) $sale->delivery_fee); // ongkos antar bukan barang: tidak ikut dikembalikan
         $returnedByLine = DB::table('return_lines')->whereIn('sale_line_id', $lines->pluck('id'))
             ->groupBy('sale_line_id')->selectRaw('sale_line_id, SUM(qty) as q')->pluck('q', 'sale_line_id');
 

@@ -2,10 +2,10 @@
 import { computed, ref, watch } from 'vue'
 import { cartTotal, MAX_QTY, setQty, toOrderLines, type CartLine } from '../lib/order-cart'
 import { formatRupiah } from '../lib/money'
-import { OrderError, placeOrder, validateContact, type PlacedOrder } from '../lib/public-orders'
+import { deliveryFee, OrderError, pickupDates, placeOrder, slotsFor, validateContact, validateFulfillment, type Fulfillment, type PlacedOrder } from '../lib/public-orders'
 import { safeWhatsappUrl } from '../lib/receivables'
 
-const props = defineProps<{ lines: CartLine[] }>()
+const props = defineProps<{ lines: CartLine[]; shop?: { pickup_slots?: string[]; zones?: { id: number; name: string; fee: number }[] } }>()
 const emit = defineEmits<{ 'update:lines': [CartLine[]]; placed: []; close: [] }>()
 
 const name = ref('')
@@ -19,9 +19,17 @@ const done = ref<PlacedOrder | null>(null)
 // satu id per percobaan: mengulang karena jaringan putus tidak boleh mencatat pesanan dua kali
 let clientId = crypto.randomUUID()
 
-const total = computed(() => cartTotal(props.lines))
+const slots = computed(() => props.shop?.pickup_slots ?? [])
+const zones = computed(() => props.shop?.zones ?? [])
+const dates = pickupDates()
+const how = ref<Fulfillment>({ mode: 'pickup', date: dates[0], slot: '', zoneId: null, address: '' })
+const availableSlots = computed(() => slotsFor(how.value.date, slots.value))
+const fee = computed(() => deliveryFee(how.value, zones.value))
+const total = computed(() => cartTotal(props.lines) + fee.value)
 watch(() => props.lines, () => (clientId = crypto.randomUUID()), { deep: true })
 watch([name, phone, note, consent], () => (clientId = crypto.randomUUID()))
+watch(how, () => (clientId = crypto.randomUUID()), { deep: true })
+watch(() => how.value.date, () => (how.value.slot = ''))
 
 function step(line: CartLine, d: number) {
   emit('update:lines', setQty(props.lines, line, line.qty + d))
@@ -33,10 +41,12 @@ async function submit() {
   const bad = validateContact(contact)
   if (bad) return (error.value = bad)
   if (!props.lines.length) return (error.value = 'Keranjang masih kosong.')
+  const badHow = validateFulfillment(how.value, props.shop ?? {})
+  if (badHow) return (error.value = badHow)
 
   busy.value = true
   try {
-    done.value = await placeOrder({ clientId, contact, lines: toOrderLines(props.lines) })
+    done.value = await placeOrder({ clientId, contact, lines: toOrderLines(props.lines), fulfillment: how.value })
     emit('placed') // keranjang dikosongkan; nama dan nomor tidak disimpan di perangkat
   } catch (e) {
     error.value = e instanceof OrderError ? e.message : 'Pesanan belum bisa dikirim. Coba lagi.'
@@ -65,6 +75,8 @@ const waUrl = computed(() => safeWhatsappUrl(done.value?.whatsapp_url ?? null))
             <span class="money">{{ formatRupiah(l.line_total) }}</span>
           </li>
         </ul>
+        <p v-if="done.fulfillment === 'delivery'" class="muted" data-fulfilment>Diantar ke {{ done.delivery_zone }}: {{ done.address }} (ongkos {{ formatRupiah(done.delivery_fee ?? 0) }})</p>
+        <p v-else-if="done.pickup_slot" class="muted" data-fulfilment>Diambil {{ done.pickup_date }} pukul {{ done.pickup_slot.replace('-', ' sampai ') }}</p>
         <p class="total"><span>Total</span><span class="money">{{ formatRupiah(done.total) }}</span></p>
         <a v-if="waUrl" class="pill wide" :href="waUrl" target="_blank" rel="noopener noreferrer">Lanjut ke WhatsApp</a>
         <p v-else class="muted">Toko akan menghubungi Anda lewat nomor yang Anda berikan.</p>
@@ -85,6 +97,30 @@ const waUrl = computed(() => safeWhatsappUrl(done.value?.whatsapp_url ?? null))
             </div>
           </li>
         </ul>
+        <fieldset v-if="lines.length && (slots.length || zones.length)" class="how">
+          <legend>Pengambilan</legend>
+          <label v-if="zones.length" class="check"><input v-model="how.mode" type="radio" value="pickup" aria-label="Ambil di toko" /><span>Ambil di toko</span></label>
+          <label v-if="zones.length" class="check"><input v-model="how.mode" type="radio" value="delivery" aria-label="Antar ke alamat" /><span>Antar ke alamat</span></label>
+          <template v-if="how.mode === 'pickup' && slots.length">
+            <label><span>Tanggal ambil</span>
+              <select v-model="how.date" aria-label="Tanggal ambil"><option v-for="d in dates" :key="d" :value="d">{{ d }}</option></select></label>
+            <label><span>Jam ambil</span>
+              <select v-model="how.slot" aria-label="Jam ambil">
+                <option value="" disabled>Pilih jam</option>
+                <option v-for="s in availableSlots" :key="s" :value="s">{{ s.replace('-', ' sampai ') }}</option>
+              </select></label>
+            <p v-if="!availableSlots.length" class="muted small">Tidak ada jam ambil tersisa hari ini; pilih tanggal lain.</p>
+          </template>
+          <template v-if="how.mode === 'delivery'">
+            <label><span>Zona antar</span>
+              <select v-model="how.zoneId" aria-label="Zona antar">
+                <option :value="null" disabled>Pilih zona</option>
+                <option v-for="z in zones" :key="z.id" :value="z.id">{{ z.name }} (ongkos {{ formatRupiah(z.fee) }})</option>
+              </select></label>
+            <label><span>Alamat lengkap</span><input v-model="how.address" maxlength="200" autocomplete="street-address" aria-label="Alamat antar" /></label>
+          </template>
+        </fieldset>
+        <p v-if="lines.length && fee > 0" class="total small-total"><span>Ongkos antar</span><span class="money">{{ formatRupiah(fee) }}</span></p>
         <p v-if="lines.length" class="total"><span>Perkiraan total</span><span class="money">{{ formatRupiah(total) }}</span></p>
         <p v-if="lines.length" class="muted small">Harga akhir dihitung toko saat pesanan dikirim.</p>
 
@@ -126,7 +162,10 @@ p { margin: 0; }
 .total { display: flex; justify-content: space-between; font-size: 18px; font-weight: 700; }
 .code { font-size: 28px; font-weight: 800; letter-spacing: 1px; text-align: center; background: var(--bg); border-radius: 16px; padding: 14px; user-select: all; }
 label { display: grid; gap: 6px; font-weight: 500; font-size: 14px; }
-input:not([type='checkbox']) { min-height: 48px; border-radius: 14px; border: 1px solid var(--line); padding: 0 14px; background: var(--bg); width: 100%; }
+fieldset.how { border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; display: grid; gap: 10px; margin: 0; }
+select { min-height: 48px; border-radius: 14px; border: 1px solid var(--line); padding: 0 14px; background: var(--bg); width: 100%; }
+.small-total { font-size: 14px; font-weight: 500; }
+input:not([type='checkbox']):not([type='radio']) { min-height: 48px; border-radius: 14px; border: 1px solid var(--line); padding: 0 14px; background: var(--bg); width: 100%; }
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .check { display: flex; gap: 10px; align-items: start; font-weight: 400; }
 .error { color: var(--danger); font-size: 14px; }

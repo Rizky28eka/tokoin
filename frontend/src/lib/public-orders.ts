@@ -13,9 +13,24 @@ export interface OrderContact {
   website: string
 }
 
+export interface Fulfillment {
+  mode: 'pickup' | 'delivery'
+  /** `YYYY-MM-DD` */
+  date: string
+  slot: string
+  zoneId: number | null
+  address: string
+}
+
 export interface PlacedOrder {
   code: string
   total: number
+  fulfillment?: 'pickup' | 'delivery'
+  pickup_date?: string | null
+  pickup_slot?: string | null
+  delivery_zone?: string | null
+  delivery_fee?: number
+  address?: string | null
   lines: { name: string; unit: string; qty: number; unit_price: number; line_total: number }[]
   whatsapp_url: string | null
   duplicate: boolean
@@ -41,8 +56,41 @@ export function validateContact(c: OrderContact): string | null {
   return null
 }
 
+const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+/** Tanggal ambil yang boleh dipilih: hari ini sampai 7 hari ke depan (server memeriksa ulang menurut jam toko). */
+export function pickupDates(now: Date = new Date()): string[] {
+  return Array.from({ length: 8 }, (_, i) => ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)))
+}
+
+/** Jendela yang masih bisa dipilih pada tanggal itu: hari ini hanya yang belum berakhir. */
+export function slotsFor(date: string, slots: string[], now: Date = new Date()): string[] {
+  if (date !== ymd(now)) return slots
+  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+  return slots.filter((s) => s.split('-')[1] > hhmm)
+}
+
+/** Ongkos untuk ditampilkan; hitungan resmi tetap di server. */
+export function deliveryFee(f: Fulfillment, zones: { id: number; fee: number }[]): number {
+  return f.mode === 'delivery' ? (zones.find((z) => z.id === f.zoneId)?.fee ?? 0) : 0
+}
+
+/** Pemeriksaan cara pengambilan di perangkat (server tetap memeriksa ulang). Pesan, atau null bila sah. */
+export function validateFulfillment(f: Fulfillment, shop: { pickup_slots?: string[]; zones?: { id: number }[] }, now: Date = new Date()): string | null {
+  if (f.mode === 'delivery') {
+    if (!f.zoneId || !(shop.zones ?? []).some((z) => z.id === f.zoneId)) return 'Pilih zona antar.'
+    if (f.address.trim().length < 5) return 'Isi alamat antar dengan lengkap.'
+    return null
+  }
+  const slots = shop.pickup_slots ?? []
+  if (!slots.length) return null
+  if (!f.date || !pickupDates(now).includes(f.date)) return 'Pilih tanggal ambil.'
+  if (!slotsFor(f.date, slots, now).includes(f.slot)) return 'Pilih jam ambil yang masih tersedia.'
+  return null
+}
+
 export async function placeOrder(
-  input: { clientId: string; contact: OrderContact; lines: { public_id: string; unit: string; qty: number }[] },
+  input: { clientId: string; contact: OrderContact; lines: { public_id: string; unit: string; qty: number }[]; fulfillment?: Fulfillment },
   fetchImpl: typeof fetch = fetch,
 ): Promise<PlacedOrder> {
   let res: Response
@@ -54,6 +102,12 @@ export async function placeOrder(
       body: JSON.stringify({
         client_id: input.clientId, name: input.contact.name.trim(), phone: input.contact.phone.trim(), note: input.contact.note.trim(),
         consent: input.contact.consent, website: input.contact.website, lines: input.lines,
+        // hanya pilihan pelanggan; ongkos dan total TIDAK dikirim karena dihitung server
+        ...(input.fulfillment?.mode === 'delivery'
+          ? { fulfillment: 'delivery', zone_id: input.fulfillment.zoneId, address: input.fulfillment.address.trim() }
+          : input.fulfillment
+            ? { fulfillment: 'pickup', pickup_date: input.fulfillment.date || null, pickup_slot: input.fulfillment.slot || null }
+            : {}),
       }),
     })
   } catch {

@@ -49,7 +49,7 @@ const orderCalls: { action: string; body: Record<string, unknown> }[] = []
 const orderDetailBody = (o: (typeof INBOX)[number]) => ({
   ...o, note: 'tolong sore ya', expires_at: '2026-12-10T03:05:00+00:00', cancel_reason: o.status === 'cancelled' ? cancelReason : null,
   reserved: o.status === 'confirmed' || o.status === 'ready', has_shortfall: orderShortfall && (o.status === 'confirmed' || o.status === 'ready'),
-  lines: [{ name: 'Mie Goreng', unit: 'pcs', qty: 2, unit_price: 3500, line_total: 7000, short_by: orderShortfall ? 1 : 0 }], customer_whatsapp_url: orderWa,
+  lines: [{ item_id: 1, base_qty: 2, name: 'Mie Goreng', unit: 'pcs', qty: 2, unit_price: 3500, line_total: 7000, short_by: orderShortfall ? 1 : 0 }], customer_whatsapp_url: orderWa,
 })
 
 /** perilaku server untuk pembayaran utang */
@@ -1464,12 +1464,24 @@ describe('CashierView: status pesanan', () => {
     await vi.waitFor(() => expect(w.find('[aria-label="Pesanan masuk"]').text()).toContain('Dikonfirmasi'))
     expect(orderCalls[0]).toEqual({ action: 'confirm', body: {} })
     expect(w.find('[aria-label="Pesanan masuk"]').text()).toContain('Stok ditahan sampai')
-    expect(buttons(w)).toEqual(['Tandai siap', 'Batalkan'])
+    expect(buttons(w)).toEqual(['Jadikan penjualan', 'Tandai siap', 'Batalkan'])
 
     await click(w, 'Tandai siap')
     await vi.waitFor(() => expect(w.find('[aria-label="Pesanan masuk"]').text()).toContain('Siap'))
     expect(orderCalls[1].action).toBe('ready')
-    expect(buttons(w)).toEqual(['Batalkan'])
+    expect(buttons(w)).toEqual(['Jadikan penjualan', 'Batalkan'])
+  })
+
+  it('Jadikan penjualan: satu ketukan memindahkan pesanan ke keranjang kasir', async () => {
+    const w = await openFirst()
+    await click(w, 'Konfirmasi')
+    await vi.waitFor(() => expect(buttons(w)).toContain('Jadikan penjualan'))
+
+    await click(w, 'Jadikan penjualan')
+
+    await vi.waitFor(() => expect(w.find('[aria-label="Pesanan masuk"]').exists()).toBe(false))
+    expect(w.text()).toContain('masuk keranjang')
+    expect(w.text()).toContain('Rp 7.000')
   })
 
   it('konfirmasi yang ditolak server (stok tidak cukup) menampilkan pesannya dan status tidak berubah', async () => {

@@ -24,6 +24,7 @@ export interface SaleViewLine {
 
 /** Struk asli yang akan diretur, dari server atau dari perangkat ini. */
 export interface SaleView {
+  deliveryFee?: number
   id: string
   receiptNo: string
   soldAt: string
@@ -40,6 +41,7 @@ export interface SaleView {
 }
 
 interface ServerSale {
+  delivery_fee?: number
   id: string
   receipt_no: string
   sold_at: string
@@ -80,7 +82,7 @@ async function findLocal(receiptNo: string): Promise<SaleView | null> {
   const paid: Record<Method, number> = { cash: 0, qris: 0, kasbon: 0 }
   for (const p of sale.payments) paid[p.method] += p.amount
   const view: SaleView = {
-    id: sale.id, receiptNo: sale.receiptNo, soldAt: sale.createdAt, total: sale.total, windowDays: 7,
+    id: sale.id, receiptNo: sale.receiptNo, soldAt: sale.createdAt, total: sale.total, deliveryFee: sale.deliveryFee ?? 0, windowDays: 7,
     lines: sale.lines.map((l, i) => ({ index: i, itemId: l.itemId, name: l.name, unitId: l.unitId, qty: l.qty, baseQty: l.baseQty, unitPrice: l.unitPrice, total: l.total, returnedQty: 0 })),
     paid, refunded: { cash: 0, qris: 0, kasbon: 0 }, source: 'local', status: sale.status, localReturnIds: [],
   }
@@ -97,7 +99,7 @@ export async function findSale(receiptNo: string, windowDays: number, fetchImpl?
   try {
     const s = await apiGet<ServerSale>(`/sales/lookup?receipt_no=${encodeURIComponent(no)}`, fetchImpl)
     const view: SaleView = {
-      id: s.id, receiptNo: s.receipt_no, soldAt: s.sold_at, total: s.total, windowDays: s.window_days,
+      id: s.id, receiptNo: s.receipt_no, soldAt: s.sold_at, total: s.total, deliveryFee: s.delivery_fee ?? 0, windowDays: s.window_days,
       lines: s.lines.map((l) => ({ index: l.index, itemId: l.item_id, name: l.name, unitId: l.unit_id, qty: l.qty, baseQty: l.base_qty, unitPrice: l.unit_price, total: l.total, returnedQty: l.returned_qty })),
       paid: { cash: 0, qris: 0, kasbon: 0, ...s.paid }, refunded: { cash: 0, qris: 0, kasbon: 0, ...s.refunded }, source: 'server', status: s.status ?? 'completed', localReturnIds: [],
     }
@@ -139,7 +141,7 @@ export function planReturn(view: SaleView, picks: Pick[], now: Date): ReturnPlan
   const w = windowOk(view, now)
   if (w) errors.push(w)
 
-  const alloc = allocate(view.lines.map((l) => l.total), view.total)
+  const alloc = allocate(view.lines.map((l) => l.total), view.total - (view.deliveryFee ?? 0)) // ongkos antar tidak dikembalikan
   const lines: ReturnLineRecord[] = []
   const seen = new Set<number>()
 

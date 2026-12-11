@@ -38,12 +38,16 @@ export interface CartLine {
   unitId: number
   qty: number
   discount?: Discount
+  /** harga satuan yang sudah dijanjikan ke pelanggan (pesanan): mengalahkan harga sekarang dan harga bertingkat */
+  fixedPrice?: number
 }
 
 export interface Cart {
   lines: CartLine[]
   customerGroupId?: number | null
   discount?: Discount
+  /** ongkos antar pesanan; ditambahkan setelah diskon, tidak ikut diskon */
+  deliveryFee?: number
   /** pembulatan total: 0 (tidak), 100 atau 500 */
   rounding?: 0 | 100 | 500
   /** promo yang diunduh perangkat; kosong = tanpa promo */
@@ -77,6 +81,7 @@ export interface CartResult {
   /** semua potongan promo (baris + keranjang); tidak masuk batas diskon manual kasir */
   promoDiscount: number
   appliedPromos: AppliedPromo[]
+  deliveryFee: number
   /** selisih pembulatan sebagai baris tersendiri (bisa negatif) */
   rounding: number
   total: number
@@ -144,7 +149,8 @@ export function calculateCart(cart: Cart): CartResult {
   const lines: LineResult[] = cart.lines.map((line) => {
     assertWhole(line.qty, 'Jumlah')
     if (line.qty === 0) throw new RangeError('Jumlah tidak boleh nol')
-    const { price, list, tierApplied } = unitPriceFor(line.item, line.unitId, line.qty, cart.customerGroupId)
+    const current = unitPriceFor(line.item, line.unitId, line.qty, cart.customerGroupId)
+    const { price, list, tierApplied } = line.fixedPrice === undefined ? current : { price: line.fixedPrice, list: current.list, tierApplied: false }
     const subtotal = price * line.qty
     const discount = discountAmount(subtotal, line.discount)
     return {
@@ -186,7 +192,9 @@ export function calculateCart(cart: Cart): CartResult {
   const promoDiscount = promo.lineAmounts.reduce((s, n) => s + n, 0) + promo.cartAmount
   const afterLines = subtotal - lineDiscounts - promoDiscount
   const cartDiscount = discountAmount(afterLines, cart.discount)
-  const beforeRounding = afterLines - cartDiscount
+  const deliveryFee = cart.deliveryFee ?? 0
+  assertWhole(deliveryFee, 'Ongkos antar')
+  const beforeRounding = afterLines - cartDiscount + deliveryFee
   const total = roundTo(beforeRounding, cart.rounding ?? 0)
 
   return {
@@ -196,6 +204,7 @@ export function calculateCart(cart: Cart): CartResult {
     cartDiscount,
     promoDiscount,
     appliedPromos: promo.applied,
+    deliveryFee,
     rounding: total - beforeRounding,
     total,
   }

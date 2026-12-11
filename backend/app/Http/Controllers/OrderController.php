@@ -66,7 +66,7 @@ class OrderController extends Controller
                 $left[$l->item_id] -= $short;
             }
 
-            return ['item_id' => $l->item_id, 'name' => $l->name, 'unit' => $l->unit_name, 'qty' => $l->qty, 'unit_price' => $l->unit_price, 'line_total' => $l->line_total, 'short_by' => $short];
+            return ['item_id' => $l->item_id, 'name' => $l->name, 'unit' => $l->unit_name, 'qty' => $l->qty, 'base_qty' => (int) $l->base_qty, 'unit_price' => $l->unit_price, 'line_total' => $l->line_total, 'short_by' => $short];
         })->values()->all();
 
         return [

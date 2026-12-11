@@ -20,7 +20,13 @@ export interface OrderDetail {
   note: string | null
   total: number
   created_at: string
-  lines: { name: string; unit: string; qty: number; unit_price: number; line_total: number; short_by: number }[]
+  fulfillment?: 'pickup' | 'delivery'
+  pickup_date?: string | null
+  pickup_slot?: string | null
+  delivery_zone?: string | null
+  delivery_fee?: number
+  address?: string | null
+  lines: { item_id: number; base_qty: number; name: string; unit: string; qty: number; unit_price: number; line_total: number; short_by: number }[]
   customer_whatsapp_url: string
   /** batas waktu pesanan (menunggu dijawab, atau masa tahan stok) */
   expires_at: string | null

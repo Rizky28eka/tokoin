@@ -100,6 +100,7 @@ export function renderReceipt({ sale, cashierName, units, shop, issueNo }: Recei
   if (disc > 0) out.push(...pair('Diskon', `-${num(disc)}`, w))
   // nama tiap promo ikut tercetak agar pelanggan tahu potongan itu dari mana
   for (const pr of sale.promos ?? []) out.push(...pair(`Promo ${pr.name}`.slice(0, Math.max(8, w - 12)), `-${num(pr.amount)}`, w))
+  if ((sale.deliveryFee ?? 0) > 0) out.push(...pair('Ongkos antar', num(sale.deliveryFee!), w))
   // selisih pembulatan selalu baris tersendiri, bukan disembunyikan di total
   if (sale.rounding !== 0) out.push(...pair('Pembulatan', `${sale.rounding < 0 ? '-' : '+'}${num(Math.abs(sale.rounding))}`, w))
   out.push(...pair('TOTAL', num(sale.total), w))

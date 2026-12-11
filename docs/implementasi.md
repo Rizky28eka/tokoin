@@ -108,7 +108,8 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 - [x] 5.1 Halaman katalog publik (tanpa angka stok, biaya, data pelanggan), pembatasan laju.
 - [x] 5.2 Keranjang pelanggan dan pesan `wa.me` yang sudah tersusun; pesanan masuk kotak masuk Owner.
 - [x] 5.3 Status pesanan, reservasi stok saat konfirmasi, lepas saat batal/kedaluwarsa.
-- [ ] 5.4 Slot ambil, zona antar dan ongkos; pesanan jadi penjualan dengan satu ketukan.
+- [x] 5.4 Slot ambil, zona antar dan ongkos; pesanan jadi penjualan dengan satu ketukan.
+  (Layar pengelolaan zona dan jam ambil untuk Owner BELUM ada: diatur lewat API. Lihat U119.)
 
 ## Fase 6: Laporan, cadangan, perangkat, pengerasan
 
@@ -340,6 +341,11 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   server tetapi tidak cocok dengan data lama (PIN diganti) ditahan sampai pengguna memilih menghapus, sesi tersimpan tanpa brankas diminta masuk ulang, dan basis data lama tanpa enkripsi dibuang saat brankas pertama dibuat.
   Pencabutan: server kini menjawab 401 dengan `code: device_revoked` (dikenali dari header `X-Device-Key` karena token perangkat yang dicabut sudah dihapus; kunci asing atau tanpa kredensial tidak pernah dilaporkan "dicabut"),
   dan klien menghapus SEMUA basis data pengguna, catatan kunci, sesi, dan kunci perangkat; token habis biasa (`unauthenticated`) tidak menghapus apa pun. Tes mencakup kedua sisi.
+- 5.4: `cd backend && vendor/bin/pint --test && php artisan test` -> pint lulus; SQLite 687 tes (686 lulus + 1 dilewati), MySQL 687 lulus, 5604 asersi. `cd frontend && npx vue-tsc -b && npm test && npm run build` -> 599 lulus (43 berkas), build hijau.
+  Server: zona antar (Owner), jam ambil harian di pengaturan, katalog publik hanya menampilkan zona aktif; ongkos dan total dihitung server (kiriman klien diabaikan) dan disalin ke pesanan; jam ambil lewat / di luar 7 hari / zona nonaktif / alamat pendek ditolak.
+  Penjualan yang membawa `order_id` menutup pesanan (`done`), melepas reservasi, stok berkurang sekali; pesanan yang tidak terbuka atau sudah ditutup penjualan lain -> diterima tetapi ditandai `order_not_open`. Void membuka lagi pesanan dan menahan stoknya;
+  retur penuh mengembalikan harga barang tanpa ongkos antar (server dan klien). Klien: pilihan ambil/antar di katalog dengan ongkos di perkiraan total; "Jadikan penjualan" mengisi keranjang dengan harga yang dijanjikan (tanpa promo dan pembulatan baru),
+  bertahan setelah aplikasi dibuka ulang, tidak bisa dimuat dua kali; ongkos tampil di keranjang dan struk.
 - 3.1: `cd backend && php artisan test` -> 214 lulus, 1404 asersi; `cd frontend && npm test && npm run build` -> 301 lulus (5 putaran
   berturut-turut tanpa gagal), build hijau. `StockLedger` adalah satu-satunya penulis stok: tiap perubahan = satu baris mutasi
   bertanda (satuan dasar, jenis, rujukan, waktu KEJADIAN, pengguna, perangkat); saldo = jumlah mutasi; `items.stock_qty` hanya
@@ -870,6 +876,8 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 - U117. Dasbor dan ringkasan: (a) tidak ada pengiriman otomatis ke WhatsApp (README sengaja memilih tautan wa.me tanpa API berbayar; pengiriman otomatis butuh templat Meta yang disetujui dan kredensial, belum ada); (b) layar belum dilihat di tablet/ponsel nyata dan tidak ada sidebar bergrup seperti gambar (aplikasi ini satu layar kasir dengan lembar-lembar, bukan aplikasi web berbilah sisi); (c) kartu "stok menipis" hanya menghitung barang yang `min_stock`-nya diisi; (d) tabel pesanan memuat 200 pesanan terbaru dari API yang ada, tanpa halaman; (e) dasbor tidak menyegarkan sendiri (tombol Muat ulang), berbeda dari "auto-refreshing" pada gambar.
 
 - U118. Enkripsi data lokal, batasan yang harus dipahami pemilik: (a) kekuatannya dibatasi PIN: PIN 4-8 digit hanya 10^4 sampai 10^8 kemungkinan, sehingga penyerang yang menyalin penyimpanan peramban dapat menebak PIN secara luring (310.000 putaran PBKDF2 hanya memperlambat, tidak mencegah); PIN pendek memberi perlindungan terhadap pencurian santai, bukan terhadap penyerang bertekad; (b) PIN salah di layar buka kunci tidak dibatasi percobaannya dan tidak menghapus data; (c) token sesi dan kunci perangkat tetap tersimpan di `localStorage` tanpa enkripsi (agar aplikasi bisa dipulihkan), jadi pemegang perangkat terbuka masih bisa memakai API sampai perangkat dicabut; (d) daftar barang (`items`), kursor sinkron, dan nomor urut struk (`meta`) tidak dienkripsi, begitu pula kolom berindeks (nomor struk, waktu, id shift, status); (e) kunci data ada di memori JavaScript selama aplikasi terbuka dan tidak dapat dilindungi dari ekstensi atau skrip yang berjalan di halaman yang sama; (f) penghapusan saat dicabut terjadi pada KONTAK BERIKUTNYA dengan server: ponsel yang tidak pernah tersambung lagi tidak terhapus sampai terkunci oleh PIN-nya, dan penjualan yang belum terkirim di perangkat yang dicabut (juga bila salah cabut) hilang; (g) PIN diganti pemilik = data lokal lama tidak bisa dibuka (pengguna ditawari menghapusnya), dan belum ada mekanisme "bawa PIN lama" atau penitipan kunci di server; (h) basis data lama tanpa enkripsi (`tokoin`) dibuang otomatis saat brankas pertama dibuat, termasuk penjualan yang belum terkirim di dalamnya; tidak ada perangkat produksi saat ini, tetapi bila ada, sinkronkan dulu; (i) belum dicoba di peramban/ponsel sungguhan (IndexedDB tiruan dan jsdom saja); lama PBKDF2 310.000 putaran di ponsel murah belum diukur (kemungkinan terasa beberapa detik saat membuka kunci).
+
+- U119. Pesanan antar/ambil: (a) belum ada layar Owner untuk zona antar dan jam ambil (diisi lewat `POST /api/delivery-zones` dan `PUT /api/settings`); (b) status "dikemas" dan "diantar" di README belum ada, hanya konfirmasi, siap, selesai; (c) tidak ada kapasitas per jam ambil; (d) laporan penjualan menghitung ongkos antar sebagai bagian omzet; (e) tampilan belum dilihat di peramban nyata.
 
 ## Pertanyaan terbuka
 

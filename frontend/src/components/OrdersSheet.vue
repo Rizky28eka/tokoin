@@ -5,7 +5,7 @@ import { changeOrder, fetchInbox, fetchOrder, isUnauthorized, type Inbox, type O
 import { safeWhatsappUrl } from '../lib/receivables'
 
 const props = defineProps<{ online: boolean }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; sell: [OrderDetail] }>()
 
 const inbox = ref<Inbox | null>(null)
 const open = ref<OrderDetail | null>(null)
@@ -109,6 +109,8 @@ onMounted(load)
         <p v-if="open.has_shortfall" class="warn" role="alert">Stok kini kurang dari yang dijanjikan (mis. terjual di kasir). Periksa baris bertanda sebelum menandai siap.</p>
         <p><strong>{{ open.customer_name }}</strong> · {{ open.customer_phone }}</p>
         <a v-if="safeWhatsappUrl(open.customer_whatsapp_url)" class="pill ghost" :href="safeWhatsappUrl(open.customer_whatsapp_url)!" target="_blank" rel="noopener noreferrer">Hubungi lewat WhatsApp</a>
+        <p v-if="open.fulfillment === 'delivery'" class="muted">Diantar ke {{ open.delivery_zone }}: {{ open.address }} · ongkos {{ formatRupiah(open.delivery_fee ?? 0) }}</p>
+        <p v-else-if="open.pickup_slot" class="muted">Diambil {{ open.pickup_date }} pukul {{ open.pickup_slot }}</p>
         <ul class="lines" aria-label="Isi pesanan">
           <li v-for="l in open.lines" :key="`${l.name}-${l.unit}`">
             <span>{{ l.qty }} x {{ l.name }} <span class="muted">({{ l.unit }})</span><span v-if="l.short_by > 0" class="short"> · kurang {{ l.short_by }}</span></span>
@@ -121,6 +123,7 @@ onMounted(load)
 
         <div v-if="['new', 'confirmed', 'ready'].includes(open.status)" class="actions">
           <button v-if="open.status === 'new'" class="pill" :disabled="busy" @click="act('confirm')">Konfirmasi</button>
+          <button v-if="['confirmed', 'ready'].includes(open.status)" class="pill" :disabled="busy" data-sell @click="emit('sell', open)">Jadikan penjualan</button>
           <button v-if="open.status === 'confirmed'" class="pill" :disabled="busy" @click="act('ready')">Tandai siap</button>
           <button v-if="!cancelling" class="pill ghost" :disabled="busy" @click="cancelling = true">Batalkan</button>
         </div>

@@ -33,6 +33,7 @@ class SaleLookupController extends Controller
             'receipt_no' => $sale->receipt_no,
             'sold_at' => $sale->sold_at->toIso8601String(),
             'total' => $sale->total,
+            'delivery_fee' => (int) $sale->delivery_fee,
             'status' => $sale->status,
             'window_days' => (int) (Setting::current()['return_window_days'] ?? 7),
             'lines' => $lines->values()->map(fn ($l, $i) => [

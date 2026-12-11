@@ -52,7 +52,9 @@ export interface StoredCart {
   status: 'active' | 'held'
   label: string
   customerGroupId: number | null
-  lines: { itemId: number; unitId: number; qty: number; discount?: { type: 'percent' | 'amount'; value: number } }[]
+  lines: { itemId: number; unitId: number; qty: number; discount?: { type: 'percent' | 'amount'; value: number }; fixedPrice?: number }[]
+  /** keranjang yang dibuat dari pesanan: dibayar seperti penjualan biasa, lalu menutup pesanan itu di server */
+  order?: { id: number; code: string; deliveryFee: number }
   updatedAt: number
 }
 
@@ -98,6 +100,9 @@ export interface SaleRecord {
   /** rincian per promo; jumlahnya = promoDiscount */
   promos?: { promoId: number; name: string; amount: number }[]
   rounding: number
+  /** ongkos antar (sudah termasuk total) dan pesanan yang ditutup; kosong pada penjualan biasa */
+  deliveryFee?: number
+  orderId?: number | null
   total: number
   /** jumlah semua `amount` = total (kecuali total nol); lihat recordsAreConsistent */
   payments: PaymentRecord[]

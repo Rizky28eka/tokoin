@@ -23,7 +23,17 @@ export interface CatalogueItem {
 }
 
 export interface Catalogue {
-  shop: { name: string; logo_url: string | null; primary_color: string | null; whatsapp_number: string | null; orders_open?: boolean }
+  shop: {
+    name: string
+    logo_url: string | null
+    primary_color: string | null
+    whatsapp_number: string | null
+    orders_open?: boolean
+    /** jendela ambil harian "HH:MM-HH:MM"; kosong = toko tidak memakai jam ambil */
+    pickup_slots?: string[]
+    /** zona antar aktif beserta ongkosnya; kosong = tidak ada pengantaran */
+    zones?: { id: number; name: string; fee: number }[]
+  }
   categories: { id: number; name: string }[]
   items: CatalogueItem[]
   page: number

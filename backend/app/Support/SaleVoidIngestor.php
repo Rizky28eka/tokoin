@@ -5,9 +5,11 @@ namespace App\Support;
 use App\Enums\Role;
 use App\Models\Approval;
 use App\Models\Device;
+use App\Models\Order;
 use App\Models\Sale;
 use App\Models\SaleReturn;
 use App\Models\SaleVoid;
+use App\Models\Setting;
 use App\Models\Shift;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -84,6 +86,10 @@ class SaleVoidIngestor
                     'voided_at' => Time::utc($p['created_at']),
                 ]);
                 $sale->forceFill(['status' => 'void'])->save();
+                // pesanan yang ditutup penjualan ini dibuka lagi (siap diserahkan) dan stoknya ditahan kembali selama masa tahan
+                if ($sale->order_id && ($order = Order::whereKey($sale->order_id)->where('sale_id', $sale->id)->lockForUpdate()->first())) {
+                    $order->forceFill(['status' => 'ready', 'sale_id' => null, 'expires_at' => now()->addHours((int) Setting::current()['order_hold_hours'])])->save();
+                }
 
                 // utang kasbon dari struk ini batal bersama strukunya
                 $kasbon = (int) $sale->payments()->where('method', 'kasbon')->sum('amount');

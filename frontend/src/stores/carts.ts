@@ -11,9 +11,11 @@ export interface CartLineDoc {
   unitId: number
   qty: number
   discount?: Discount
+  fixedPrice?: number
 }
 
 export interface CartDoc {
+  order?: { id: number; code: string; deliveryFee: number }
   id: string
   status: 'active' | 'held'
   label: string
@@ -38,10 +40,12 @@ export const useCartsStore = defineStore('carts', () => {
   const held = computed(() => carts.value.filter((c) => c.status === 'held'))
   const result = computed<CartResult>(() =>
     calculateCart({
-      lines: active.value.lines.map((l) => ({ item: l.item, unitId: l.unitId, qty: l.qty, discount: l.discount })),
+      lines: active.value.lines.map((l) => ({ item: l.item, unitId: l.unitId, qty: l.qty, discount: l.discount, fixedPrice: l.fixedPrice })),
       customerGroupId: active.value.customerGroupId,
-      rounding: rounding.value,
-      promos: promos.value,
+      deliveryFee: active.value.order?.deliveryFee ?? 0,
+      // total pesanan sudah dijanjikan ke pelanggan: tanpa pembulatan dan tanpa promo baru
+      rounding: active.value.order ? 0 : rounding.value,
+      promos: active.value.order ? [] : promos.value,
       at: localTimeOf(new Date(clock.value)),
     }),
   )
@@ -56,7 +60,8 @@ export const useCartsStore = defineStore('carts', () => {
       status: c.status,
       label: c.label,
       customerGroupId: c.customerGroupId,
-      lines: c.lines.map((l) => ({ itemId: l.item.id, unitId: l.unitId, qty: l.qty, discount: l.discount })),
+      lines: c.lines.map((l) => ({ itemId: l.item.id, unitId: l.unitId, qty: l.qty, discount: l.discount, fixedPrice: l.fixedPrice })),
+      order: c.order ? { ...c.order } : undefined,
       updatedAt: c.updatedAt,
     }
   }
@@ -76,9 +81,9 @@ export const useCartsStore = defineStore('carts', () => {
       const lines: CartLineDoc[] = []
       for (const l of s.lines) {
         const item = await db.items.get(l.itemId)
-        if (item) lines.push({ item, unitId: l.unitId, qty: l.qty, discount: l.discount })
+        if (item) lines.push({ item, unitId: l.unitId, qty: l.qty, discount: l.discount, fixedPrice: l.fixedPrice })
       }
-      if (lines.length) docs.push({ id: s.id, status: s.status, label: s.label, customerGroupId: s.customerGroupId, lines, updatedAt: s.updatedAt })
+      if (lines.length) docs.push({ id: s.id, status: s.status, label: s.label, customerGroupId: s.customerGroupId, lines, updatedAt: s.updatedAt, order: s.order })
     }
     const act = docs.find((d) => d.status === 'active') ?? blank()
     carts.value = docs.some((d) => d.id === act.id) ? docs : [...docs, act]
@@ -145,12 +150,40 @@ export const useCartsStore = defineStore('carts', () => {
   async function discard(): Promise<void> {
     const cart = active.value
     cart.lines = []
+    cart.order = undefined
     await persist(cart)
   }
 
   /** Maju­kan jam yang dipakai promo (dipanggil berkala oleh layar kasir dan saat bayar). */
   function refreshClock(at: number = Date.now()): void {
     clock.value = at
+  }
+
+  /**
+   * Isi keranjang dari pesanan dengan harga yang dijanjikan. Keranjang aktif yang berisi ditahan dulu.
+   * Mengembalikan pesan bila ada baris yang tidak bisa dipetakan (barang belum tersinkron); keranjang tidak diubah.
+   */
+  async function loadOrder(order: {
+    id: number
+    code: string
+    delivery_fee?: number
+    lines: { item_id: number; name: string; qty: number; base_qty: number; unit_price: number }[]
+  }): Promise<string | null> {
+    if (carts.value.some((c) => c.order?.id === order.id)) return `Pesanan ${order.code} sudah ada di keranjang.`
+    const lines: CartLineDoc[] = []
+    for (const l of order.lines) {
+      const item = await db.items.get(l.item_id)
+      const factor = l.base_qty / l.qty
+      const unitId = factor === 1 ? item?.baseUnitId : item?.conversions.find((c) => c.factor === factor)?.unitId
+      if (!item || unitId === undefined) return `${l.name} belum ada di perangkat ini. Sinkronkan dulu.`
+      lines.push({ item, unitId, qty: l.qty, fixedPrice: l.unit_price })
+    }
+    if (active.value.lines.length > 0) await hold()
+    const cart = active.value
+    cart.lines = lines
+    cart.order = { id: order.id, code: order.code, deliveryFee: order.delivery_fee ?? 0 }
+    await persist(cart)
+    return null
   }
 
   let checkingOut = false
@@ -182,6 +215,7 @@ export const useCartsStore = defineStore('carts', () => {
         payments: ctx.payments,
         lineNames: Object.fromEntries(old.lines.map((l) => [l.item.id, l.item.name])),
         customerGroupId: old.customerGroupId,
+        orderId: old.order?.id ?? null,
         deviceCode: ctx.deviceCode,
         cashierId: ctx.cashierId,
         cashierName: ctx.cashierName,
@@ -199,5 +233,5 @@ export const useCartsStore = defineStore('carts', () => {
     }
   }
 
-  return { carts, active, held, result, rounding, promos, refreshClock, init, addItem, setQty, setUnit, removeLine, hold, resume, discard, checkout }
+  return { carts, active, held, result, rounding, promos, refreshClock, loadOrder, init, addItem, setQty, setUnit, removeLine, hold, resume, discard, checkout }
 })

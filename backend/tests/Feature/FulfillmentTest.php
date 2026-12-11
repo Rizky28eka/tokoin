@@ -297,6 +297,41 @@ class FulfillmentTest extends TestCase
         $this->assertNotNull($second);
     }
 
+    public function test_voiding_the_sale_reopens_the_order_and_holds_the_stock_again(): void
+    {
+        $this->openShift();
+        $order = $this->confirmedOrder();
+        $this->push($this->saleFor($order->id))->assertJsonPath('results.0.status', 'acknowledged');
+        $sale = Sale::firstOrFail();
+
+        $this->travelTo('2026-12-09 03:40:00'); // persetujuan PIN hanya berlaku 5 menit sekitar waktu void
+        $token = $this->as('cashier')->postJson('/api/approvals', ['username' => 'owner-user', 'pin' => '123456', 'purpose' => 'void', 'sale_id' => $sale->client_id])->assertOk()->json('token');
+        $this->as('cashier')->postJson('/api/sync', ['operations' => [['id' => 'void-1', 'type' => 'sale_void', 'payload' => [
+            'sale_id' => $sale->client_id, 'shift_id' => 'open-1', 'created_at' => '2026-12-09T03:40:00.000Z', 'cashier_id' => $this->cashierId,
+            'device_code' => $this->device->code, 'reason' => 'salah input', 'approval_token' => $token]]]])->assertJsonPath('results.0.status', 'acknowledged');
+
+        $this->assertSame(['ready', null], [$order->fresh()->status, $order->fresh()->sale_id]);
+        $this->assertSame(2, Orders::reserved([$this->mie->id])[$this->mie->id] ?? 0);
+        $this->assertSame(100, (int) $this->mie->fresh()->stock_qty);
+    }
+
+    public function test_a_full_return_refunds_the_goods_but_not_the_delivery_fee(): void
+    {
+        $this->openShift();
+        $order = $this->confirmedOrder();
+        $this->push($this->saleFor($order->id))->assertJsonPath('results.0.status', 'acknowledged');
+        $sale = Sale::firstOrFail();
+        $this->as('cashier')->getJson('/api/sales/lookup?receipt_no='.$sale->receipt_no)->assertOk()->assertJsonPath('delivery_fee', 5000);
+
+        $ret = fn (int $amount) => $this->as('cashier')->postJson('/api/sync', ['operations' => [['id' => "ret-{$amount}", 'type' => 'return', 'payload' => [
+            'shift_id' => 'open-1', 'sale_id' => $sale->client_id, 'return_no' => sprintf('RTN-%s-20261209-%05d', $this->device->code, $amount), 'created_at' => '2026-12-09T04:00:00.000Z',
+            'cashier_id' => $this->cashierId, 'device_code' => $this->device->code, 'total' => $amount,
+            'lines' => [['line_index' => 0, 'qty' => 2, 'amount' => $amount, 'condition' => 'resellable']], 'refunds' => [['method' => 'cash', 'amount' => $amount]]]]]]);
+
+        $ret(12000)->assertJsonPath('results.0.status', 'rejected');
+        $ret(7000)->assertJsonPath('results.0.status', 'acknowledged');
+    }
+
     public function test_old_clients_without_delivery_fields_still_sync(): void
     {
         $this->openShift();

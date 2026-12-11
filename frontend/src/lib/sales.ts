@@ -19,6 +19,7 @@ export interface FinalizeInput {
   payments: PaymentRecord[]
   lineNames: Record<number, string>
   customerGroupId: number | null
+  orderId?: number | null
   /** wajib bila ada pembayaran kasbon */
   customerId?: number | null
   customerName?: string | null
@@ -88,6 +89,8 @@ export async function finalizeSale(input: FinalizeInput): Promise<SaleRecord> {
       promoDiscount: input.result.promoDiscount,
       promos: input.result.appliedPromos,
       rounding: input.result.rounding,
+      deliveryFee: input.result.deliveryFee,
+      orderId: input.orderId ?? null,
       total: input.result.total,
       payments: input.payments,
       status: 'completed',

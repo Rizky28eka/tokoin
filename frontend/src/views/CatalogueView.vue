@@ -139,7 +139,7 @@ onBeforeUnmount(() => clearTimeout(debounce))
     <button v-if="ordersOpen || cart.length" class="cart-bar pill wide" @click="showCart = true">
       Keranjang · {{ cartCount(cart) }} · {{ formatRupiah(cartTotal(cart)) }}
     </button>
-    <OrderSheet v-if="showCart" v-model:lines="cart" @placed="orderPlaced" @close="showCart = false" />
+    <OrderSheet v-if="showCart" v-model:lines="cart" :shop="data?.shop" @placed="orderPlaced" @close="showCart = false" />
   </div>
 </template>
 
