@@ -88,7 +88,8 @@ class StockFlagTest extends TestCase
 
     private function receive(Item $i, int $qty): void
     {
-        StockLedger::post($i->id, $qty, 'purchase', 'rcv:'.++$this->n, now(), 1);
+        // pelaku harus pengguna yang benar-benar ada: MySQL tidak mengulang id dari 1 setiap tes seperti SQLite
+        StockLedger::post($i->id, $qty, 'purchase', 'rcv:'.++$this->n, now(), $this->cashier->id);
     }
 
     private function flags(string $status = 'all', string $role = 'owner'): array

@@ -119,7 +119,8 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 - [ ] 6.5 Cadangan harian terenkripsi dengan retensi dan tes pemulihan.
 - [x] 6.6 Pengerasan: header keamanan, CORS ketat, `APP_DEBUG=false`, log tanpa data sensitif, tinjauan dependensi.
   (Sisi server selesai. Header untuk halaman aplikasi yang disajikan Nginx ada di `docs/deploy.md` (6.7). Lihat U111 dan U112.)
-- [ ] 6.7 `docs/deploy.md`: Nginx + PHP-FPM + MySQL, `.env` produksi, worker antrean, scheduler, cadangan, pemulihan.
+- [x] 6.7 `docs/deploy.md`: Nginx + PHP-FPM + MySQL, `.env` produksi, worker antrean, scheduler, cadangan, pemulihan.
+  (Dokumen ditulis dan langkah yang bisa dijalankan di sini dibuktikan terhadap MySQL. Nginx/HTTPS/VPS BELUM dicoba, bagian cadangan menunggu 6.5. Lihat U113.)
 - [ ] 6.8 Uji beban dan uji konkurensi (dua perangkat menjual barang terakhir, tutup shift ganda, unggah ganda).
 
 ## Bukti
@@ -279,6 +280,13 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   konfigurasi produksi yang tidak aman (debug menyala, bukan https, LOG_LEVEL=debug, CORS `*`, sqlite, kunci kosong) dan lulus pada konfigurasi aman;
   tes memeriksa PIN dan token tidak masuk daftar flash galat, log audit, maupun `storage/logs/laravel.log` setelah login gagal dan persetujuan.
   CI kini menjalankan pint, `composer audit`, dan `npm audit --omit=dev`.
+- 6.7: `cd backend && DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=33077 DB_DATABASE=tokoin_test DB_USERNAME=root php artisan test` terhadap MySQL sungguhan
+  (instance sementara, versi 26.10, bukan 8.4) -> 623 lulus, 5075 asersi; SQLite -> 623 lulus. Lari pertama di MySQL menemukan 5 tes yang mengandalkan id mulai dari 1
+  (SQLite mengulang id setelah rollback, MySQL tidak); keduanya tes, bukan produk, dan sudah diperbaiki. Dengan konfigurasi produksi (APP_ENV=production, APP_DEBUG=false,
+  APP_URL https, LOG_LEVEL=warning, TRUSTED_PROXIES) terhadap basis data MySQL kosong: `php artisan migrate --force` (semua migrasi DONE), `config:cache`, `route:cache`,
+  `tokoin:preflight` (kode keluar 0), `schedule:list` (tokoin:expire-orders tiap 15 menit), `tokoin:ledger-check` dan `tokoin:stock-check` (kode keluar 0). Bagian `TRUSTED_PROXIES`
+  baru: dibaca lewat `config/app.php` agar tetap bekerja setelah `config:cache` (tes: header `X-Forwarded-Proto` hanya dipercaya dari proxy yang terdaftar). Perintah akun pertama
+  (`tokoin:create-owner`, `tokoin:create-device`) dicek sesuai `--help`-nya. Bagian pekerja antrean menyatakan apa adanya: tidak ada pekerjaan yang diantrekan di kode.
 - 3.1: `cd backend && php artisan test` -> 214 lulus, 1404 asersi; `cd frontend && npm test && npm run build` -> 301 lulus (5 putaran
   berturut-turut tanpa gagal), build hijau. `StockLedger` adalah satu-satunya penulis stok: tiap perubahan = satu baris mutasi
   bertanda (satuan dasar, jenis, rujukan, waktu KEJADIAN, pengguna, perangkat); saldo = jumlah mutasi; `items.stock_qty` hanya
@@ -797,6 +805,8 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 
 - U111. `npm audit` (termasuk dependensi pengembangan) masih melaporkan kerentanan tingkat sedang pada `glob`/`minimatch` yang ditarik `workbox-build` (vite-plugin-pwa) dan `@vue/test-utils` (js-beautify). Hanya alat bangun dan uji, bukan kode yang berjalan di peramban (`--omit=dev` bersih); perbaikan otomatis (`npm audit fix --force`) mengubah versi besar `vite-plugin-pwa`, jadi sengaja tidak dijalankan. Perlu ditinjau ulang saat ada rilis perbaikan yang kompatibel.
 - U112. Pengerasan hanya terbukti terhadap permintaan uji dalam proses; header jawaban dari Nginx sungguhan, HTTPS/HSTS di belakang proxy (perlu TrustProxies agar `isSecure()` benar), dan perilaku CORS di peramban nyata belum dicoba. Pembatasan hak DELETE/UPDATE pada tabel `audit_logs` di MySQL (U dari 0.3-0.6) belum dikerjakan.
+
+- U113. `docs/deploy.md` belum dijalankan di server: konfigurasi Nginx (dan `nginx -t`), CSP/Permissions-Policy aplikasi di peramban, sertifikat HTTPS, PHP-FPM, cron penjadwal, dan MySQL 8.4 (yang diuji 26.10) belum dicoba. Bagian Cadangan kosong sampai 6.5.
 
 ## Pertanyaan terbuka
 

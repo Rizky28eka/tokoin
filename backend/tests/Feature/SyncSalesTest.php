@@ -313,7 +313,6 @@ class SyncSalesTest extends TestCase
         [$user, $token] = $this->signIn(Role::Cashier);
         $customer = Customer::create(['name' => 'Bu Sari']);
         $customer->forceFill(['credit_limit' => 100000])->save();
-        $this->assertSame($fx['payload']['customer_id'], $customer->id, 'fixture mengandaikan pelanggan id 1');
         $this->withToken($token)->postJson('/api/sync', ['operations' => [[
             'id' => $fx['payload']['shift_id'], 'type' => 'shift_open',
             'payload' => ['opened_at' => '2026-12-09T02:00:00.000Z', 'opening_float' => 100000, 'cashier_id' => $user->id, 'device_code' => 'K1'],
@@ -321,6 +320,7 @@ class SyncSalesTest extends TestCase
 
         $payload = $fx['payload'];
         $payload['cashier_id'] = $user->id;
+        $payload['customer_id'] = $customer->id; // id nyata: MySQL tidak mengulang id dari 1 setiap tes
         $payload['lines'][0]['itemId'] = $this->mie->id;
         $payload['lines'][0]['unitId'] = $this->mie->base_unit_id;
 

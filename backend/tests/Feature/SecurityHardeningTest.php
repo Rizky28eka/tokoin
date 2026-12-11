@@ -5,9 +5,11 @@ namespace Tests\Feature;
 use App\Enums\Role;
 use App\Models\AuditLog;
 use App\Models\User;
+use App\Providers\AppServiceProvider;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Middleware\HandleCors;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Support\Facades\File;
 use Tests\Concerns\SignsIn;
 use Tests\TestCase;
@@ -87,6 +89,22 @@ class SecurityHardeningTest extends TestCase
         $haystack = $audit.(File::exists($log) ? File::get($log) : '');
         foreach (['764312', '482915'] as $pin) {
             $this->assertStringNotContainsString($pin, $haystack);
+        }
+    }
+
+    public function test_forwarded_https_is_trusted_only_from_a_listed_proxy(): void
+    {
+        $forwarded = ['HTTP_X_FORWARDED_PROTO' => 'https', 'HTTP_X_FORWARDED_FOR' => '203.0.113.9'];
+
+        // tanpa daftar proxy: header palsu dari klien mana pun diabaikan
+        $this->withServerVariables($forwarded)->getJson('/api/me')->assertHeaderMissing('Strict-Transport-Security');
+
+        config(['app.trusted_proxies' => ['127.0.0.1']]);
+        (new AppServiceProvider($this->app))->boot();
+        try {
+            $this->withServerVariables($forwarded)->getJson('/api/me')->assertHeader('Strict-Transport-Security');
+        } finally {
+            TrustProxies::flushState();
         }
     }
 }
