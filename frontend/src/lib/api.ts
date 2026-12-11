@@ -71,6 +71,8 @@ export interface LoginResult {
   token: string
   user: { id: number; name: string; username: string; role: 'owner' | 'manager' | 'cashier' | 'stock_clerk' }
   device: { id: number; code: string }
+  /** nomor struk/retur terakhir perangkat ini menurut server */
+  last_numbers?: string[]
 }
 
 /** Masuk dengan kunci perangkat + nama pengguna + PIN. Pesan galat dari server dipakai apa adanya. */

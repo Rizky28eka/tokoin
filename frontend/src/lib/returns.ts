@@ -1,5 +1,6 @@
 import { ApiError, apiGet } from './api'
 import { db, type ReturnLineRecord, type ReturnRecord } from './db'
+import { counterFloor, rememberCounter } from './device-counter'
 import { allocate, refundAmount } from './refund'
 import { currentShift } from './shifts'
 
@@ -243,7 +244,8 @@ export async function saveReturn(input: SaveReturnInput): Promise<ReturnRecord> 
   const errors = [...plan.errors, ...(plan.errors.length ? [] : refundErrors(plan.total, input.refunds, plan.caps))]
   if (errors.length) throw new RangeError(errors[0])
 
-  return db.transaction('rw', db.returns, db.outbox, db.meta, db.shifts, async () => {
+  let used: { key: string; seq: number } | null = null
+  const saved = await db.transaction('rw', db.returns, db.outbox, db.meta, db.shifts, async () => {
     const shift = await currentShift(input.cashierId)
     if (!shift) throw new RangeError('Shift belum dibuka. Buka shift sebelum memproses retur.')
 
@@ -254,8 +256,9 @@ export async function saveReturn(input: SaveReturnInput): Promise<ReturnRecord> 
 
     const ymd = formatReturnNo(input.deviceCode, now, 0).split('-')[2]
     const key = `rseq:${input.deviceCode}:${ymd}`
-    const seq = Number((await db.meta.get(key))?.value ?? 0) + 1
+    const seq = Math.max(Number((await db.meta.get(key))?.value ?? 0), counterFloor(key)) + 1
     await db.meta.put({ key, value: String(seq) })
+    used = { key, seq }
 
     const record: ReturnRecord = {
       id: crypto.randomUUID(), returnNo: formatReturnNo(input.deviceCode, now, seq), saleId: input.view.id, shiftId: shift.id,
@@ -266,4 +269,7 @@ export async function saveReturn(input: SaveReturnInput): Promise<ReturnRecord> 
     await db.outbox.add({ id: record.id, type: 'return', status: 'queued', attempts: 0, lastError: null, createdAt: record.createdAt, payload: record })
     return record
   })
+  const done = used as { key: string; seq: number } | null
+  if (done) rememberCounter(done.key, done.seq)
+  return saved
 }

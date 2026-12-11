@@ -76,6 +76,7 @@ h2 { margin: 0; font-size: 20px; }
 ul { list-style: none; margin: 0; padding: 0; overflow: auto; display: grid; gap: 14px; }
 li { display: grid; gap: 6px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .top { display: flex; justify-content: space-between; gap: 12px; }
+.top .money { white-space: nowrap; }
 .meta { display: flex; gap: 8px; align-items: center; font-size: 14px; flex-wrap: wrap; }
 .tier { background: #e8f6ee; color: var(--ok); border-radius: 999px; padding: 0 10px; font-size: 12px; font-weight: 600; }
 .stepper { display: flex; align-items: center; gap: 8px; }

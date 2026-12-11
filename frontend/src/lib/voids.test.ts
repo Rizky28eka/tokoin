@@ -16,6 +16,7 @@ const T = (h: number, m = 0) => new Date(Date.UTC(2026, 11, 9, h, m))
 const approval = { token: 'tok-1234567890', approverName: 'Bu Tini' }
 
 beforeEach(async () => {
+  localStorage.clear() // catatan nomor urut tingkat perangkat
   for (const t of [db.shifts, db.movements, db.outbox, db.sales, db.carts, db.meta, db.items, db.returns, db.voids]) await t.clear()
   setSession({ token: 't', deviceKey: 'k' })
 })

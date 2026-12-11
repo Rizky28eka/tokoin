@@ -15,6 +15,7 @@ const order = (over: Record<string, unknown> = {}) => ({
 })
 
 async function fresh() {
+  localStorage.clear() // catatan nomor urut tingkat perangkat
   for (const t of [db.items, db.carts, db.shifts, db.sales, db.outbox, db.meta]) await t.clear()
   await db.items.put(mie)
   await db.shifts.put({ id: 'sh', userId: 7, deviceCode: 'K1', openedAt: '2026-12-09T00:00:00.000Z', openingFloat: 0, closedAt: null, countedCash: null, status: 'open' })

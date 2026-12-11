@@ -1,4 +1,5 @@
 import type { CartResult } from './cart'
+import { counterFloor, rememberCounter } from './device-counter'
 import { db, type OutboxRow, type SaleRecord } from './db'
 import { recordsAreConsistent, type PaymentRecord } from './payments'
 
@@ -47,7 +48,8 @@ export async function finalizeSale(input: FinalizeInput): Promise<SaleRecord> {
     throw new RangeError('Kasbon wajib memilih pelanggan')
   }
 
-  return db.transaction('rw', db.sales, db.outbox, db.meta, db.carts, db.shifts, async () => {
+  let used: { key: string; seq: number } | null = null
+  const saved = await db.transaction('rw', db.sales, db.outbox, db.meta, db.carts, db.shifts, async () => {
     if (!(await db.carts.get(input.cartId))) throw new RangeError('Keranjang sudah diselesaikan')
 
     const shift = await db.shifts.where('userId').equals(input.cashierId).and((x) => x.status === 'open').first()
@@ -55,7 +57,8 @@ export async function finalizeSale(input: FinalizeInput): Promise<SaleRecord> {
 
     const ymd = formatReceiptNo(input.deviceCode, now, 0).split('-')[2]
     const counterKey = `seq:${input.deviceCode}:${ymd}`
-    const seq = Number((await db.meta.get(counterKey))?.value ?? 0) + 1
+    const seq = Math.max(Number((await db.meta.get(counterKey))?.value ?? 0), counterFloor(counterKey)) + 1
+    used = { key: counterKey, seq }
     await db.meta.put({ key: counterKey, value: String(seq) })
 
     const sale: SaleRecord = {
@@ -110,6 +113,9 @@ export async function finalizeSale(input: FinalizeInput): Promise<SaleRecord> {
     await db.carts.delete(input.cartId)
     return sale
   })
+  const done = used as { key: string; seq: number } | null
+  if (done) rememberCounter(done.key, done.seq)
+  return saved
 }
 
 /** Jumlah penjualan yang belum dikonfirmasi server. */

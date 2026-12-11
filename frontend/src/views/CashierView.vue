@@ -194,6 +194,13 @@ async function checkout(payments: PaymentRecord[], ctx: PaymentContext = { custo
   }
 }
 
+/** Buka/tutup shift dan kas laci langsung dikirim: setelah tutup shift biasanya tidak ada penjualan lagi yang akan memicu pengiriman. */
+async function shiftChanged() {
+  await loadShift()
+  await refreshCounts()
+  if (online.value) void push()
+}
+
 async function sync() {
   if (syncing.value) return
   syncing.value = true
@@ -298,7 +305,7 @@ onBeforeUnmount(() => {
       </p>
 
       <form class="search" role="search" @submit.prevent="onEnter">
-        <Input v-model="query" type="search" class="bg-card h-13 flex-1 rounded-full border-0 px-5 text-base" placeholder="Cari nama, kode, atau barcode" aria-label="Cari barang" autocomplete="off" />
+        <Input v-model="query" type="search" class="bg-card h-13 flex-1 rounded-full border-0 px-5 text-base" placeholder="Cari barang atau barcode" aria-label="Cari barang" autocomplete="off" />
         <Button type="button" variant="outline" size="icon" class="bg-card size-13 rounded-full" aria-label="Pindai dengan kamera" @click="scanning = true">▦</Button>
       </form>
 
@@ -356,7 +363,7 @@ onBeforeUnmount(() => {
       :shift="shift"
       :user-id="session.user.id"
       :device-code="session.device.code"
-      @changed="loadShift().then(refreshCounts)"
+      @changed="shiftChanged"
       @close="showShift = false"
     />
     <ReturnSheet
@@ -396,7 +403,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .shell { display: grid; grid-template-columns: 1fr; min-height: 100dvh; }
-.catalog { padding: 16px 16px 96px; display: grid; gap: 14px; align-content: start; }
+.catalog { padding: 16px 16px 96px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; }
 .bar { display: grid; gap: 10px; }
 h1 { margin: 0; font-size: 26px; letter-spacing: -0.4px; }
 .bar p { margin: 2px 0 0; font-size: 14px; }
@@ -405,7 +412,9 @@ h1 { margin: 0; font-size: 26px; letter-spacing: -0.4px; }
 .pending { margin-left: 8px; background: #fff4e5; color: var(--warn); border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
 .pending.bad { background: #fde8e8; color: var(--danger); }
 .banner { margin: 0; background: #fff4e5; color: var(--warn); border-radius: 16px; padding: 10px 14px; font-weight: 600; }
-.bar-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+/* di ponsel satu baris yang digeser, agar daftar barang tetap terlihat; di layar lebar turun baris */
+.bar-actions { display: flex; gap: 8px; align-items: center; overflow-x: auto; padding-bottom: 2px; min-width: 0; }
+@media (min-width: 900px) { .bar-actions { flex-wrap: wrap; } }
 .held { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; overflow-x: auto; }
 .search { display: flex; gap: 8px; }
 .chips { display: flex; gap: 8px; overflow-x: auto; }
@@ -420,7 +429,8 @@ h1 { margin: 0; font-size: 26px; letter-spacing: -0.4px; }
 .price { margin-top: auto; color: var(--muted); font-size: 14px; }
 .go { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 20px; }
 .side { position: fixed; inset: auto 0 0 0; max-height: 82dvh; padding: 12px; transform: translateY(105%); transition: transform 0.2s; z-index: 10; display: flex; }
-.side.open { transform: none; }
+/* ruang di bawah untuk tombol "Tutup keranjang" yang melayang: tanpa ini ia menutupi tombol Tahan dan Bayar */
+.side.open { transform: none; padding-bottom: 84px; }
 .side :deep(.cart) { width: 100%; box-shadow: 0 -10px 40px rgb(0 0 0 / 0.15); }
 .cart-pill { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 11; min-height: 56px; }
 .toast { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 999px; margin: 0; z-index: 30; font-size: 14px; }

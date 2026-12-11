@@ -3,6 +3,9 @@
 namespace Tests\Feature\Auth;
 
 use App\Enums\Role;
+use App\Models\Device;
+use App\Models\Sale;
+use App\Models\Shift;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\SignsIn;
@@ -38,6 +41,19 @@ class LoginTest extends TestCase
             ->assertJsonStructure(['token', 'user' => ['id', 'name', 'username', 'role']])
             ->assertJsonPath('user.role', 'cashier')
             ->assertJsonMissingPath('user.pin');
+    }
+
+    public function test_login_tells_the_device_its_last_receipt_and_return_numbers_only(): void
+    {
+        $user = $this->makeUser();
+        [$other] = Device::register('HP lain', 'Z9');
+        foreach ([[$this->device, 'TKN-A1-20261209-0007'], [$other, 'TKN-Z9-20261209-0042']] as $i => [$device, $no]) {
+            $shift = Shift::create(['client_id' => "s{$i}", 'user_id' => $user->id, 'device_id' => $device->id, 'opened_at' => now(), 'opening_float' => 0]);
+            Sale::create(['client_id' => "c{$i}", 'receipt_no' => $no, 'device_id' => $device->id, 'shift_id' => $shift->id, 'user_id' => $user->id, 'sold_at' => now(), 'received_at' => now(),
+                'subtotal' => 1, 'line_discounts' => 0, 'cart_discount' => 0, 'rounding' => 0, 'total' => 1]);
+        }
+
+        $this->postJson('/api/login', ['username' => 'sari', 'pin' => '123456'])->assertOk()->assertJsonPath('last_numbers', ['TKN-A1-20261209-0007']);
     }
 
     public function test_pin_is_stored_hashed(): void

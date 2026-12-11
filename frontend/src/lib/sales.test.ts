@@ -18,7 +18,8 @@ const exact = (total: number): PaymentRecord[] => [{ method: 'cash', amount: tot
 
 const DAY = new Date(2026, 11, 9, 10, 0, 0) // 9 Des 2026 (jam lokal)
 
-async function reset() {
+async function reset(opts: { keepDeviceCounter?: boolean } = {}) {
+  if (!opts.keepDeviceCounter) localStorage.clear() // catatan nomor urut tingkat perangkat
   for (const t of [db.items, db.meta, db.carts, db.sales, db.outbox, db.shifts, db.movements]) await t.clear()
   await db.shifts.put({ id: 'shift-5', userId: 5, deviceCode: 'A3', openedAt: '2026-12-09T00:00:00.000Z', openingFloat: 100000, closedAt: null, countedCash: null, status: 'open' })
   await db.items.put(mie)
@@ -30,7 +31,7 @@ async function seedCart(id: string, qty = 2) {
   return { cartId: id, result, payments: exact(result.total), lineNames: { 1: 'Mie Goreng' }, customerGroupId: null, deviceCode: 'A3', cashierId: 5, cashierName: 'Sari', now: DAY }
 }
 
-beforeEach(reset)
+beforeEach(() => reset())
 
 describe('formatReceiptNo', () => {
   it('mengikuti format TKN-{perangkat}-{tanggal}-{urut 4 digit}', () => {
@@ -259,5 +260,27 @@ describe('penjualan dengan promo', () => {
     const sale = await cart.checkout({ deviceCode: 'A3', cashierId: 5, cashierName: 'Sari', now: new Date(2026, 11, 9, 15, 0), payments: [{ method: 'cash', amount: 3000, tendered: 3000, change: 0 }] })
     expect(sale?.total).toBe(3000)
     expect(sale?.promos).toEqual([{ promoId: 10, name: 'Happy hour', amount: 500 }])
+  })
+})
+
+describe('nomor struk milik perangkat, bukan milik basis data pengguna', () => {
+  it('basis data lain di perangkat yang sama (kasir kedua, atau setelah Lupa PIN) melanjutkan urutan', async () => {
+    expect((await finalizeSale(await seedCart('c1'))).receiptNo).toBe('TKN-A3-20261209-0001')
+    await reset({ keepDeviceCounter: true }) // basis data kosong, perangkat sama
+    expect((await finalizeSale(await seedCart('c2'))).receiptNo).toBe('TKN-A3-20261209-0002')
+  })
+
+  it('transaksi yang gagal tidak memakai nomor', async () => {
+    await expect(finalizeSale({ ...(await seedCart('c1')), cartId: 'tidak-ada' })).rejects.toThrow()
+    expect((await finalizeSale(await seedCart('c1'))).receiptNo).toBe('TKN-A3-20261209-0001')
+  })
+})
+
+describe('nomor dari server saat masuk', () => {
+  it('pemasangan baru melanjutkan setelah nomor terakhir yang diketahui server; teks asing diabaikan', async () => {
+    const { learnNumbers, counterFloor } = await import('./device-counter')
+    learnNumbers(['TKN-A3-20261209-0007', 'TKN-A3-20261209-0003', 'RTN-A3-20261209-0002', 'sampah'])
+    expect(counterFloor('rseq:A3:20261209')).toBe(2)
+    expect((await finalizeSale(await seedCart('c9'))).receiptNo).toBe('TKN-A3-20261209-0008')
   })
 })

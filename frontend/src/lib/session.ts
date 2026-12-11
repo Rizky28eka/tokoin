@@ -1,5 +1,6 @@
 import { setSession } from './api'
 import type { LoginResult } from './api'
+import { learnNumbers } from './device-counter'
 
 const KEY = 'tokoin.session'
 const DEVICE_KEY = 'tokoin.deviceKey'
@@ -20,6 +21,7 @@ export function saveLogin(deviceKey: string, r: LoginResult, storage: Storage = 
   storage.setItem(DEVICE_KEY, deviceKey)
   storage.setItem(KEY, JSON.stringify(s))
   setSession({ token: s.token, deviceKey })
+  learnNumbers(r.last_numbers ?? [], storage)
   return s
 }
 

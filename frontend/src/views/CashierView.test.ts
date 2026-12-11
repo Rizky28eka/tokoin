@@ -183,6 +183,7 @@ async function payExact(w: Awaited<ReturnType<typeof open>>) {
 const cartText = (w: Awaited<ReturnType<typeof open>>) => w.find('.cart').text()
 
 beforeEach(() => {
+  localStorage.clear() // catatan nomor urut tingkat perangkat
   CUSTOMERS = []
   roleForTest = 'cashier'
   orderWa = 'https://wa.me/6281234567890?text=Halo'

@@ -43,6 +43,8 @@ Cara membaca: ambil tugas pertama yang belum dicentang dan prasyaratnya selesai.
 - [x] 1.4 Penyimpanan lokal Dexie: barang, barcode, harga; sinkron unduh barang dari server.
 - [ ] 1.5 Antarmuka kasir: pindai barcode (BarcodeDetector + fallback ZXing), cari nama/kode/favorit toleran salah ketik,
   keranjang, tahan/lanjutkan banyak keranjang.
+  (NOT TESTED di perangkat: perangkat lunaknya selesai dan teruji di Chrome dengan emulasi ponsel dan kamera tiruan; belum dicentang karena
+  belum dicoba di perangkat Android sungguhan. Lihat Bukti 1.5 (2026-12-11).)
 - [x] 1.6 Penjualan tersimpan lokal dengan nomor struk unik per perangkat dan antrean sinkron.
 
 Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung keranjang mencakup semua aturan di atas.
@@ -361,6 +363,12 @@ panel keranjang terpotong karena tombol header tidak turun baris, warna chip akt
   Penjualan yang membawa `order_id` menutup pesanan (`done`), melepas reservasi, stok berkurang sekali; pesanan yang tidak terbuka atau sudah ditutup penjualan lain -> diterima tetapi ditandai `order_not_open`. Void membuka lagi pesanan dan menahan stoknya;
   retur penuh mengembalikan harga barang tanpa ongkos antar (server dan klien). Klien: pilihan ambil/antar di katalog dengan ongkos di perkiraan total; "Jadikan penjualan" mengisi keranjang dengan harga yang dijanjikan (tanpa promo dan pembulatan baru),
   bertahan setelah aplikasi dibuka ulang, tidak bisa dimuat dua kali; ongkos tampil di keranjang dan struk.
+- 1.5 (2026-12-11): `cd frontend && npm run test:e2e` (butuh Google Chrome terpasang dan PHP) -> 19 lulus, 2 dilewati (tes papan ketik hanya desktop), dua lari berturut-turut; `npm test` -> 604 lulus; `npm run build` hijau; `cd backend && php artisan test` -> 688 tes, 687 lulus + 1 dilewati.
+  Tiga ukuran layar (ponsel 412x839, ponsel kecil 360x640, desktop). Kamera tiruan Chrome diberi video barcode EAN-13: BarcodeDetector asli dan cadangan ZXing sama-sama memasukkan barang, peredam mencegah baca ganda. Juga: pemindai USB, cari salah ketik,
+  favorit, tahan/lanjutkan dua keranjang, jual tunai sampai struk dan diterima server, tutup shift, papan ketik saja (fokus terkunci di lembar, Esc, fokus kembali), tanpa geser ke samping, konsol tanpa galat.
+  Bug nyata yang ditemukan tes ini dan sudah diperbaiki: (1) di ponsel tombol "Tutup keranjang" menutupi "Bayar" sehingga tidak bisa membayar; (2) buka/tutup shift tidak dikirim ke server sampai ada penjualan berikutnya; (3) nomor struk/retur mulai lagi dari 0001 untuk
+  kasir kedua di ponsel yang sama, setelah "Lupa PIN" (akibat basis data per pengguna di 6.4), atau pada pemasangan baru -> penjualannya ditolak server; kini ada penghitung tingkat perangkat dan server mengirim nomor terakhir saat masuk;
+  (4) di 360 px tombol header memakan tiga baris dan nominal keranjang terpotong. Belum masuk CI.
 - 3.1: `cd backend && php artisan test` -> 214 lulus, 1404 asersi; `cd frontend && npm test && npm run build` -> 301 lulus (5 putaran
   berturut-turut tanpa gagal), build hijau. `StockLedger` adalah satu-satunya penulis stok: tiap perubahan = satu baris mutasi
   bertanda (satuan dasar, jenis, rujukan, waktu KEJADIAN, pengguna, perangkat); saldo = jumlah mutasi; `items.stock_qty` hanya
@@ -893,6 +901,9 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 - U118. Enkripsi data lokal, batasan yang harus dipahami pemilik: (a) kekuatannya dibatasi PIN: PIN 4-8 digit hanya 10^4 sampai 10^8 kemungkinan, sehingga penyerang yang menyalin penyimpanan peramban dapat menebak PIN secara luring (310.000 putaran PBKDF2 hanya memperlambat, tidak mencegah); PIN pendek memberi perlindungan terhadap pencurian santai, bukan terhadap penyerang bertekad; (b) PIN salah di layar buka kunci tidak dibatasi percobaannya dan tidak menghapus data; (c) token sesi dan kunci perangkat tetap tersimpan di `localStorage` tanpa enkripsi (agar aplikasi bisa dipulihkan), jadi pemegang perangkat terbuka masih bisa memakai API sampai perangkat dicabut; (d) daftar barang (`items`), kursor sinkron, dan nomor urut struk (`meta`) tidak dienkripsi, begitu pula kolom berindeks (nomor struk, waktu, id shift, status); (e) kunci data ada di memori JavaScript selama aplikasi terbuka dan tidak dapat dilindungi dari ekstensi atau skrip yang berjalan di halaman yang sama; (f) penghapusan saat dicabut terjadi pada KONTAK BERIKUTNYA dengan server: ponsel yang tidak pernah tersambung lagi tidak terhapus sampai terkunci oleh PIN-nya, dan penjualan yang belum terkirim di perangkat yang dicabut (juga bila salah cabut) hilang; (g) PIN diganti pemilik = data lokal lama tidak bisa dibuka (pengguna ditawari menghapusnya), dan belum ada mekanisme "bawa PIN lama" atau penitipan kunci di server; (h) basis data lama tanpa enkripsi (`tokoin`) dibuang otomatis saat brankas pertama dibuat, termasuk penjualan yang belum terkirim di dalamnya; tidak ada perangkat produksi saat ini, tetapi bila ada, sinkronkan dulu; (i) belum dicoba di peramban/ponsel sungguhan (IndexedDB tiruan dan jsdom saja); lama PBKDF2 310.000 putaran di ponsel murah belum diukur (kemungkinan terasa beberapa detik saat membuka kunci).
 
 - U119. Pesanan antar/ambil: (a) belum ada layar Owner untuk zona antar dan jam ambil (diisi lewat `POST /api/delivery-zones` dan `PUT /api/settings`); (b) status "dikemas" dan "diantar" di README belum ada, hanya konfirmasi, siap, selesai; (c) tidak ada kapasitas per jam ambil; (d) laporan penjualan menghitung ongkos antar sebagai bagian omzet; (e) tampilan belum dilihat di peramban nyata.
+
+- U120. Shift yang masih terbuka di server tidak diketahui pemasangan baru (data peramban terhapus, "Lupa PIN", ganti ponsel dengan kunci yang sama): kasir diminta membuka shift lagi, server menolak shift kedua, dan penjualan sesudahnya ikut ditolak.
+  Perlu keputusan: server mengirim shift terbuka saat masuk dan perangkat melanjutkannya, atau Owner bisa menutup paksa shift. Belum ada keduanya.
 
 ## Pertanyaan terbuka
 

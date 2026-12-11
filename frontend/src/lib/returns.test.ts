@@ -105,7 +105,8 @@ describe('formatReturnNo', () => {
 describe('saveReturn', () => {
   const base = { cashierId: 5, cashierName: 'Sari', deviceCode: 'K1' }
 
-  beforeEach(async () => {
+  beforeEach(() => localStorage.clear())
+beforeEach(async () => {
     for (const t of [db.returns, db.outbox, db.meta, db.shifts, db.sales, db.movements]) await t.clear()
     setSession({ token: 't', deviceKey: 'k' })
   })

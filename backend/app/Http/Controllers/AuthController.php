@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\LoginRequest;
 use App\Models\Device;
+use App\Models\Sale;
+use App\Models\SaleReturn;
 use App\Models\User;
 use App\Support\Audit;
 use Illuminate\Http\JsonResponse;
@@ -46,6 +48,11 @@ class AuthController extends Controller
             'token' => $token->plainTextToken,
             'device' => ['id' => $device->id, 'code' => $device->code],
             'user' => $this->present($user),
+            // Nomor struk/retur terakhir perangkat ini: pemasangan baru dengan kunci yang sama melanjutkan urutan, tidak mulai lagi dari 0001.
+            'last_numbers' => array_merge(
+                Sale::where('device_id', $device->id)->orderByDesc('id')->limit(100)->pluck('receipt_no')->all(),
+                SaleReturn::where('device_id', $device->id)->orderByDesc('id')->limit(100)->pluck('return_no')->all(),
+            ),
         ]);
     }
 
