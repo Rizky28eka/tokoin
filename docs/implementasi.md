@@ -270,7 +270,7 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   promo tetap bisa sinkron. Kontrak `sale-sync.json` dan `kasbon-sync.json` diperbarui (klien selalu mengirim `promo_discount`,
   `promos`, `promoDiscount`). Keputusan sementara untuk aturan menumpuk (komentar di `promo.ts`): promo tidak menumpuk tidak berlaku pada
   baris berdiskon manual; satu promo tidak menumpuk terbesar per baris, promo menumpuk ditambahkan; belanja minimum tidak menumpuk
-  tidak berlaku bila ada promo baris. Pertanyaan 20 dan 21.
+  tidak berlaku bila ada promo baris. Pertanyaan 69 dan 70.
 - 3.1: `cd backend && php artisan test` -> 214 lulus, 1404 asersi; `cd frontend && npm test && npm run build` -> 301 lulus (5 putaran
   berturut-turut tanpa gagal), build hijau. `StockLedger` adalah satu-satunya penulis stok: tiap perubahan = satu baris mutasi
   bertanda (satuan dasar, jenis, rujukan, waktu KEJADIAN, pengguna, perangkat); saldo = jumlah mutasi; `items.stock_qty` hanya
@@ -883,6 +883,6 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 66. Konfirmasi ditolak bila stok yang bisa dijanjikan kurang. Apakah Owner perlu bisa memaksa (mis. barang akan datang hari ini), atau konfirmasi sebagian?
 67. Kasir tetap bisa menjual barang yang sedang ditahan pesanan. Apakah kasir perlu diperingatkan atau dicegah menjual barang yang ditahan?
 68. Pelanggan sebaiknya bisa melihat status pesanannya sendiri (kode + nomor telepon), atau cukup lewat pesan WhatsApp dari Owner?
-20. Aturan menumpuk promo (keputusan sementara, lihat 2.7): sesuai kebiasaan toko? Misalnya, apakah promo tidak menumpuk memang tidak boleh
+69. Aturan menumpuk promo (keputusan sementara, lihat 2.7): sesuai kebiasaan toko? Misalnya, apakah promo tidak menumpuk memang tidak boleh
     berlaku pada baris yang sudah diberi diskon manual oleh kasir?
-21. Jendela jam promo memakai zona waktu toko (`timezone`, bawaan Asia/Jakarta). Benar untuk lokasi toko ini?
+70. Jendela jam promo memakai zona waktu toko (`timezone`, bawaan Asia/Jakarta). Benar untuk lokasi toko ini?
