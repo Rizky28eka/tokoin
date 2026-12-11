@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { formatRupiah } from '../lib/money'
 import { useCartsStore } from '../stores/carts'
 
@@ -20,7 +22,7 @@ function onQty(i: number, e: Event) {
   <section class="cart" aria-label="Keranjang">
     <header>
       <h2>Keranjang</h2>
-      <button v-if="cart.active.lines.length" class="link" @click="cart.discard()">Kosongkan</button>
+      <Button v-if="cart.active.lines.length" type="button" variant="link" class="text-muted-foreground h-11" @click="cart.discard()">Kosongkan</Button>
     </header>
 
     <p v-if="!cart.active.lines.length" class="empty muted">Pindai barcode atau pilih barang untuk mulai.</p>
@@ -41,10 +43,10 @@ function onQty(i: number, e: Event) {
           <span v-else>/ {{ units[l.item.baseUnitId] ?? 'pcs' }}</span>
         </div>
         <div class="stepper">
-          <button class="icon-btn" :aria-label="`Kurangi ${l.item.name}`" @click="cart.setQty(i, l.qty - 1)">−</button>
-          <input :value="l.qty" inputmode="numeric" :aria-label="`Jumlah ${l.item.name}`" @change="onQty(i, $event)" />
-          <button class="icon-btn" :aria-label="`Tambah ${l.item.name}`" @click="cart.setQty(i, l.qty + 1)">+</button>
-          <button class="link danger" @click="cart.removeLine(i)">Hapus</button>
+          <Button type="button" variant="secondary" size="icon" class="size-11 rounded-full text-xl" :aria-label="`Kurangi ${l.item.name}`" @click="cart.setQty(i, l.qty - 1)">−</Button>
+          <Input :model-value="l.qty" inputmode="numeric" class="h-11 w-16 text-center" :aria-label="`Jumlah ${l.item.name}`" @change="onQty(i, $event)" />
+          <Button type="button" variant="secondary" size="icon" class="size-11 rounded-full text-xl" :aria-label="`Tambah ${l.item.name}`" @click="cart.setQty(i, l.qty + 1)">+</Button>
+          <Button type="button" variant="link" class="danger text-destructive ml-auto h-11" @click="cart.removeLine(i)">Hapus</Button>
         </div>
       </li>
     </ul>
@@ -58,8 +60,8 @@ function onQty(i: number, e: Event) {
         <div class="total"><dt>Total</dt><dd class="money">{{ formatRupiah(cart.result.total) }}</dd></div>
       </dl>
       <div class="actions">
-        <button class="pill ghost" :disabled="!cart.active.lines.length" @click="cart.hold()">Tahan</button>
-        <button class="pill" :disabled="!cart.active.lines.length || busy" @click="emit('pay')">Bayar</button>
+        <Button type="button" variant="outline" class="h-12 rounded-full font-semibold" :disabled="!cart.active.lines.length" @click="cart.hold()">Tahan</Button>
+        <Button type="button" class="h-12 rounded-full font-semibold" :disabled="!cart.active.lines.length || busy" @click="emit('pay')">Bayar</Button>
       </div>
     </footer>
   </section>
@@ -69,8 +71,6 @@ function onQty(i: number, e: Event) {
 .cart { background: var(--card); border-radius: var(--radius); padding: 18px; display: flex; flex-direction: column; gap: 12px; min-height: 0; max-height: 100%; }
 header { display: flex; justify-content: space-between; align-items: center; }
 h2 { margin: 0; font-size: 20px; }
-.link { color: var(--muted); font-size: 14px; text-decoration: underline; min-height: 44px; padding: 0 6px; }
-.link.danger { color: var(--danger); margin-left: auto; }
 .empty { text-align: center; padding: 28px 0; margin: 0; }
 ul { list-style: none; margin: 0; padding: 0; overflow: auto; display: grid; gap: 14px; }
 li { display: grid; gap: 6px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
@@ -79,8 +79,6 @@ li { display: grid; gap: 6px; padding-bottom: 14px; border-bottom: 1px solid var
 .tier { background: #e8f6ee; color: var(--ok); border-radius: 999px; padding: 0 10px; font-size: 12px; font-weight: 600; }
 select { border: 1px solid var(--line); border-radius: 12px; min-height: 36px; padding: 0 8px; background: var(--bg); }
 .stepper { display: flex; align-items: center; gap: 8px; }
-.stepper .icon-btn { background: var(--bg); font-size: 22px; }
-.stepper input { width: 64px; min-height: 44px; text-align: center; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
 footer { display: grid; gap: 12px; margin-top: auto; }
 dl { margin: 0; display: grid; gap: 6px; }
 dl div { display: flex; justify-content: space-between; }

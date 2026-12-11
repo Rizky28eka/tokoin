@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { ref } from 'vue'
 import { login, type LoginResult } from '../lib/api'
 import { saveLogin, savedDeviceKey, type StoredSession } from '../lib/session'
@@ -50,43 +54,36 @@ async function submit() {
 </script>
 
 <template>
-  <main class="login">
-    <form class="card" @submit.prevent="submit">
-      <h1>Tokoin</h1>
-      <p class="muted">Masuk untuk mulai berjualan.</p>
+  <main class="grid min-h-dvh place-items-center p-5">
+    <Card class="w-full max-w-[420px] rounded-[28px]">
+      <CardHeader>
+        <h1 class="text-3xl font-bold tracking-tight">Tokoin</h1>
+        <CardDescription>Masuk untuk mulai berjualan.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form class="grid gap-4" @submit.prevent="submit">
+          <div v-if="!savedDeviceKey()" class="grid gap-2">
+            <Label for="device-key">Kunci perangkat</Label>
+            <Input id="device-key" v-model="deviceKey" class="h-12" autocomplete="off" required placeholder="Dari pemilik toko" />
+          </div>
+          <div class="grid gap-2">
+            <Label for="username">Nama pengguna</Label>
+            <Input id="username" v-model="username" class="h-12" autocomplete="username" autocapitalize="none" required />
+          </div>
+          <div class="grid gap-2">
+            <Label for="pin">PIN</Label>
+            <Input id="pin" v-model="pin" class="h-12" type="password" inputmode="numeric" autocomplete="current-password" pattern="\d{4,8}" required />
+          </div>
 
-      <label v-if="!savedDeviceKey()">
-        <span>Kunci perangkat</span>
-        <input v-model="deviceKey" autocomplete="off" required placeholder="Dari pemilik toko" />
-      </label>
-      <label>
-        <span>Nama pengguna</span>
-        <input v-model="username" autocomplete="username" autocapitalize="none" required />
-      </label>
-      <label>
-        <span>PIN</span>
-        <input v-model="pin" type="password" inputmode="numeric" autocomplete="current-password" pattern="\d{4,8}" required />
-      </label>
-
-      <p v-if="error" role="alert" class="error">{{ error }}</p>
-      <div v-if="conflict" class="warn" role="alert">
-        <p>PIN ini benar, tetapi tidak bisa membuka data lama di perangkat ini (PIN pernah diganti). Data lama hanya bisa dibuka dengan PIN lamanya.
-          <strong>Bila dihapus, penjualan yang belum terkirim ke server hilang.</strong></p>
-        <button type="button" class="pill wide danger" :disabled="busy" @click="discardAndContinue">Hapus data lama dan lanjut</button>
-      </div>
-      <button class="pill wide" :disabled="busy">{{ busy ? 'Memeriksa…' : 'Masuk' }}</button>
-    </form>
+          <p v-if="error" role="alert" class="text-destructive text-sm">{{ error }}</p>
+          <div v-if="conflict" class="warn grid gap-2.5 rounded-xl bg-amber-50 p-3.5 text-sm text-amber-800" role="alert">
+            <p>PIN ini benar, tetapi tidak bisa membuka data lama di perangkat ini (PIN pernah diganti). Data lama hanya bisa dibuka dengan PIN lamanya.
+              <strong>Bila dihapus, penjualan yang belum terkirim ke server hilang.</strong></p>
+            <Button type="button" variant="destructive" class="danger h-12 rounded-full" :disabled="busy" @click="discardAndContinue">Hapus data lama dan lanjut</Button>
+          </div>
+          <Button type="submit" class="h-14 rounded-full text-base font-semibold" :disabled="busy">{{ busy ? 'Memeriksa…' : 'Masuk' }}</Button>
+        </form>
+      </CardContent>
+    </Card>
   </main>
 </template>
-
-<style scoped>
-.login { min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
-.card { width: min(420px, 100%); background: var(--card); border-radius: 28px; padding: 32px 28px; display: grid; gap: 16px; }
-h1 { margin: 0; font-size: 32px; letter-spacing: -0.5px; }
-p { margin: 0; }
-label { display: grid; gap: 6px; font-weight: 500; font-size: 14px; }
-input { min-height: 52px; border-radius: 16px; border: 1px solid var(--line); padding: 0 16px; background: var(--bg); }
-.error { color: var(--danger); font-size: 14px; }
-.warn { background: #fff4e5; color: var(--warn); border-radius: 14px; padding: 12px 14px; font-size: 14px; display: grid; gap: 10px; }
-.danger { background: var(--danger); }
-</style>

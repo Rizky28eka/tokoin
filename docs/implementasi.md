@@ -130,6 +130,16 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 - [x] 6.8 Uji beban dan uji konkurensi (dua perangkat menjual barang terakhir, tutup shift ganda, unggah ganda).
   (Dijalankan terhadap MySQL lokal lewat HTTP dengan peladen bawaan PHP, bukan Nginx/PHP-FPM di VPS. Lihat U114.)
 
+## Migrasi tampilan ke shadcn-vue (permintaan pemilik, 2026-12-11)
+
+- [x] M1 Fondasi: Tailwind 4 + shadcn-vue (`src/components/ui`), token warna lama dipetakan ke token shadcn, tema hanya terang.
+- [x] M2 Login, Buka Kunci, header/pencarian/tab kasir, panel keranjang. Dilihat di Chrome (desktop, sistem bermode gelap); ponsel belum.
+- [ ] M3 Kartu barang kasir dan lembar: bayar, struk, shift, riwayat, retur, void, utang, piutang, pesanan, dasbor, laporan, pindai.
+- [ ] M4 Katalog publik dan formulir pesanan.
+
+Bukti M1-M2: `cd frontend && npx vue-tsc -b && npm test && npm run build` -> 599 lulus, build hijau; `npm audit --omit=dev` 0. Cacat yang ditemukan lewat pemeriksaan visual (bukan oleh tes) dan sudah diperbaiki:
+panel keranjang terpotong karena tombol header tidak turun baris, warna chip aktif bentrok dengan class `on` status Online, varian `dark:` aktif saat sistem bermode gelap, dan border tombol menjadi hitam.
+
 ## Bukti
 
 - 0.1: `.env.example` hanya berisi kunci tanpa nilai rahasia; `.env` dan `database.sqlite` tidak dilacak git.

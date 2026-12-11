@@ -1,6 +1,9 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
+/* Tema hanya terang. Tanpa baris ini varian `dark:` pada komponen shadcn ikut aktif saat sistem operasi bermode gelap. */
+@custom-variant dark (&:is(.dark *));
+
 /* Token warna lama (dipakai komponen yang belum dipindah) dipetakan ke nama token shadcn, sehingga keduanya satu tampilan. */
 :root {
   --ink: #0b0b0c;
@@ -62,10 +65,11 @@
 
 /* Gaya lama ditaruh di dalam layer: tanpa ini aturan global (mis. `button { padding: 0 }`) mengalahkan utilitas Tailwind pada komponen shadcn. */
 @layer base {
+  *, ::before, ::after, ::backdrop { border-color: var(--border); }
   * { box-sizing: border-box; }
   body { margin: 0; min-height: 100dvh; }
   button, input, select { font: inherit; color: inherit; }
-  button { cursor: pointer; border: 0; background: none; padding: 0; }
+  button { cursor: pointer; border-width: 0; background: none; padding: 0; }
   button:disabled { cursor: not-allowed; opacity: 0.45; }
   :focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
   .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

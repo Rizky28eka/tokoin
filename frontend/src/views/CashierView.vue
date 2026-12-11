@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import CartPanel from '../components/CartPanel.vue'
 import DebtSheet from '../components/DebtSheet.vue'
@@ -261,23 +263,23 @@ onBeforeUnmount(() => {
           <h1>{{ settings.shop_name }}</h1>
           <p class="muted">
             {{ session.user.name }} ·
-            <span :class="online ? 'on' : 'off'">{{ online ? 'Online' : 'Offline' }}</span>
+            <span :class="online ? 'is-online' : 'off'">{{ online ? 'Online' : 'Offline' }}</span>
             <button class="link" :disabled="syncing || !online" @click="sync">{{ syncing ? 'Menyinkron…' : 'Sinkron' }}</button>
             <span v-if="pending" class="pending" role="status">{{ pending }} penjualan belum terkirim</span>
             <span v-if="rejected" class="pending bad" role="alert">{{ rejected }} penjualan ditolak server</span>
           </p>
         </div>
         <div class="bar-actions">
-          <button class="chip" @click="showReturn = true">Retur</button>
-          <button v-if="customers.length" class="chip" @click="showDebt = true">Bayar utang</button>
-          <button v-if="canSeeReceivables" class="chip" @click="showReceivables = true">Piutang</button>
-          <button v-if="canSeeReceivables" class="chip" @click="showOrders = true">Pesanan</button>
-          <button v-if="canSeeReceivables" class="chip" @click="showDashboard = true">Dasbor</button>
-          <button v-if="canSeeReceivables" class="chip" @click="showReports = true">Laporan</button>
-          <button class="chip" @click="showShift = true">{{ shift ? 'Shift' : 'Buka shift' }}</button>
-          <button class="chip" @click="showHistory = true">Riwayat</button>
-          <button v-if="cart.held.length" class="chip" @click="showHeld = !showHeld">Ditahan ({{ cart.held.length }})</button>
-          <button class="icon-btn" aria-label="Keluar" @click="emit('logout')">⎋</button>
+          <Button type="button" variant="outline" class="chip bg-card h-10 rounded-full px-4" @click="showReturn = true">Retur</Button>
+          <Button v-if="customers.length" type="button" variant="outline" class="chip bg-card h-10 rounded-full px-4" @click="showDebt = true">Bayar utang</Button>
+          <Button v-if="canSeeReceivables" type="button" variant="outline" class="chip bg-card h-10 rounded-full px-4" @click="showReceivables = true">Piutang</Button>
+          <Button v-if="canSeeReceivables" type="button" variant="outline" class="chip bg-card h-10 rounded-full px-4" @click="showOrders = true">Pesanan</Button>
+          <Button v-if="canSeeReceivables" type="button" variant="outline" class="chip bg-card h-10 rounded-full px-4" @click="showDashboard = true">Dasbor</Button>
+          <Button v-if="canSeeReceivables" type="button" variant="outline" class="chip bg-card h-10 rounded-full px-4" @click="showReports = true">Laporan</Button>
+          <Button type="button" variant="outline" class="chip bg-card h-10 rounded-full px-4" @click="showShift = true">{{ shift ? 'Shift' : 'Buka shift' }}</Button>
+          <Button type="button" variant="outline" class="chip bg-card h-10 rounded-full px-4" @click="showHistory = true">Riwayat</Button>
+          <Button v-if="cart.held.length" type="button" variant="outline" class="chip bg-card h-10 rounded-full px-4" @click="showHeld = !showHeld">Ditahan ({{ cart.held.length }})</Button>
+          <Button type="button" variant="outline" size="icon" class="bg-card size-10 rounded-full" aria-label="Keluar" @click="emit('logout')">⎋</Button>
         </div>
       </header>
 
@@ -295,13 +297,13 @@ onBeforeUnmount(() => {
       </p>
 
       <form class="search" role="search" @submit.prevent="onEnter">
-        <input v-model="query" type="search" placeholder="Cari nama, kode, atau barcode" aria-label="Cari barang" autocomplete="off" />
-        <button type="button" class="icon-btn" aria-label="Pindai dengan kamera" @click="scanning = true">▦</button>
+        <Input v-model="query" type="search" class="bg-card h-13 flex-1 rounded-full border-0 px-5 text-base" placeholder="Cari nama, kode, atau barcode" aria-label="Cari barang" autocomplete="off" />
+        <Button type="button" variant="outline" size="icon" class="bg-card size-13 rounded-full" aria-label="Pindai dengan kamera" @click="scanning = true">▦</Button>
       </form>
 
       <div class="chips" role="tablist">
-        <button class="chip" :class="{ on: tab === 'all' }" role="tab" :aria-selected="tab === 'all'" @click="tab = 'all'">Semua</button>
-        <button class="chip" :class="{ on: tab === 'fav' }" role="tab" :aria-selected="tab === 'fav'" @click="tab = 'fav'">Favorit</button>
+        <Button type="button" :variant="tab === 'all' ? 'default' : 'outline'" class="chip h-10 rounded-full px-5" :class="{ on: tab === 'all' }" role="tab" :aria-selected="tab === 'all'" @click="tab = 'all'">Semua</Button>
+        <Button type="button" :variant="tab === 'fav' ? 'default' : 'outline'" class="chip h-10 rounded-full px-5" :class="{ on: tab === 'fav' }" role="tab" :aria-selected="tab === 'fav'" @click="tab = 'fav'">Favorit</Button>
       </div>
 
       <p v-if="!items.length" class="empty muted">
@@ -327,9 +329,9 @@ onBeforeUnmount(() => {
       <CartPanel :units="units" :busy="saving" @pay="startPay" />
     </aside>
 
-    <button class="cart-pill pill" @click="showCart = !showCart">
+    <Button type="button" class="cart-pill h-14 rounded-full text-base font-semibold" @click="showCart = !showCart">
       {{ showCart ? 'Tutup keranjang' : `Keranjang · ${cartCount} · ${formatRupiah(cart.result.total)}` }}
-    </button>
+    </Button>
 
     <PaymentSheet
       v-if="paying"
@@ -394,19 +396,18 @@ onBeforeUnmount(() => {
 <style scoped>
 .shell { display: grid; grid-template-columns: 1fr; min-height: 100dvh; }
 .catalog { padding: 16px 16px 96px; display: grid; gap: 14px; align-content: start; }
-.bar { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.bar { display: grid; gap: 10px; }
 h1 { margin: 0; font-size: 26px; letter-spacing: -0.4px; }
 .bar p { margin: 2px 0 0; font-size: 14px; }
-.on { color: var(--ok); font-weight: 600; }
+.is-online { color: var(--ok); font-weight: 600; }
 .off { color: var(--warn); font-weight: 600; }
 .link { color: var(--muted); text-decoration: underline; margin-left: 8px; min-height: 32px; }
 .pending { margin-left: 8px; background: #fff4e5; color: var(--warn); border-radius: 999px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
 .pending.bad { background: #fde8e8; color: var(--danger); }
 .banner { margin: 0; background: #fff4e5; color: var(--warn); border-radius: 16px; padding: 10px 14px; font-weight: 600; }
-.bar-actions { display: flex; gap: 8px; align-items: center; }
+.bar-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .held { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; overflow-x: auto; }
 .search { display: flex; gap: 8px; }
-.search input { flex: 1; min-height: 52px; border-radius: 999px; border: 0; background: var(--card); padding: 0 20px; }
 .chips { display: flex; gap: 8px; overflow-x: auto; }
 .empty { text-align: center; margin: 24px 0; }
 .grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
@@ -424,7 +425,7 @@ h1 { margin: 0; font-size: 26px; letter-spacing: -0.4px; }
 .cart-pill { position: fixed; left: 16px; right: 16px; bottom: 16px; z-index: 11; min-height: 56px; }
 .toast { position: fixed; left: 50%; top: 16px; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 10px 18px; border-radius: 999px; margin: 0; z-index: 30; font-size: 14px; }
 @media (min-width: 900px) {
-  .shell { grid-template-columns: 1fr 400px; }
+  .shell { grid-template-columns: minmax(0, 1fr) 400px; }
   .catalog { padding-bottom: 24px; }
   .grid { grid-template-columns: repeat(3, 1fr); }
   .side { position: sticky; top: 0; inset: auto; height: 100dvh; max-height: none; transform: none; padding: 16px 16px 16px 0; }
