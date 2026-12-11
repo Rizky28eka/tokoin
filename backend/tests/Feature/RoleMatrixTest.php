@@ -127,7 +127,7 @@ class RoleMatrixTest extends TestCase
     }
 
     #[DataProvider('endpoints')]
-    public function test_no_token_means_401(string $method, string $uri, array $payload): void
+    public function test_no_token_means_401(string $method, string $uri, array $payload, array $allowed): void
     {
         $this->json($method, $uri, $payload)->assertUnauthorized();
     }
