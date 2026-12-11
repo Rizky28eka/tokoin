@@ -212,8 +212,44 @@ memasang kode versi sebelumnya. Kasir yang sedang offline tidak terpengaruh: pen
 
 ## 10. Cadangan dan pemulihan
 
-Belum ada. Dikerjakan di tugas 6.5 dan bagian ini diisi di sana. Sampai itu selesai, ambil `mysqldump` manual sebelum setiap pemutakhiran dan
-simpan di luar server.
+Cadangan basis data terenkripsi (AES-256-GCM: berkas yang diubah atau kunci yang salah ditolak, bukan menghasilkan sampah).
+
+**Pasang kuncinya sekali.** Buat kunci dan simpan salinannya di pengelola kata sandi, DI LUAR server. Tanpa kunci, cadangan tidak bisa dibuka; kunci yang
+hanya ada di server yang sama dengan cadangannya tidak melindungi apa-apa.
+
+```bash
+openssl rand -base64 32          # taruh hasilnya di .env sebagai BACKUP_KEY=..., lalu: php artisan config:cache
+```
+
+**Berjalan sendiri.** Penjadwal (bagian 7) menjalankan `tokoin:backup` tiap hari pukul `BACKUP_DAILY_AT` (bawaan 02:00, jam server) bila `BACKUP_KEY` terisi, dan menyimpan
+`BACKUP_KEEP` (bawaan 14) berkas terbaru di `BACKUP_DIR` (bawaan `backend/storage/app/backups`, hak akses 0600). Jalankan manual kapan saja: `php artisan tokoin:backup`.
+MySQL memakai `mysqldump` (harus terpasang di server; paket `mysql-client`).
+
+**Salin ke luar server.** Cadangan yang hanya ada di server yang sama hilang bersama servernya. Salin folder cadangan secara berkala ke komputer pemilik atau penyimpanan lain,
+mis. dari komputer pemilik: `rsync -av tokoin@toko.contoh.id:/var/www/tokoin/app/backend/storage/app/backups/ ~/cadangan-tokoin/`. Langkah ini dikerjakan pemilik; belum diuji di sini.
+
+**Buktikan cadangan bisa dipulihkan (tiap minggu, dan sebelum percaya pada cadangan baru):**
+
+```bash
+php artisan tokoin:backup-verify            # cadangan terbaru; atau beri nama berkasnya
+```
+
+Perintah ini mendekripsi, memulihkan ke basis data SEMENTARA bernama `<basis data>_verify_<acak>` (pengguna MySQL perlu hak `CREATE`/`DROP` untuk itu), menjalankan
+`tokoin:ledger-check` dan `tokoin:stock-check` terhadapnya, lalu menghapusnya. Basis data yang hidup tidak disentuh. Kode keluar 1 berarti cadangan itu TIDAK bisa diandalkan.
+
+**Memulihkan ke basis data yang hidup (bencana):**
+
+```bash
+php artisan down
+php artisan tokoin:backup-decrypt storage/app/backups/tokoin-YYYYMMDD-HHMMSS.sql.enc /tmp/pulih.sql   # menolak menimpa berkas yang ada
+mysql -u tokoin -p tokoin < /tmp/pulih.sql      # SQL cadangan memuat DROP TABLE + CREATE TABLE: ini MENIMPA data yang ada
+shred -u /tmp/pulih.sql                         # berkas ini tidak terenkripsi
+php artisan tokoin:ledger-check && php artisan tokoin:stock-check
+php artisan up
+```
+
+Penjualan yang terjadi sesudah cadangan terakhir tidak ada di cadangan; kasir yang masih menyimpannya di perangkat akan mengirimnya ulang saat sinkron (operasi idempoten),
+tetapi yang sudah terkirim ke server lalu hilang bersama basis data tidak bisa dipulihkan. Sebab itu cadangan harian ke luar server dan jangan menunggu bencana untuk mencoba `tokoin:backup-verify`.
 
 ## Status bukti
 
@@ -221,6 +257,6 @@ Terbukti di mesin pengembangan (bukan VPS): migrasi dan seluruh tes backend lulu
 `migrate --force`, `config:cache`, `route:cache`, `tokoin:preflight`, `schedule:list`, `tokoin:ledger-check`, dan `tokoin:stock-check` dijalankan dengan
 konfigurasi produksi terhadap MySQL itu dan lulus. Rincian dan perintahnya ada di bagian Bukti `implementasi.md` (6.7).
 
-**Belum terbukti** (tidak ada Nginx, VPS, atau HTTPS di sini): konfigurasi Nginx di atas belum dijalankan dan `nginx -t` belum dicoba; CSP aplikasi belum dilihat
+**Belum terbukti** (tidak ada Nginx, VPS, atau HTTPS di sini; salinan cadangan ke luar server dan penjadwalan otomatis jam 02:00 belum dijalankan sungguhan): konfigurasi Nginx di atas belum dijalankan dan `nginx -t` belum dicoba; CSP aplikasi belum dilihat
 di peramban; sertifikat HTTPS; PHP-FPM sungguhan; cron penjadwal berjalan sendiri; versi MySQL 8.4 (yang diuji versi lebih baru). Periksa semuanya di server sebelum
 dipakai toko.

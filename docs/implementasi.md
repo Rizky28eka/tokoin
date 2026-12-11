@@ -116,7 +116,8 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
 - [ ] 6.2 Ringkasan akhir hari ke WhatsApp pemilik.
 - [ ] 6.3 Dasbor pemilik (Quick Stats + tabel bertab status) sesuai Referensi desain.
 - [ ] 6.4 Enkripsi data lokal di perangkat dan penghapusan saat perangkat dicabut.
-- [ ] 6.5 Cadangan harian terenkripsi dengan retensi dan tes pemulihan.
+- [x] 6.5 Cadangan harian terenkripsi dengan retensi dan tes pemulihan.
+  (Selesai di mesin pengembangan terhadap SQLite dan MySQL sungguhan. Penyalinan ke luar server dan jadwal otomatis di VPS BELUM dicoba. Lihat U115.)
 - [x] 6.6 Pengerasan: header keamanan, CORS ketat, `APP_DEBUG=false`, log tanpa data sensitif, tinjauan dependensi.
   (Sisi server selesai. Header untuk halaman aplikasi yang disajikan Nginx ada di `docs/deploy.md` (6.7). Lihat U111 dan U112.)
 - [x] 6.7 `docs/deploy.md`: Nginx + PHP-FPM + MySQL, `.env` produksi, worker antrean, scheduler, cadangan, pemulihan.
@@ -298,6 +299,13 @@ Bukti fase: `php artisan test`, `npm test`, `npm run build` hijau; tes hitung ke
   diakui 6 kali, tutup shift dengan id berbeda diakui 4 kali (penutupan saling menimpa), dan kasir bisa membuka beberapa shift. Perbaikan: `StockLedger::post` mengunci baris barang
   lebih dulu; `SaleIngestor` mengunci semua barang penjualan dalam urutan id sebelum menulis dan mengulang transaksi sampai 3 kali bila tetap terkena deadlock; `ShiftIngestor` membuka
   dan menutup shift di dalam transaksi dengan kunci baris. Setelah perbaikan: pint lulus, `php artisan test` 624 lulus di SQLite dan 624 lulus di MySQL.
+- 6.5: `cd backend && vendor/bin/pint --test && php artisan test` -> pint lulus, 635 tes: 634 lulus + 1 dilewati (tes MySQL) di SQLite; dengan `DB_CONNECTION=mysql ... DB_DATABASE=tokoin_test` -> 635 lulus, 5135 asersi,
+  termasuk tes yang menjalankan `mysqldump` sungguhan, mengenkripsi, memulihkan ke basis data sementara lewat klien `mysql`, menjalankan `tokoin:ledger-check` dan `tokoin:stock-check` terhadapnya, dan memastikan
+  basis data sementara sudah dihapus. Yang dibuktikan tes: AES-256-GCM bolak-balik, IV acak (dua enkripsi sama berbeda), kunci salah / satu bit diubah / berkas asing / kunci tidak sah ditolak, isi tidak
+  muncul sebagai teks biasa di berkas cadangan, tidak ada dump mentah tertinggal, hak berkas 0600, tanpa kunci perintah menolak dan tidak menulis apa pun, retensi menyimpan N terbaru dan tidak menyentuh berkas
+  lain, `tokoin:backup-verify` lulus pada cadangan baik dan GAGAL (kode 1) pada cadangan yang diubah, kunci salah, dan data yang buku besarnya tidak konsisten, basis data hidup tidak disentuh, koneksi bawaan
+  dikembalikan, dan `tokoin:backup-decrypt` tidak menimpa berkas. TEMUAN: uji pemulihan MySQL pertama GAGAL (`ERROR 3546 ... GTID_PURGED cannot be changed`): dump bawaan `mysqldump` tidak bisa dipulihkan
+  di server ber-GTID; diperbaiki dengan `--set-gtid-purged=OFF` (dilewati untuk MariaDB) dan sejak itu lulus. Jadwal harian `tokoin:backup` terdaftar hanya bila `BACKUP_KEY` terisi.
 - 3.1: `cd backend && php artisan test` -> 214 lulus, 1404 asersi; `cd frontend && npm test && npm run build` -> 301 lulus (5 putaran
   berturut-turut tanpa gagal), build hijau. `StockLedger` adalah satu-satunya penulis stok: tiap perubahan = satu baris mutasi
   bertanda (satuan dasar, jenis, rujukan, waktu KEJADIAN, pengguna, perangkat); saldo = jumlah mutasi; `items.stock_qty` hanya
@@ -820,6 +828,8 @@ Semua ini tidak bisa dibuktikan oleh tes otomatis di mesin pengembangan dan meme
 - U113. `docs/deploy.md` belum dijalankan di server: konfigurasi Nginx (dan `nginx -t`), CSP/Permissions-Policy aplikasi di peramban, sertifikat HTTPS, PHP-FPM, cron penjadwal, dan MySQL 8.4 (yang diuji 26.10) belum dicoba. Bagian Cadangan kosong sampai 6.5.
 
 - U114. Uji konkurensi memakai peladen bawaan PHP (8 pekerja) dan MySQL 26.10 lokal, bukan Nginx + PHP-FPM + MySQL 8.4 di VPS; angka latensi dan laju tidak mewakili VPS. Skenario lain yang berebut barang (retur, void, penerimaan barang, opname) sudah ikut terkunci lewat `StockLedger::post`, tetapi urutan kunci antar-barang pada operasi multi-barang selain penjualan belum diuji serentak. Uji ini belum masuk CI (butuh layanan MySQL).
+
+- U115. Cadangan: (a) dienkripsi seluruhnya di memori (batas 512 MB), cukup untuk satu toko tetapi bukan basis data yang sangat besar; (b) salinan ke luar server adalah langkah manual pemilik (contoh `rsync` di `deploy.md`), belum diotomatisasi atau diuji; (c) jadwal 02:00 hanya terbukti terdaftar (`schedule:list`), bukan berjalan sendiri di server; (d) pemulihan ke basis data HIDUP adalah prosedur manual di `deploy.md` yang belum pernah dijalankan di sini (yang diuji ialah pemulihan ke basis data sementara); (e) pengguna MySQL produksi perlu hak CREATE/DROP agar `tokoin:backup-verify` bisa jalan; (f) belum ada pemberitahuan bila cadangan harian gagal (hanya kode keluar penjadwal dan log); (g) diuji dengan `mysqldump` dari MySQL 26.10, bukan 8.4.
 
 ## Pertanyaan terbuka
 

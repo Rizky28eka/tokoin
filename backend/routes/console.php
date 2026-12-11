@@ -10,3 +10,6 @@ Artisan::command('inspire', function () {
 
 // Membutuhkan penjadwal Laravel di peladen (cron `* * * * * php artisan schedule:run`); lihat docs/deploy.md.
 Schedule::command('tokoin:expire-orders')->everyFifteenMinutes();
+
+// Cadangan harian terenkripsi; hanya dijadwalkan bila kuncinya sudah diisi (tanpa kunci perintahnya menolak jalan).
+Schedule::command('tokoin:backup')->dailyAt(config('backup.daily_at'))->when(fn () => filled(config('backup.key')));
