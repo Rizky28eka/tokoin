@@ -1,0 +1,2139 @@
+{
+ "description": "Vektor mesin promo: dipakai bersama oleh tes klien (promo.test.ts) dan server (PromoVectorsTest).",
+ "cases": [
+  {
+   "name": "beli 2 gratis 1: tiga unit",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 1,
+     "name": "Beli 2 gratis 1",
+     "type": "buy_x_get_y",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": 2,
+     "freeQty": 1,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 3,
+     "discount": 0,
+     "subtotal": 9000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     3000
+    ],
+    "cartAmount": 0,
+    "applied": [
+     {
+      "promoId": 1,
+      "name": "Beli 2 gratis 1",
+      "amount": 3000
+     }
+    ]
+   }
+  },
+  {
+   "name": "beli 2 gratis 1: lima unit hanya satu kelompok",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 1,
+     "name": "Beli 2 gratis 1",
+     "type": "buy_x_get_y",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": 2,
+     "freeQty": 1,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 5,
+     "discount": 0,
+     "subtotal": 15000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     3000
+    ],
+    "cartAmount": 0,
+    "applied": [
+     {
+      "promoId": 1,
+      "name": "Beli 2 gratis 1",
+      "amount": 3000
+     }
+    ]
+   }
+  },
+  {
+   "name": "beli 2 gratis 1: dua unit belum cukup",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 1,
+     "name": "Beli 2 gratis 1",
+     "type": "buy_x_get_y",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": 2,
+     "freeQty": 1,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 2,
+     "discount": 0,
+     "subtotal": 6000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     0
+    ],
+    "cartAmount": 0,
+    "applied": []
+   }
+  },
+  {
+   "name": "beli 2 gratis 1: enam unit dua kelompok",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 1,
+     "name": "Beli 2 gratis 1",
+     "type": "buy_x_get_y",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": 2,
+     "freeQty": 1,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 6,
+     "discount": 0,
+     "subtotal": 18000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     6000
+    ],
+    "cartAmount": 0,
+    "applied": [
+     {
+      "promoId": 1,
+      "name": "Beli 2 gratis 1",
+      "amount": 6000
+     }
+    ]
+   }
+  },
+  {
+   "name": "harga paket: tujuh unit dua paket",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 2,
+     "name": "Paket 3",
+     "type": "bundle",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": 3,
+     "bundlePrice": 8000,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 7,
+     "discount": 0,
+     "subtotal": 21000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     2000
+    ],
+    "cartAmount": 0,
+    "applied": [
+     {
+      "promoId": 2,
+      "name": "Paket 3",
+      "amount": 2000
+     }
+    ]
+   }
+  },
+  {
+   "name": "harga paket tidak menguntungkan tidak berlaku",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 2,
+     "name": "Paket 3",
+     "type": "bundle",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": 3,
+     "bundlePrice": 10000,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 3,
+     "discount": 0,
+     "subtotal": 9000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     0
+    ],
+    "cartAmount": 0,
+    "applied": []
+   }
+  },
+  {
+   "name": "harga jam tertentu: Rabu 15:00",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 3,
+     "name": "Happy hour",
+     "type": "time_price",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "timeFrom": "14:00",
+     "timeTo": "17:00",
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": 2500,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 4,
+     "discount": 0,
+     "subtotal": 12000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     2000
+    ],
+    "cartAmount": 0,
+    "applied": [
+     {
+      "promoId": 3,
+      "name": "Happy hour",
+      "amount": 2000
+     }
+    ]
+   }
+  },
+  {
+   "name": "harga jam tertentu: jam akhir tidak termasuk",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 1020
+   },
+   "promos": [
+    {
+     "id": 3,
+     "name": "Happy hour",
+     "type": "time_price",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "timeFrom": "14:00",
+     "timeTo": "17:00",
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": 2500,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 4,
+     "discount": 0,
+     "subtotal": 12000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     0
+    ],
+    "cartAmount": 0,
+    "applied": []
+   }
+  },
+  {
+   "name": "harga jam tertentu: jam awal termasuk",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 840
+   },
+   "promos": [
+    {
+     "id": 3,
+     "name": "Happy hour",
+     "type": "time_price",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "timeFrom": "14:00",
+     "timeTo": "17:00",
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": 2500,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 1,
+     "discount": 0,
+     "subtotal": 3000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     500
+    ],
+    "cartAmount": 0,
+    "applied": [
+     {
+      "promoId": 3,
+      "name": "Happy hour",
+      "amount": 500
+     }
+    ]
+   }
+  },
+  {
+   "name": "harga jam tertentu: Sabtu tidak berlaku",
+   "at": {
+    "date": "2026-12-12",
+    "dow": 6,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 3,
+     "name": "Happy hour",
+     "type": "time_price",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "timeFrom": "14:00",
+     "timeTo": "17:00",
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": 2500,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 4,
+     "discount": 0,
+     "subtotal": 12000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     0
+    ],
+    "cartAmount": 0,
+    "applied": []
+   }
+  },
+  {
+   "name": "harga jam tertentu: harga promo di atas harga sekarang tidak menaikkan",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 3,
+     "name": "Happy hour",
+     "type": "time_price",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [
+      1,
+      2,
+      3,
+      4,
+      5
+     ],
+     "timeFrom": "14:00",
+     "timeTo": "17:00",
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": 4000,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 4,
+     "discount": 0,
+     "subtotal": 12000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     0
+    ],
+    "cartAmount": 0,
+    "applied": []
+   }
+  },
+  {
+   "name": "jendela lewat tengah malam: 23:30",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 1410
+   },
+   "promos": [
+    {
+     "id": 3,
+     "name": "Happy hour",
+     "type": "time_price",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": "22:00",
+     "timeTo": "02:00",
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": 2500,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 1,
+     "discount": 0,
+     "subtotal": 3000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     500
+    ],
+    "cartAmount": 0,
+    "applied": [
+     {
+      "promoId": 3,
+      "name": "Happy hour",
+      "amount": 500
+     }
+    ]
+   }
+  },
+  {
+   "name": "jendela lewat tengah malam: 01:00",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 60
+   },
+   "promos": [
+    {
+     "id": 3,
+     "name": "Happy hour",
+     "type": "time_price",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": "22:00",
+     "timeTo": "02:00",
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": 2500,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 1,
+     "discount": 0,
+     "subtotal": 3000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     500
+    ],
+    "cartAmount": 0,
+    "applied": [
+     {
+      "promoId": 3,
+      "name": "Happy hour",
+      "amount": 500
+     }
+    ]
+   }
+  },
+  {
+   "name": "jendela lewat tengah malam: siang tidak berlaku",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 720
+   },
+   "promos": [
+    {
+     "id": 3,
+     "name": "Happy hour",
+     "type": "time_price",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": "22:00",
+     "timeTo": "02:00",
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": 2500,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 1,
+     "discount": 0,
+     "subtotal": 3000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     0
+    ],
+    "cartAmount": 0,
+    "applied": []
+   }
+  },
+  {
+   "name": "rentang tanggal: sebelum mulai",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 1,
+     "name": "Beli 2 gratis 1",
+     "type": "buy_x_get_y",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": "2026-12-10",
+     "endsOn": "2026-12-12",
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": 2,
+     "freeQty": 1,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 3,
+     "discount": 0,
+     "subtotal": 9000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     0
+    ],
+    "cartAmount": 0,
+    "applied": []
+   }
+  },
+  {
+   "name": "rentang tanggal: hari terakhir termasuk",
+   "at": {
+    "date": "2026-12-12",
+    "dow": 6,
+    "minutes": 600
+   },
+   "promos": [
+    {
+     "id": 1,
+     "name": "Beli 2 gratis 1",
+     "type": "buy_x_get_y",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": "2026-12-10",
+     "endsOn": "2026-12-12",
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": 2,
+     "freeQty": 1,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 3,
+     "discount": 0,
+     "subtotal": 9000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     3000
+    ],
+    "cartAmount": 0,
+    "applied": [
+     {
+      "promoId": 1,
+      "name": "Beli 2 gratis 1",
+      "amount": 3000
+     }
+    ]
+   }
+  },
+  {
+   "name": "rentang tanggal: setelah berakhir",
+   "at": {
+    "date": "2026-12-13",
+    "dow": 0,
+    "minutes": 600
+   },
+   "promos": [
+    {
+     "id": 1,
+     "name": "Beli 2 gratis 1",
+     "type": "buy_x_get_y",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": "2026-12-10",
+     "endsOn": "2026-12-12",
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": 2,
+     "freeQty": 1,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 3,
+     "discount": 0,
+     "subtotal": 9000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     0
+    ],
+    "cartAmount": 0,
+    "applied": []
+   }
+  },
+  {
+   "name": "promo untuk barang lain tidak berlaku",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 1,
+     "name": "Beli 2 gratis 1",
+     "type": "buy_x_get_y",
+     "itemId": 99,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": 2,
+     "freeQty": 1,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 3,
+     "discount": 0,
+     "subtotal": 9000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     0
+    ],
+    "cartAmount": 0,
+    "applied": []
+   }
+  },
+  {
+   "name": "promo untuk satuan lain tidak berlaku pada satuan dasar",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 1,
+     "name": "Beli 2 gratis 1",
+     "type": "buy_x_get_y",
+     "itemId": 1,
+     "unitId": 20,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": 2,
+     "freeQty": 1,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 3,
+     "discount": 0,
+     "subtotal": 9000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     0
+    ],
+    "cartAmount": 0,
+    "applied": []
+   }
+  },
+  {
+   "name": "promo untuk karton berlaku pada karton",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 1,
+     "name": "Beli 2 gratis 1",
+     "type": "buy_x_get_y",
+     "itemId": 1,
+     "unitId": 20,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": 2,
+     "freeQty": 1,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 20,
+     "baseUnitId": 10,
+     "unitPrice": 100000,
+     "qty": 3,
+     "discount": 0,
+     "subtotal": 300000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     100000
+    ],
+    "cartAmount": 0,
+    "applied": [
+     {
+      "promoId": 1,
+      "name": "Beli 2 gratis 1",
+      "amount": 100000
+     }
+    ]
+   }
+  },
+  {
+   "name": "dua promo tidak menumpuk: yang terbesar saja",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 1,
+     "name": "Beli 2 gratis 1",
+     "type": "buy_x_get_y",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": 2,
+     "freeQty": 1,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    },
+    {
+     "id": 3,
+     "name": "Happy hour",
+     "type": "time_price",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": "14:00",
+     "timeTo": "17:00",
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": 2500,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 3,
+     "discount": 0,
+     "subtotal": 9000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     3000
+    ],
+    "cartAmount": 0,
+    "applied": [
+     {
+      "promoId": 1,
+      "name": "Beli 2 gratis 1",
+      "amount": 3000
+     }
+    ]
+   }
+  },
+  {
+   "name": "promo menumpuk ditambahkan di atas yang terbesar",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 1,
+     "name": "Beli 2 gratis 1",
+     "type": "buy_x_get_y",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": 2,
+     "freeQty": 1,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    },
+    {
+     "id": 3,
+     "name": "Happy hour",
+     "type": "time_price",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": true,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": "14:00",
+     "timeTo": "17:00",
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": 2500,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 3,
+     "discount": 0,
+     "subtotal": 9000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     4500
+    ],
+    "cartAmount": 0,
+    "applied": [
+     {
+      "promoId": 1,
+      "name": "Beli 2 gratis 1",
+      "amount": 3000
+     },
+     {
+      "promoId": 3,
+      "name": "Happy hour",
+      "amount": 1500
+     }
+    ]
+   }
+  },
+  {
+   "name": "diskon manual menghalangi promo tidak menumpuk",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 1,
+     "name": "Beli 2 gratis 1",
+     "type": "buy_x_get_y",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": 2,
+     "freeQty": 1,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 3,
+     "discount": 500,
+     "subtotal": 9000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     0
+    ],
+    "cartAmount": 0,
+    "applied": []
+   }
+  },
+  {
+   "name": "diskon manual tidak menghalangi promo menumpuk",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 1,
+     "name": "Beli 2 gratis 1",
+     "type": "buy_x_get_y",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": true,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": 2,
+     "freeQty": 1,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 3,
+     "discount": 500,
+     "subtotal": 9000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     3000
+    ],
+    "cartAmount": 0,
+    "applied": [
+     {
+      "promoId": 1,
+      "name": "Beli 2 gratis 1",
+      "amount": 3000
+     }
+    ]
+   }
+  },
+  {
+   "name": "potongan promo tidak melebihi harga baris",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 1,
+     "name": "Beli 2 gratis 1",
+     "type": "buy_x_get_y",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": true,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": 2,
+     "freeQty": 1,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    },
+    {
+     "id": 3,
+     "name": "Happy hour",
+     "type": "time_price",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": true,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": "14:00",
+     "timeTo": "17:00",
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": 0,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 3,
+     "discount": 0,
+     "subtotal": 9000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     9000
+    ],
+    "cartAmount": 0,
+    "applied": [
+     {
+      "promoId": 1,
+      "name": "Beli 2 gratis 1",
+      "amount": 3000
+     },
+     {
+      "promoId": 3,
+      "name": "Happy hour",
+      "amount": 6000
+     }
+    ]
+   }
+  },
+  {
+   "name": "belanja minimum: nominal di atas ambang",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 4,
+     "name": "Hemat 10rb",
+     "type": "min_spend",
+     "itemId": null,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": 100000,
+     "discountType": "amount",
+     "discountValue": 10000,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 50000,
+     "qty": 2,
+     "discount": 0,
+     "subtotal": 100000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     0
+    ],
+    "cartAmount": 10000,
+    "applied": [
+     {
+      "promoId": 4,
+      "name": "Hemat 10rb",
+      "amount": 10000
+     }
+    ]
+   }
+  },
+  {
+   "name": "belanja minimum: tepat di ambang berlaku",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 4,
+     "name": "Hemat 10rb",
+     "type": "min_spend",
+     "itemId": null,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": 100000,
+     "discountType": "amount",
+     "discountValue": 10000,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 50000,
+     "qty": 2,
+     "discount": 0,
+     "subtotal": 100000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     0
+    ],
+    "cartAmount": 10000,
+    "applied": [
+     {
+      "promoId": 4,
+      "name": "Hemat 10rb",
+      "amount": 10000
+     }
+    ]
+   }
+  },
+  {
+   "name": "belanja minimum: di bawah ambang",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 4,
+     "name": "Hemat 10rb",
+     "type": "min_spend",
+     "itemId": null,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": 100000,
+     "discountType": "amount",
+     "discountValue": 10000,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 49999,
+     "qty": 2,
+     "discount": 0,
+     "subtotal": 99998
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     0
+    ],
+    "cartAmount": 0,
+    "applied": []
+   }
+  },
+  {
+   "name": "belanja minimum persen dengan batas",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 5,
+     "name": "Diskon 10%",
+     "type": "min_spend",
+     "itemId": null,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": 50000,
+     "discountType": "percent",
+     "discountValue": 10,
+     "maxDiscount": 5000
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 80000,
+     "qty": 1,
+     "discount": 0,
+     "subtotal": 80000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     0
+    ],
+    "cartAmount": 5000,
+    "applied": [
+     {
+      "promoId": 5,
+      "name": "Diskon 10%",
+      "amount": 5000
+     }
+    ]
+   }
+  },
+  {
+   "name": "belanja minimum persen dibulatkan setengah naik",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 5,
+     "name": "Diskon 10%",
+     "type": "min_spend",
+     "itemId": null,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": 1000,
+     "discountType": "percent",
+     "discountValue": 10,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 1005,
+     "qty": 1,
+     "discount": 0,
+     "subtotal": 1005
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     0
+    ],
+    "cartAmount": 101,
+    "applied": [
+     {
+      "promoId": 5,
+      "name": "Diskon 10%",
+      "amount": 101
+     }
+    ]
+   }
+  },
+  {
+   "name": "belanja minimum dihitung setelah promo baris dan diskon manual",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 1,
+     "name": "Beli 2 gratis 1",
+     "type": "buy_x_get_y",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": 2,
+     "freeQty": 1,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    },
+    {
+     "id": 4,
+     "name": "Hemat",
+     "type": "min_spend",
+     "itemId": null,
+     "unitId": null,
+     "stackable": true,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": 15000,
+     "discountType": "amount",
+     "discountValue": 1000,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 6,
+     "discount": 0,
+     "subtotal": 18000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     6000
+    ],
+    "cartAmount": 0,
+    "applied": [
+     {
+      "promoId": 1,
+      "name": "Beli 2 gratis 1",
+      "amount": 6000
+     }
+    ]
+   }
+  },
+  {
+   "name": "belanja minimum tidak menumpuk diabaikan bila ada promo baris",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 1,
+     "name": "Beli 2 gratis 1",
+     "type": "buy_x_get_y",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": 2,
+     "freeQty": 1,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    },
+    {
+     "id": 4,
+     "name": "Hemat",
+     "type": "min_spend",
+     "itemId": null,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": 5000,
+     "discountType": "amount",
+     "discountValue": 1000,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 3,
+     "discount": 0,
+     "subtotal": 9000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     3000
+    ],
+    "cartAmount": 0,
+    "applied": [
+     {
+      "promoId": 1,
+      "name": "Beli 2 gratis 1",
+      "amount": 3000
+     }
+    ]
+   }
+  },
+  {
+   "name": "belanja minimum menumpuk tetap berlaku bersama promo baris",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 1,
+     "name": "Beli 2 gratis 1",
+     "type": "buy_x_get_y",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": 2,
+     "freeQty": 1,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    },
+    {
+     "id": 4,
+     "name": "Hemat",
+     "type": "min_spend",
+     "itemId": null,
+     "unitId": null,
+     "stackable": true,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": 5000,
+     "discountType": "amount",
+     "discountValue": 1000,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 3,
+     "discount": 0,
+     "subtotal": 9000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     3000
+    ],
+    "cartAmount": 1000,
+    "applied": [
+     {
+      "promoId": 1,
+      "name": "Beli 2 gratis 1",
+      "amount": 3000
+     },
+     {
+      "promoId": 4,
+      "name": "Hemat",
+      "amount": 1000
+     }
+    ]
+   }
+  },
+  {
+   "name": "dua belanja minimum tidak menumpuk: terbesar saja",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 4,
+     "name": "A",
+     "type": "min_spend",
+     "itemId": null,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": 1000,
+     "discountType": "amount",
+     "discountValue": 1000,
+     "maxDiscount": null
+    },
+    {
+     "id": 6,
+     "name": "B",
+     "type": "min_spend",
+     "itemId": null,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": null,
+     "freeQty": null,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": 1000,
+     "discountType": "amount",
+     "discountValue": 2500,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 1,
+     "discount": 0,
+     "subtotal": 3000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     0
+    ],
+    "cartAmount": 2500,
+    "applied": [
+     {
+      "promoId": 6,
+      "name": "B",
+      "amount": 2500
+     }
+    ]
+   }
+  },
+  {
+   "name": "tanpa promo",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 3,
+     "discount": 0,
+     "subtotal": 9000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     0
+    ],
+    "cartAmount": 0,
+    "applied": []
+   }
+  },
+  {
+   "name": "banyak baris: promo dihitung per baris",
+   "at": {
+    "date": "2026-12-09",
+    "dow": 3,
+    "minutes": 900
+   },
+   "promos": [
+    {
+     "id": 1,
+     "name": "Beli 2 gratis 1",
+     "type": "buy_x_get_y",
+     "itemId": 1,
+     "unitId": null,
+     "stackable": false,
+     "startsOn": null,
+     "endsOn": null,
+     "days": [],
+     "timeFrom": null,
+     "timeTo": null,
+     "buyQty": 2,
+     "freeQty": 1,
+     "bundleQty": null,
+     "bundlePrice": null,
+     "price": null,
+     "minAmount": null,
+     "discountType": null,
+     "discountValue": null,
+     "maxDiscount": null
+    }
+   ],
+   "lines": [
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 3000,
+     "qty": 3,
+     "discount": 0,
+     "subtotal": 9000
+    },
+    {
+     "itemId": 2,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 1000,
+     "qty": 3,
+     "discount": 0,
+     "subtotal": 3000
+    },
+    {
+     "itemId": 1,
+     "unitId": 10,
+     "baseUnitId": 10,
+     "unitPrice": 4000,
+     "qty": 3,
+     "discount": 0,
+     "subtotal": 12000
+    }
+   ],
+   "expect": {
+    "lineAmounts": [
+     3000,
+     0,
+     4000
+    ],
+    "cartAmount": 0,
+    "applied": [
+     {
+      "promoId": 1,
+      "name": "Beli 2 gratis 1",
+      "amount": 7000
+     }
+    ]
+   }
+  }
+ ]
+}
