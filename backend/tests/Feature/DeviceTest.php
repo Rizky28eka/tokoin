@@ -50,7 +50,7 @@ class DeviceTest extends TestCase
         $this->withToken($ownerToken)->postJson("/api/devices/{$other['id']}/revoke")->assertOk();
         $this->app['auth']->forgetGuards();
 
-        $this->withToken($cashierToken)->getJson('/api/me')->assertUnauthorized();
+        $this->withToken($cashierToken)->getJson('/api/me')->assertUnauthorized()->assertJsonPath('code', 'device_revoked');
         $this->withHeader('X-Device-Key', $other['device_key'])
             ->postJson('/api/login', ['username' => 'kasir', 'pin' => '123456'])->assertStatus(403);
         $this->assertDatabaseHas('audit_logs', ['action' => 'device.revoked']);
@@ -59,6 +59,15 @@ class DeviceTest extends TestCase
         $this->app['auth']->forgetGuards();
         $this->withToken($ownerToken)->getJson('/api/me')->assertOk();
         $this->assertNull(Device::find($ownerDeviceId)->revoked_at);
+    }
+
+    public function test_a_request_with_a_wrong_key_or_no_credentials_is_never_reported_as_revoked(): void
+    {
+        $this->registerDevice();
+
+        $this->withHeader('X-Device-Key', $this->deviceKey)->getJson('/api/me')->assertUnauthorized()->assertJsonPath('code', 'unauthenticated');
+        $this->withHeader('X-Device-Key', 'kunci-asing')->getJson('/api/me')->assertUnauthorized()->assertJsonPath('code', 'unauthenticated');
+        $this->getJson('/api/me')->assertUnauthorized()->assertJsonPath('code', 'unauthenticated');
     }
 
     public function test_deactivated_user_loses_access_immediately(): void
@@ -70,6 +79,7 @@ class DeviceTest extends TestCase
             ->patchJson("/api/users/{$cashier->id}", ['is_active' => false, 'reason' => 'berhenti kerja'])->assertOk();
         $this->app['auth']->forgetGuards();
 
-        $this->withToken($cashierToken)->getJson('/api/me')->assertUnauthorized();
+        // akun dinonaktifkan di perangkat yang masih sah: bukan pencabutan perangkat, jadi klien tidak boleh menghapus data lokal perangkat
+        $this->withToken($cashierToken)->getJson('/api/me')->assertUnauthorized()->assertJsonPath('code', 'unauthenticated');
     }
 }

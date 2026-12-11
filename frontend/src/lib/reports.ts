@@ -1,4 +1,4 @@
-import { ApiError, apiGet, getSession } from './api'
+import { ApiError, apiGet, failure, getSession } from './api'
 import { formatRupiah } from './money'
 import { textPdf } from './pdf'
 
@@ -96,7 +96,7 @@ export async function fetchCsv(kind: ReportKind, p: RangeParams, fetchImpl: type
   const res = await fetchImpl(`/api${REPORTS[kind].path}${queryFor(kind, p, 'csv')}`, {
     headers: { Accept: 'text/csv', Authorization: `Bearer ${s.token}`, 'X-Device-Key': s.deviceKey },
   })
-  if (!res.ok) throw new ApiError(res.status, `Permintaan gagal (${res.status})`)
+  if (!res.ok) throw await failure(res)
   return await res.blob()
 }
 

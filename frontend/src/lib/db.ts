@@ -1,6 +1,7 @@
-import Dexie, { type EntityTable } from 'dexie'
+import Dexie, { type DBCore, type DBCoreCursor, type DBCoreTable, type EntityTable, type Middleware } from 'dexie'
 import type { CartItem } from './cart'
 import type { PaymentRecord } from './payments'
+import { seal, unseal } from './vault'
 
 /** Pelanggan di perangkat (untuk kasbon), menurut sinkron terakhir. Saldo ditambah operasi lokal yang belum dikonfirmasi: lib/credit.ts. */
 export interface LocalCustomer {
@@ -224,8 +225,9 @@ export class TokoinDB extends Dexie {
   shifts!: EntityTable<ShiftRow, 'id'>
   movements!: EntityTable<MovementRow, 'id'>
 
-  constructor(name = 'tokoin') {
+  constructor(name = 'tokoin', dek?: Uint8Array) {
     super(name)
+    if (dek) this.use(vaultMiddleware(dek))
     this.version(1).stores({
       items: 'id, code, *barcodeIndex, nameLower, isFavorite, isActive',
       meta: 'key',
@@ -300,4 +302,77 @@ export class TokoinDB extends Dexie {
   }
 }
 
-export const db = new TokoinDB()
+/**
+ * Tabel yang berisi data pelanggan/penjualan dan karenanya disimpan terenkripsi di perangkat. Nilai = kolom yang tetap terbaca (kunci utama
+ * dan kolom berindeks, supaya `where`/`orderBy` tetap jalan); semuanya selebihnya hanya ada di dalam blob terenkripsi `__e`.
+ * `items`, `meta` (termasuk catatan brankas) dan `receiptLog` sengaja tidak dienkripsi: daftar harga publik dan kursor sinkron.
+ */
+const ENCRYPTED: Record<string, readonly string[] | 'indexed'> = {
+  sales: 'indexed', outbox: 'indexed', returns: 'indexed', voids: 'indexed', shifts: 'indexed', movements: 'indexed', carts: 'indexed',
+  // nama pelanggan hanya dicari di memori, jadi indeks `nameLower` tidak dipertahankan (akan membocorkan nama)
+  customers: ['id'],
+}
+
+function keepFields(t: DBCoreTable, rule: readonly string[] | 'indexed'): string[] {
+  if (rule !== 'indexed') return [...rule]
+  const paths = [t.schema.primaryKey.keyPath, ...t.schema.indexes.map((i) => i.keyPath)].flat().filter((p): p is string => typeof p === 'string')
+  return [...new Set(paths)]
+}
+
+/** Middleware DBCore: enkripsi saat menulis, dekripsi saat membaca. Sinkron, jadi aman di dalam transaksi IndexedDB. */
+function vaultMiddleware(dek: Uint8Array): Middleware<DBCore> {
+  return {
+    stack: 'dbcore',
+    name: 'tokoin-vault',
+    create(down) {
+      return {
+        ...down,
+        table(name) {
+          const t = down.table(name)
+          const rule = ENCRYPTED[name]
+          if (!rule) return t
+          const keep = keepFields(t, rule)
+          const lock = (v: Record<string, unknown>) => ({ ...Object.fromEntries(keep.filter((k) => k in v).map((k) => [k, v[k]])), __e: seal(dek, v) })
+          const unlock = <T>(v: T): T => {
+            const sealed = (v as { __e?: string } | null | undefined)?.__e
+            return sealed ? unseal<T>(dek, sealed) : v
+          }
+          return {
+            ...t,
+            mutate: (req) => (req.type === 'add' || req.type === 'put' ? t.mutate({ ...req, values: req.values.map(lock) }) : t.mutate(req)),
+            get: (req) => t.get(req).then(unlock),
+            getMany: (req) => t.getMany(req).then((r) => r.map(unlock)),
+            query: (req) => t.query(req).then((r) => (req.values ? { ...r, result: r.result.map(unlock) } : r)),
+            openCursor: (req) =>
+              t.openCursor(req).then((c): DBCoreCursor | null => (c && req.values ? Object.create(c, { value: { get: () => unlock(c.value) } }) : c)),
+          }
+        },
+      }
+    },
+  }
+}
+
+let current = new TokoinDB()
+
+/**
+ * Basis data aktif. Sebelum masuk berupa basis data bawaan tanpa enkripsi (kosong); setelah PIN dimasukkan, basis data milik pengguna itu
+ * yang terenkripsi (lihat vault-session.ts). Semua kode memakai `db` apa adanya; proxy ini meneruskan ke yang aktif.
+ */
+export const db: TokoinDB = new Proxy({} as TokoinDB, {
+  get(_t, p) {
+    const v = Reflect.get(current, p)
+    return typeof v === 'function' ? v.bind(current) : v
+  },
+  set: (_t, p, v) => Reflect.set(current, p, v),
+  has: (_t, p) => p in current,
+})
+
+export const activeDb = (): TokoinDB => current
+
+/** Ganti basis data aktif; yang lama ditutup. */
+export function useDb(next: TokoinDB): void {
+  if (next === current) return
+  const old = current
+  current = next
+  old.close()
+}

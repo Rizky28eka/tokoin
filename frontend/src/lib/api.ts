@@ -1,18 +1,30 @@
 export class ApiError extends Error {
   status: number
+  /** kode dari server, mis. `device_revoked` */
+  code?: string
   /** pesan dari server (`message` pada badan jawaban) bila ada; `message` tetap pesan umum */
   detail?: string
 
-  constructor(status: number, message: string, detail?: string) {
+  constructor(status: number, message: string, detail?: string, code?: string) {
     super(message)
     this.status = status
     this.detail = detail
+    this.code = code
   }
 }
 
-async function failure(res: Response): Promise<ApiError> {
-  const body = (await res.json().catch(() => null)) as { message?: unknown } | null
-  return new ApiError(res.status, `Permintaan gagal (${res.status})`, typeof body?.message === 'string' ? body.message : undefined)
+let onRevoked: (() => void) | null = null
+
+/** Dipanggil sekali setiap server menjawab bahwa perangkat ini DICABUT (bukan sekadar token habis); aplikasi menghapus data lokal. */
+export function setRevokedHandler(fn: (() => void) | null): void {
+  onRevoked = fn
+}
+
+export async function failure(res: Response): Promise<ApiError> {
+  const body = (await res.json().catch(() => null)) as { message?: unknown; code?: unknown } | null
+  const code = typeof body?.code === 'string' ? body.code : undefined
+  if (res.status === 401 && code === 'device_revoked') onRevoked?.()
+  return new ApiError(res.status, `Permintaan gagal (${res.status})`, typeof body?.message === 'string' ? body.message : undefined, code)
 }
 
 export interface Session {
