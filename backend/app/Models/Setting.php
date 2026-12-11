@@ -39,6 +39,7 @@ class Setting extends Model
         'orders_enabled' => false,
         'order_new_ttl_hours' => 48,
         'order_hold_hours' => 24,
+        'timezone' => 'Asia/Jakarta',
     ];
 
     protected function casts(): array

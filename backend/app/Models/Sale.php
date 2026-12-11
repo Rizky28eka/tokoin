@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 #[Fillable(['client_id', 'receipt_no', 'device_id', 'shift_id', 'user_id', 'customer_group_id', 'customer_id', 'sold_at', 'received_at',
-    'subtotal', 'line_discounts', 'cart_discount', 'rounding', 'total', 'status', 'flags'])]
+    'subtotal', 'line_discounts', 'cart_discount', 'promo_discount', 'rounding', 'total', 'status', 'flags'])]
 class Sale extends Model
 {
     protected function casts(): array
@@ -18,6 +18,11 @@ class Sale extends Model
     public function payments(): HasMany
     {
         return $this->hasMany(SalePayment::class);
+    }
+
+    public function promos(): HasMany
+    {
+        return $this->hasMany(SalePromo::class);
     }
 
     public function lines(): HasMany

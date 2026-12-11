@@ -40,6 +40,7 @@ class SettingController extends Controller
             'orders_enabled' => ['sometimes', 'boolean'],
             'order_new_ttl_hours' => ['sometimes', 'integer', 'between:1,720'],
             'order_hold_hours' => ['sometimes', 'integer', 'between:1,720'],
+            'timezone' => ['sometimes', 'timezone:all'],
             'qris_enabled' => ['sometimes', 'boolean'],
             'qris_image_url' => ['sometimes', 'nullable', 'url', 'max:255'],
         ]);

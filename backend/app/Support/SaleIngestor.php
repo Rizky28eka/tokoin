@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Models\Customer;
 use App\Models\Device;
 use App\Models\Item;
+use App\Models\Promo;
 use App\Models\Sale;
 use App\Models\Setting;
 use App\Models\Shift;
@@ -28,6 +29,17 @@ class SaleIngestor
             return ['status' => 'duplicate', 'receipt_no' => $existing->receipt_no];
         }
 
+        // Klien lama tidak mengirim promo: anggap nol, sehingga bentuk penjualan lama tetap sah.
+        $payload['promo_discount'] ??= 0;
+        $payload['promos'] ??= [];
+        if (is_array($payload['lines'] ?? null)) {
+            foreach ($payload['lines'] as $i => $line) {
+                if (is_array($line)) {
+                    $payload['lines'][$i]['promoDiscount'] ??= 0;
+                }
+            }
+        }
+
         $validator = Validator::make($payload, [
             'shift_id' => ['required', 'string', 'max:64'],
             'receipt_no' => ['required', 'string', 'regex:/^TKN-[A-Z0-9]{1,8}-\d{8}-\d{4,}$/'],
@@ -40,6 +52,11 @@ class SaleIngestor
             'subtotal' => ['required', 'integer', 'min:0'],
             'line_discounts' => ['required', 'integer', 'min:0'],
             'cart_discount' => ['required', 'integer', 'min:0'],
+            'promo_discount' => ['required', 'integer', 'min:0'],
+            'promos' => ['present', 'array', 'max:50'],
+            'promos.*.promoId' => ['required', 'integer'],
+            'promos.*.name' => ['required', 'string', 'max:100'],
+            'promos.*.amount' => ['required', 'integer', 'min:1'],
             // Pembulatan ke Rp 500 paling jauh ±250. Batas ini sengaja tidak mengikuti pengaturan saat ini,
             // karena kebijakan bisa berubah antara saat penjualan offline dan saat sinkron.
             'rounding' => ['required', 'integer', 'between:-250,250'],
@@ -59,6 +76,7 @@ class SaleIngestor
             'lines.*.listPrice' => ['required', 'integer', 'min:0'],
             'lines.*.subtotal' => ['required', 'integer', 'min:0'],
             'lines.*.discount' => ['required', 'integer', 'min:0'],
+            'lines.*.promoDiscount' => ['required', 'integer', 'min:0'],
             'lines.*.total' => ['required', 'integer', 'min:0'],
         ]);
 
@@ -106,6 +124,7 @@ class SaleIngestor
                     'subtotal' => $payload['subtotal'],
                     'line_discounts' => $payload['line_discounts'],
                     'cart_discount' => $payload['cart_discount'],
+                    'promo_discount' => $payload['promo_discount'],
                     'rounding' => $payload['rounding'],
                     'total' => $payload['total'],
                     'flags' => $flags ?: null,
@@ -120,8 +139,14 @@ class SaleIngestor
                     'item_id' => $l['itemId'], 'name' => $l['name'], 'unit_id' => $l['unitId'],
                     'qty' => $l['qty'], 'base_qty' => $l['baseQty'], 'unit_price' => $l['unitPrice'],
                     'list_price' => $l['listPrice'], 'subtotal' => $l['subtotal'],
-                    'discount' => $l['discount'], 'total' => $l['total'],
+                    'discount' => $l['discount'], 'promo_discount' => $l['promoDiscount'], 'total' => $l['total'],
                 ], $payload['lines']));
+
+                $knownPromos = Promo::whereIn('id', array_column($payload['promos'], 'promoId'))->pluck('id')->all();
+                $sale->promos()->createMany(array_map(fn (array $pr) => [
+                    'promo_id' => in_array($pr['promoId'], $knownPromos, true) ? $pr['promoId'] : null,
+                    'name' => $pr['name'], 'amount' => $pr['amount'],
+                ], $payload['promos']));
 
                 if ($customer) {
                     $approval?->forceFill(['used_at' => now()])->save();
@@ -197,6 +222,7 @@ class SaleIngestor
         $items = Item::with('conversions')->whereIn('id', array_column($p['lines'], 'itemId'))->get()->keyBy('id');
         $sumSubtotal = 0;
         $sumDiscount = 0;
+        $sumPromo = 0;
 
         foreach ($p['lines'] as $i => $l) {
             $n = $i + 1;
@@ -211,11 +237,12 @@ class SaleIngestor
             if ($l['subtotal'] !== $l['unitPrice'] * $l['qty']) {
                 $errors[] = "Baris {$n}: subtotal tidak sama dengan harga × jumlah.";
             }
-            if ($l['discount'] > $l['subtotal'] || $l['total'] !== $l['subtotal'] - $l['discount']) {
+            if ($l['subtotal'] < $l['discount'] + $l['promoDiscount'] || $l['total'] !== $l['subtotal'] - $l['discount'] - $l['promoDiscount']) {
                 $errors[] = "Baris {$n}: total baris tidak sesuai diskon.";
             }
             $sumSubtotal += $l['subtotal'];
             $sumDiscount += $l['discount'];
+            $sumPromo += $l['promoDiscount'];
         }
 
         if ($p['subtotal'] !== $sumSubtotal) {
@@ -224,10 +251,16 @@ class SaleIngestor
         if ($p['line_discounts'] !== $sumDiscount) {
             $errors[] = 'Diskon baris tidak sama dengan jumlah diskon per baris.';
         }
-        if ($p['cart_discount'] > $sumSubtotal - $sumDiscount) {
+        if ($p['promo_discount'] < $sumPromo || $p['promo_discount'] > $sumSubtotal - $sumDiscount) {
+            $errors[] = 'Potongan promo tidak sesuai jumlah potongan promo per baris.';
+        }
+        if ($p['promo_discount'] !== (int) array_sum(array_column($p['promos'], 'amount'))) {
+            $errors[] = 'Potongan promo tidak sama dengan jumlah rincian promo.';
+        }
+        if ($p['cart_discount'] > $sumSubtotal - $sumDiscount - $p['promo_discount']) {
             $errors[] = 'Diskon keranjang melebihi sisa harga.';
         }
-        if ($p['total'] !== $sumSubtotal - $sumDiscount - $p['cart_discount'] + $p['rounding']) {
+        if ($p['total'] !== $sumSubtotal - $sumDiscount - $p['promo_discount'] - $p['cart_discount'] + $p['rounding']) {
             $errors[] = 'Total tidak sama dengan subtotal dikurangi diskon ditambah pembulatan.';
         }
 
@@ -293,8 +326,44 @@ class SaleIngestor
                 $flags[] = 'discount_over_limit';
             }
         }
+        if ($this->promoMismatch($p)) {
+            $flags[] = 'promo_mismatch';
+        }
 
         return $flags;
+    }
+
+    /**
+     * Hitung ulang promo yang DIKLAIM penjualan ini dengan definisi promo sekarang dan jam toko pada saat penjualan.
+     * Penjualan tetap diterima bila berbeda (promo bisa saja diubah Owner setelah penjualan offline terjadi), tetapi ditandai.
+     * Promo yang tidak diklaim tidak diperiksa: yang dirugikan hanya pelanggan, bukan toko.
+     */
+    private function promoMismatch(array $p): bool
+    {
+        if ($p['promos'] === []) {
+            return false;
+        }
+        $ids = array_column($p['promos'], 'promoId');
+        $promos = Promo::whereIn('id', $ids)->get();
+        if ($promos->count() !== count(array_unique($ids))) {
+            return true;
+        }
+
+        $items = Item::whereIn('id', array_column($p['lines'], 'itemId'))->get()->keyBy('id');
+        $lines = array_map(fn (array $l) => [
+            'itemId' => $l['itemId'], 'unitId' => $l['unitId'], 'baseUnitId' => $items[$l['itemId']]->base_unit_id,
+            'unitPrice' => $l['unitPrice'], 'qty' => $l['qty'], 'subtotal' => $l['subtotal'], 'discount' => $l['discount'],
+        ], $p['lines']);
+        $at = Promos::localTime(Time::utc($p['created_at']), Setting::current()['timezone']);
+        $got = Promos::evaluate($lines, $promos->map->toEngine()->all(), $at);
+
+        $claimed = array_map(fn (array $l) => $l['promoDiscount'], $p['lines']);
+        $claimedApplied = collect($p['promos'])->sortBy('promoId')->map(fn ($x) => ['promoId' => $x['promoId'], 'amount' => $x['amount']])->values()->all();
+        $gotApplied = array_map(fn ($x) => ['promoId' => $x['promoId'], 'amount' => $x['amount']], $got['applied']);
+
+        return $got['lineAmounts'] !== $claimed
+            || $got['cartAmount'] !== $p['promo_discount'] - array_sum($claimed)
+            || $gotApplied !== $claimedApplied;
     }
 
     /** @param list<string> $errors */

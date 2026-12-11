@@ -12,6 +12,7 @@ use App\Http\Controllers\ItemController;
 use App\Http\Controllers\LookupController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrderStatusController;
+use App\Http\Controllers\PromoController;
 use App\Http\Controllers\PublicCatalogueController;
 use App\Http\Controllers\PublicOrderController;
 use App\Http\Controllers\PurchaseController;
@@ -71,6 +72,9 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
         Route::post('/customers/{customer}/reminders', [ReceivableController::class, 'remind']);
     });
 
+    Route::get('/promos', [PromoController::class, 'index'])
+        ->middleware('role:'.implode(',', [Role::Owner->value, Role::Manager->value, Role::Cashier->value]));
+
     Route::post('/approvals', [ApprovalController::class, 'store'])->middleware('throttle:approval')
         ->middleware('role:'.implode(',', [Role::Owner->value, Role::Manager->value, Role::Cashier->value]));
 
@@ -116,6 +120,9 @@ Route::middleware(['auth:sanctum', 'device.active'])->group(function () {
         Route::post('/customers/{customer}/write-offs', [CustomerDebtController::class, 'writeOff']);
         Route::post('/stocktakes/{stocktake}/approve', [StocktakeController::class, 'approve']);
         Route::post('/stocktakes/{stocktake}/reject', [StocktakeController::class, 'reject']);
+
+        Route::post('/promos', [PromoController::class, 'store']);
+        Route::patch('/promos/{promo}', [PromoController::class, 'update']);
 
         Route::post('/items/import', [ItemController::class, 'import']);
         Route::post('/items', [ItemController::class, 'store']);
